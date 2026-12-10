@@ -12,14 +12,13 @@ import { Flower, buildAtlas, samplePalette, flowerMaterial } from "./lib/flower.
 import { createPaper, deformPaper, PAPER_THK } from "./lib/paper.js";
 import { createCrutch, updateCrutch } from "./lib/crutch.js";
 import { buildGrinder, makeGrinderPose, GR } from "./lib/grinder.js";
+import { supportsWebGL2 } from "./gate.js";
 
 const CALM = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const strainById = (id) => STRAINS.find((s) => s.id === id);
 const photoCard = (st) => (st && st.photo ? st.photo : null);
 
-export function supportsWebGL2() {
-  try { const c = document.createElement("canvas"); return !!c.getContext("webgl2"); } catch { return false; }
-}
+export { supportsWebGL2 };
 
 // timeline (s) — mirrors the 2D scene's phase boundaries: grind <3.4, fill <5.6, addons <6.8, roll <10.6
 const TL = {
@@ -32,16 +31,55 @@ const TL = {
 };
 const TAPS = [0.3, 0.52, 0.74];
 
+// ——— caches shared by every roll of the visit (the atlas only depends on which strains) ———
+function mixEntries(sp) {
+  const total = sp.strains.reduce((a, s) => a + s.g, 0) || 1;
+  const entries = sp.strains.map((s) => ({ st: strainById(s.id), w: s.g / total })).filter((e) => e.st);
+  if (!entries.length) entries.push({ st: STRAINS[3], w: 1 });
+  return entries;
+}
+const atlasCache = new Map();
+function atlasFor(entries) {
+  const key = entries.map((e) => e.st.id).join("+");
+  if (!atlasCache.has(key)) {
+    const p = buildAtlas(entries.map((e) => ({ st: e.st, url: photoCard(e.st) })));
+    p.catch(() => atlasCache.delete(key));
+    if (atlasCache.size > 6) atlasCache.delete(atlasCache.keys().next().value);
+    atlasCache.set(key, p);
+  }
+  return atlasCache.get(key);
+}
+let kiefP = null;
+const kiefPalette = () => kiefP || (kiefP = samplePalette(new URL("../img/kief-card.webp", import.meta.url).href));
+
+// Builder opened: bake what every roll needs (procedural textures, the photo atlas of the strains
+// picked so far) in idle slices, so the stage starts without a pause. Safe to call repeatedly.
+export function prewarm(spec) {
+  const jobs = [() => walnutTexture(), () => cardTexture(), () => softSprite()];
+  if (spec && spec.strains && spec.strains.length) jobs.push(() => atlasFor(mixEntries(spec)).catch(() => {}));
+  if (spec && (spec.addons || []).includes("kief")) jobs.push(() => kiefPalette());
+  const run = () => {
+    const job = jobs.shift();
+    if (!job) return;
+    try { job(); } catch {}
+    (window.requestIdleCallback || ((f) => setTimeout(f, 16)))(run, { timeout: 1200 });
+  };
+  run();
+}
+
 export class RollScene3D {
-  constructor(canvas, spec, { onPhase, onDone, inset, quality } = {}) {
+  constructor(canvas, spec, { onPhase, onDone, inset, insetBottom, quality, onFail } = {}) {
     this.c = canvas;
     this.spec = spec;
     this.inset = inset;
+    this.insetBottom = insetBottom;
     this.onPhase = onPhase || (() => {});
     this.onDone = onDone || (() => {});
+    this.onFail = onFail || (() => {});
     this.calm = CALM;
     this.speed = CALM ? 1.8 : 1;
     this.quality = quality ?? (CALM ? 0.6 : 1);
+    this.dprScale = this.quality < 0.8 ? 0.8 : 1;
     this.t = 0; this.time = 0; this.phase = ""; this.done = false;
     this.lit = false; this.ignited = false; this.puff = 0; this.burn = 0; this.ashK = 0;
     this.lightT = null; this.puffT = null;
@@ -59,7 +97,10 @@ export class RollScene3D {
       else if (!this.dead && !this.raf) { this.last = performance.now(); this.raf = requestAnimationFrame(this.loop); }
     };
     document.addEventListener("visibilitychange", this.onVis);
-    this.load().catch((e) => { console.error("roll3d load", e); this.fail = e; });
+    // a lost context (GPU reset, too many tabs, iOS backgrounding) → the host continues in 2D
+    this.onLost = (e) => { e.preventDefault(); if (!this.dead) { this.fail = "context lost"; this.onFail("context lost"); } };
+    this.c.addEventListener("webglcontextlost", this.onLost);
+    this.load().catch((e) => { console.error("roll3d load", e); this.fail = e; if (!this.dead) this.onFail("load failed"); });
   }
 
   // ——— renderer, camera, lights, counter ———
@@ -259,6 +300,13 @@ export class RollScene3D {
     this.scene.add(flame);
     const pl = (this.emberLight = new THREE.PointLight(0xff6a24, 0, 90, 0));
     this.scene.add(pl);
+    // "tap the tip": pulsing GTR-red ring past the tip once the joint is ready (same cue as the 2D scene)
+    const rc = document.createElement("canvas"); rc.width = rc.height = 128;
+    const rg = rc.getContext("2d"); rg.strokeStyle = "#fff"; rg.lineWidth = 7; rg.beginPath(); rg.arc(64, 64, 56, 0, Math.PI * 2); rg.stroke();
+    const ringTex = new THREE.CanvasTexture(rc);
+    const hint = (this.hint = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex, color: 0xff3427, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, opacity: 0 })));
+    hint.renderOrder = 10; hint.visible = false;
+    this.scene.add(hint);
     // thin smoke: soft points simulated on the CPU
     const N = (this.smokeN = CALM ? 40 : 90);
     const g = new THREE.BufferGeometry();
@@ -284,15 +332,14 @@ export class RollScene3D {
   async load() {
     const sp = this.spec;
     const total = sp.strains.reduce((a, s) => a + s.g, 0) || 1;
-    const entries = sp.strains.map((s) => ({ st: strainById(s.id), w: s.g / total })).filter((e) => e.st);
-    if (!entries.length) entries.push({ st: STRAINS[3], w: 1 });
-    const atlasP = buildAtlas(entries.map((e) => ({ st: e.st, url: photoCard(e.st) })));
-    const kiefP = (sp.addons || []).includes("kief") ? samplePalette(new URL("../img/kief-card.webp", import.meta.url).href) : Promise.resolve(null);
+    const entries = mixEntries(sp);
+    const atlasP = atlasFor(entries);
+    const kiefP = (sp.addons || []).includes("kief") ? kiefPalette() : Promise.resolve(null);
     const timeout = new Promise((res) => setTimeout(() => res("timeout"), 4000));
     let atlas = await Promise.race([atlasP, timeout]);
     if (atlas === "timeout") atlas = await buildAtlas(entries.map((e) => ({ st: e.st, url: null })));
     const kiefPal = await kiefP;
-    if (this.dead) { atlas.tex.dispose(); return; }
+    if (this.dead) return;
     this.atlas = atlas;
     this.flowerMat = flowerMaterial(atlas.tex, this.U);
     this.plainMat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, envMapIntensity: 0.7 });
@@ -369,7 +416,8 @@ export class RollScene3D {
 
   // ——— public API ———
   resize() {
-    const dpr = this.dprCap || Math.min(2, window.devicePixelRatio || 1);
+    // dprCap comes from shell.js (pixel budget, lowered if frames are late); dprScale from setQuality
+    const dpr = Math.max(0.75, (this.dprCap || Math.min(2, window.devicePixelRatio || 1)) * this.dprScale);
     const r = this.c.getBoundingClientRect();
     this.W = Math.max(1, r.width); this.H = Math.max(1, r.height);
     this.renderer.setPixelRatio(dpr);
@@ -397,11 +445,23 @@ export class RollScene3D {
   }
   canFlick() { return false; }
   flickAsh() { return false; }
+  // lighter rendering for slow devices: fewer pixels, a smaller shadow map, no fine crumbs
+  setQuality(q) {
+    if (q >= this.quality) return;
+    this.quality = q;
+    this.dprScale = 0.75;
+    const sm = this.key.shadow;
+    if (sm.mapSize.x > 1024) { sm.mapSize.set(1024, 1024); sm.map?.dispose(); sm.map = null; }
+    for (const m of this.flower?.meshes || []) if (m.name === "flower-crumb" || m.name === "flower-pistil") m.count = Math.ceil(m.count * 0.5);
+    this.resize();
+  }
   destroy() {
+    if (this.dead) return;
     this.dead = true;
     cancelAnimationFrame(this.raf);
     document.removeEventListener("visibilitychange", this.onVis);
-    this.cue("stop");
+    this.c.removeEventListener("webglcontextlost", this.onLost);
+    if (!this.silent) this.cue("stop");
     this.scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); });
@@ -410,6 +470,8 @@ export class RollScene3D {
     this.atlas?.tex.dispose();
     this.envRT?.dispose();
     this.renderer.dispose();
+    // release the GPU context now (browsers cap live contexts; GC may take a while)
+    try { if (!this.renderer.getContext().isContextLost()) this.renderer.forceContextLoss(); } catch {}
   }
   // test hook: freeze the timeline at t (screenshots)
   seek(t) { this.frozen = t; if (this.ready) { this.t = t; while (this.cueI < this.cues.length && this.cues[this.cueI][0] <= t) this.cueI++; } }
@@ -427,7 +489,7 @@ export class RollScene3D {
     const tgt = new THREE.Vector3((x0 + x1) / 2, 6, (z0 + z1) / 2);
     const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     const top = clamp(this.inset ? +this.inset() || 0 : H * 0.15, H * 0.08, H * 0.4) + H * 0.02;
-    const bot = H * 0.8 - H * 0.01;
+    const bot = H - clamp(this.insetBottom ? +this.insetBottom() || 0 : H * 0.2, 0, H * 0.4) - H * 0.01;
     const availH = ((bot - top) / H) * 2, availW = 2 * 0.94;
     const corners = [];
     for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [0, portrait ? 34 : 40]) corners.push(new THREE.Vector3(x, y, z));
@@ -485,6 +547,7 @@ export class RollScene3D {
     const dt = Math.min(0.05, raw / 1000);
     this.last = now;
     const t0 = performance.now();
+    if (!this.phase) this.setPhase("grind"); // caption up at once, while photos/shaders load
     if (this.ready && !this.done) {
       if (this.frozen != null) this.t = this.frozen;
       else this.t = Math.min(this.T, this.t + dt * this.speed);
@@ -662,6 +725,13 @@ export class RollScene3D {
     const J = this.J, u = this.burnFront != null ? this.burnFront : J.L;
     return out.set(J.x0 + u + du, J.rho(Math.min(u, J.uMix1)), J.zAxis - J.D);
   }
+  // screen position (CSS px) of a root-local point; same contract as RollScene.tipPos/hintPos
+  screenOf(local) {
+    const v = (this._sv || (this._sv = new THREE.Vector3())).copy(local).applyMatrix4(this.root.matrix).project(this.camera);
+    return { x: ((v.x + 1) / 2) * this.W, y: ((1 - v.y) / 2) * this.H };
+  }
+  tipPos() { return this.screenOf(this.tipLocal(this._tp2 || (this._tp2 = new THREE.Vector3()), 0.5)); }
+  hintPos() { const J = this.J; return this.screenOf(this.tipLocal(this._tp2 || (this._tp2 = new THREE.Vector3()), J.rho(J.uMix1) * 1.1 + (J.L - J.uMix1) * 0.2)); }
 
   updateFire(t, dt) {
     const J = this.J, U = this.U;
@@ -732,6 +802,16 @@ export class RollScene3D {
     this.smoke.geometry.attributes.position.needsUpdate = true;
     this.smoke.geometry.attributes.aA.needsUpdate = true;
     this.smoke.geometry.attributes.aS.needsUpdate = true;
+    // tap hint ring (constant screen size: sizeAttenuation off → scale is in clip units)
+    const hv = this.done && !this.lit;
+    this.hint.visible = hv;
+    if (hv) {
+      const J = this.J;
+      this.tipLocal(this.hint.position, J.rho(J.uMix1) * 1.1 + (J.L - J.uMix1) * 0.2).applyMatrix4(this.root.matrix);
+      const px = 30 + 8 * Math.sin(this.time * 4), k = (px / this.H) * 2 / this.camera.projectionMatrix.elements[5];
+      this.hint.scale.set(k, k, 1);
+      this.hint.material.opacity = 0.45 + 0.4 * Math.sin(this.time * 4);
+    }
   }
 }
 

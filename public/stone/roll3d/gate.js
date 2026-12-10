@@ -52,14 +52,15 @@ export function lowEnd() {
   return "";
 }
 
-// what the 3D scene can build (everything else stays on the 2D scene)
+// what the 3D scene can build (everything else stays on the 2D scene): every paper, filter,
+// add-in and topping; blunts (leaf wrap) and bong bowls are still 2D only
 const has = (list, id) => list.some((x) => x.id === id);
 export const SUPPORT = {
-  methods: ["cone"],
-  filters: ["crutch"],
-  papers: ["hemp", "rice", "brown"],
-  addons: ["kief"],
-  toppings: [],
+  methods: ["cone", "straight", "spliff"],
+  filters: FILTERS.map((x) => x.id),
+  papers: PAPERS.map((x) => x.id),
+  addons: ADDONS.map((x) => x.id),
+  toppings: TOPPINGS.map((x) => x.id),
 };
 export function specIssue(sp) {
   if (!sp || !Array.isArray(sp.strains) || !sp.strains.length) return "no strains";

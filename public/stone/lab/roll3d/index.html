@@ -56,7 +56,8 @@
   const CAP = new Proxy(CAP0, { get: (o, p) => [LL.ph?.[p] || o[p]?.[0] || p, LL.phs?.[p] || o[p]?.[1] || ""] });
   const strains = (qs.get("strains") || "og-kush:0.6,blue-dream:0.4").split(",").map((s) => { const [id, g] = s.split(":"); return { id, g: +g || 0.5 }; });
   const spec = { strains, method: qs.get("method") || "cone", size: qs.get("size") || "ks", paper: qs.get("paper") || "hemp", filter: qs.get("filter") || "crutch",
-    addons: qs.get("kief") === "0" ? [] : ["kief"], toppings: [], tobacco: 30 };
+    addons: qs.has("addons") ? qs.get("addons").split(",").filter(Boolean) : qs.get("kief") === "0" ? [] : ["kief"],
+    toppings: (qs.get("toppings") || "").split(",").filter(Boolean), tobacco: +(qs.get("tobacco") || 30) };
   if (qs.get("cam")) window.__camOverride = qs.get("cam").split(",").map(Number);
   const cv = document.getElementById("cv");
   const capEl = document.getElementById("cap");

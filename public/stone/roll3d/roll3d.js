@@ -4,7 +4,7 @@
 // No hands: objects animate themselves like a product video. Everything visual is a pure
 // function of the timeline t (so skip/seek work and frame drops never break the physics).
 import * as THREE from "./vendor/three.module.min.js";
-import { STRAINS, ADDONS, SIZES, PAPERS, WRAPS } from "../data.js";
+import { STRAINS, ADDONS, SIZES, PAPERS, WRAPS, FILTERS, TOPPINGS } from "../data.js";
 import { emit } from "../core.js";
 import { clamp, lerp, seg, smooth, easeInOut, easeOut, rng } from "./lib/util.js";
 import { walnutTexture, paperTextures, cardTexture, softSprite } from "./lib/textures.js";
@@ -12,6 +12,7 @@ import { Flower, buildAtlas, samplePalette, flowerMaterial } from "./lib/flower.
 import { createPaper, deformPaper, PAPER_THK } from "./lib/paper.js";
 import { createCrutch, updateCrutch } from "./lib/crutch.js";
 import { buildGrinder, makeGrinderPose, GR } from "./lib/grinder.js";
+import { buildTip, buildRope, buildGoldFlakes, rgb01 } from "./lib/extras.js";
 import { supportsWebGL2 } from "./gate.js";
 
 const CALM = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -140,7 +141,7 @@ export class RollScene3D {
   }
 
   buildStage() {
-    const sp = this.spec, U = (this.U = { uTime: { value: 0 }, uKeyDir: { value: new THREE.Vector3(0, 1, 0) }, uGlint: { value: 1 }, uWet: { value: 0 }, uBurnU: { value: 1e3 }, uPileAO: { value: 0 }, uPileZ: { value: 0 }, uPileW: { value: new THREE.Vector2(6, 0.1) }, uPaperGlow: { value: 0.035 }, uKeyCol: { value: new THREE.Vector3(1, 0.86, 0.72) }, uRolled: { value: 0 } });
+    const sp = this.spec, U = (this.U = { uTime: { value: 0 }, uKeyDir: { value: new THREE.Vector3(0, 1, 0) }, uGlint: { value: 1 }, uWet: { value: 0 }, uBurnU: { value: 1e3 }, uPileAO: { value: 0 }, uPileZ: { value: 0 }, uPileW: { value: new THREE.Vector2(6, 0.1) }, uPaperGlow: { value: 0.035 }, uKeyCol: { value: new THREE.Vector3(1, 0.86, 0.72) }, uRolled: { value: 0 }, uTopA: { value: new THREE.Vector4(0, 0, 0, 0) }, uAx: { value: new THREE.Vector4() }, uTopR: { value: new THREE.Vector2() } });
     this.buildEnv();
     // ——— joint geometry (mm) ———
     const size = SIZES.find((s) => s.id === sp.size) || SIZES[2];
@@ -148,18 +149,22 @@ export class RollScene3D {
     const L = size.len, Rr = size.r;
     const cone = sp.method === "cone" || sp.method === "spliff";
     const r1 = cone ? Rr * 1.18 : Rr;
-    const Lf = 18;
+    // mouth end as in the 2D geometry: a cone narrows to 0.72 R, a straight joint keeps R
+    const rMouth = cone ? Math.max(2.7, Rr * 0.72) : Rr - 0.17;
+    const filter = (this.filter = FILTERS.some((f) => f.id === sp.filter) ? sp.filter : "crutch");
+    const Lf = filter === "none" ? 1.5 : 18;
     const J = (this.J = { L, Lf, paper, paperY: 0.3, tail: 0 });
-    // crutch first: its rolled radius decides the cone's narrow end
     J.x0 = -L / 2;
-    const tmpCrutch = createCrutch(J, cardTexture());
-    const rc = tmpCrutch.rOuter + 0.05;
+    // the filter's radius decides the narrow end (card crutch: as rolled; solid tips: by design)
+    this.hasCrutch = filter === "crutch" || filter === "spiral";
+    const tmpCrutch = this.hasCrutch ? createCrutch(J, cardTexture(), { r: rMouth, spiral: filter === "spiral" }) : null;
+    const rc = this.hasCrutch ? tmpCrutch.rOuter + 0.05 : rMouth;
     const rStart = cone ? rc + 0.12 : Math.max(rc + 0.12, Rr);
     J.uMix0 = Lf + 0.3; J.uMix1 = L - 7.5; J.uTw0 = J.uMix1 - 3.2; // ~1 cm of empty paper for the twist (the pack sinks the mix ~3.5 mm)
     J.rRope = 0.85 + Rr * 0.06; // twisted tail radius
     J.rho = (u) => (u <= Lf ? rc : u <= J.uMix0 ? lerp(rc, rStart, (u - Lf) / 0.3) : lerp(rStart, r1, Math.pow(clamp((u - J.uMix0) / (J.uMix1 - J.uMix0), 0, 1.15), 0.95)));
     J.rhoPaper = (u) => J.rho(Math.min(u, J.uMix1 + 3)) + 0.06;
-    J.Wp = clamp(2 * Math.PI * (r1 + 0.1) * 1.24, 44, 60);
+    J.Wp = clamp(2 * Math.PI * (r1 + 0.1) * 1.24, 44, 66);
     // near flap (crease → near edge) is the same everywhere: the paper stays a true rectangle;
     // a cone's narrow end simply gets more turns of paper (as with a real hand-rolled cone)
     const vtC = Math.min(J.Wp * 0.54, 2 * Math.PI * J.rhoPaper(J.uMix1) * 0.82);
@@ -190,6 +195,10 @@ export class RollScene3D {
     this.layout.x0 = J.x0; this.layout.zAxis = J.zAxis;
     this.layout.kief = (sp.addons || []).includes("kief");
     this.layout.kiefU = [J.uMix0 + 6, J.uMix1 - 5];
+    // joint axis for the topping patterns: rolled position, radius ≈ linear along the body
+    const rB = (J.rho(J.uMix1) - J.rho(J.uMix0)) / (J.uMix1 - J.uMix0);
+    U.uAx.value.set(J.zAxis - J.D, J.rho(J.uMix0) - rB * J.uMix0 + 0.1, rB, J.rhoMean);
+    U.uTopR.value.set(J.Lf + 0.8, J.uMix1 + 1);
     // ——— lights ———
     const key = (this.key = new THREE.SpotLight(0xffe0c2, 5.6, 0, 0.33, 1.0, 0));
     key.position.set(-210, 380, -170);
@@ -239,8 +248,9 @@ export class RollScene3D {
     this.paper = createPaper(J, pm, U);
     root.add(this.paper.mesh);
     this.crutch = tmpCrutch;
-    this.hasCrutch = sp.filter === "crutch" || sp.filter === "spiral";
     if (this.hasCrutch) root.add(this.crutch.mesh);
+    this.tip = ["glass", "wood", "carbon"].includes(filter) ? buildTip(filter, rc, Lf) : null;
+    if (this.tip) root.add(this.tip);
     // grinder
     this.grinder = buildGrinder(2.4);
     this.scene.add(this.grinder.group);
@@ -251,6 +261,14 @@ export class RollScene3D {
     root.add(this.pen);
     this.pen.visible = false;
     this.buildEmber();
+    // ——— recipe extras: concentrate ropes inside, toppings outside ———
+    this.tops = (sp.toppings || []).filter((id) => TOPPINGS.some((x) => x.id === id));
+    this.ropesIn = (sp.addons || []).map((id) => ADDONS.find((a) => a.id === id)).filter((a) => a && a.rail).map((a, i) => {
+      const r = buildRope(a.rail, clamp(J.rhoMean * 0.13, 0.55, 0.95), 64, { gloss: a.id === "rosin" ? 0.18 : 0.3, sugar: a.id === "resin" ? 1 : 0 });
+      root.add(r.mesh); r.mesh.visible = false; r.k = i; return r;
+    });
+    if (this.tops.includes("rails")) { this.railOut = buildRope("#f2a52c", 0.62, 120, { gloss: 0.14 }); root.add(this.railOut.mesh); this.railOut.mesh.visible = false; }
+    if (this.tops.includes("gold")) { this.gold = buildGoldFlakes(Math.round(30 * L / 110)); root.add(this.gold.mesh); this.gold.mesh.visible = false; }
     this.U.uPileZ.value = J.zAxis;
     const w0 = J.rho(J.uMix0) * 1.9, w1 = J.rho(J.uMix1) * 1.9;
     this.U.uPileW.value.set(w0 - (w1 - w0) / (J.uMix1 - J.uMix0) * J.uMix0, (w1 - w0) / (J.uMix1 - J.uMix0));
@@ -377,7 +395,12 @@ export class RollScene3D {
     this.flowerMat = flowerMaterial(atlas.tex, this.U);
     this.plainMat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, envMapIntensity: 0.7 });
     const J = this.J;
-    this.flower = new Flower(J, { quality: this.quality, strains: entries, kief: (sp.addons || []).includes("kief"), kiefPal, atlas, material: this.flowerMat, plainMaterial: this.plainMat });
+    this.wetMat = new THREE.MeshStandardMaterial({ roughness: 0.12, metalness: 0, envMapIntensity: 1.6, transparent: true, opacity: 0.85 });
+    const adds = (sp.addons || []).map((id) => ADDONS.find((a) => a.id === id)).filter((a) => a && a.dot && a.id !== "kief").map((a) => ({ id: a.id, c: a.dot.c }));
+    this.flower = new Flower(J, {
+      quality: this.quality, strains: entries, kief: (sp.addons || []).includes("kief"), kiefPal, atlas, material: this.flowerMat, plainMaterial: this.plainMat,
+      wetMaterial: this.wetMat, adds, tobacco: sp.method === "spliff" ? clamp((+sp.tobacco || 30) / 100, 0.1, 0.7) : 0,
+    });
     const tmp = new THREE.Vector3();
     this.flower.schedule({
       pour: TL.pour, kief: TL.kief, gravity: 2600,
@@ -425,10 +448,9 @@ export class RollScene3D {
     at(1.3, "lid");
     for (let x = 1.36; x < 3.26; x += 0.085) at(x, "crunch", { k: 1 - ((x - 1.3) / 2) * 0.6 });
     at(3.3, "lidOpen");
-    if (this.hasCrutch) {
-      for (let k = 0; k < 4; k++) at(TL.fold[0] + (TL.fold[1] - TL.fold[0]) * (k * 0.2125 + 0.2), "fold");
-      at(TL.croll[0], "rustle", { dur: 0.55 / v, k: 0.45 });
-    }
+    if (this.filter === "crutch") for (let k = 0; k < 4; k++) at(TL.fold[0] + (TL.fold[1] - TL.fold[0]) * (k * 0.2125 + 0.2), "fold");
+    if (this.hasCrutch) at(TL.croll[0], "rustle", { dur: 0.55 / v, k: 0.45 });
+    if (this.tip) at(TL.cdrop[1] - 0.02, "tip", { glass: this.filter === "glass" });
     at(TL.pour[0], "pour", { dur: (TL.pour[1] - TL.pour[0] + 0.3) / v }); at(TL.pourEnd + 0.2, "pourEnd");
     if ((sp.addons || []).length) at(TL.kief[0], "sprinkle", { dur: (TL.kief[1] - TL.kief[0]) / v });
     at(TL.taco[0], "rustle", { dur: 0.55 / v, k: 0.45 });
@@ -760,7 +782,7 @@ export class RollScene3D {
     U.uPileAO.value = smooth(seg(t, TL.pour[0], TL.pour[1])) * (1 - taco);
     U.uRolled.value = smooth(seg(t, TL.tuck[0], TL.roll[1]));
     // flat sheet on dark wood reads see-through; once rolled the layers stack up
-    this.paper.mesh.material.opacity = lerp(1 - J.paper.see * 0.5, 0.97, U.uRolled.value);
+    this.paper.mesh.material.opacity = lerp(1 - J.paper.see * 0.5, J.paper.glass ? 0.3 : lerp(0.97, 0.8, J.paper.see), U.uRolled.value);
     // ——— crutch ———
     if (this.hasCrutch) {
       const cd = seg(t, TL.cdrop[0], TL.cdrop[1]);
@@ -768,6 +790,20 @@ export class RollScene3D {
       const coreRot = beta + alpha;
       if (t < TL.taco[0]) updateCrutch(this.crutch, J, { mode: "build", fold: seg(t, TL.fold[0], TL.fold[1]), roll: easeInOut(seg(t, TL.croll[0], TL.croll[1])), drop: 0.45 + 22 * (1 - easeOut(cd)), zAxis: J.zAxis });
       else updateCrutch(this.crutch, J, { mode: "core", cy: J.rho(1) + 0.02, cz: zc, rot: coreRot, lift: 0 });
+    }
+    if (this.tip) {
+      // a solid tip is set down at the filter end, rolls a quarter turn into place, then rides with the core
+      const cd = seg(t, TL.cdrop[0], TL.cdrop[1]), cr = easeInOut(seg(t, TL.croll[0], TL.croll[1]));
+      this.tip.visible = t >= TL.cdrop[0];
+      if (t < TL.taco[0]) {
+        const bounce = cd >= 1 ? Math.abs(Math.sin(seg(t, TL.cdrop[1], TL.cdrop[1] + 0.25) * Math.PI)) * 0.8 * (1 - seg(t, TL.cdrop[1], TL.cdrop[1] + 0.25)) : 0;
+        const r0 = J.rho(1) + 0.02;
+        this.tip.position.set(J.x0, r0 + 0.3 + 22 * (1 - easeOut(cd)) + bounce, J.zAxis + 6 * (1 - cr));
+        this.tip.rotation.set(6 * (1 - cr) / r0, 0, 0);
+      } else {
+        this.tip.position.set(J.x0, J.rho(1) + 0.02, zc);
+        this.tip.rotation.set(-(beta + alpha), 0, 0);
+      }
     }
     // ——— flower ———
     if (this.flower) {
@@ -779,7 +815,9 @@ export class RollScene3D {
         t, grinderM: G.body.matrix.elements, showChamber: t > TL.open[0] + 0.05,
         squeeze, phi: phiMax, beta, alpha, zc, packDu: 1.15 * taps, compress: 0.86, coreLift: 0.0, burnX: this.burnFront != null ? J.x0 + this.burnFront - 0.25 : 1e9,
       });
+      this.updateRopes(t, squeeze, 1.15 * taps, beta + alpha, zc);
     }
+    this.updateTops(t);
     // ——— lift, pack, twist, lay down (joint root) ———
     this.updateRoot(t);
     this.applyCamera(t, dt);
@@ -849,6 +887,76 @@ export class RollScene3D {
     m2.makeRotationAxis(axis, gamma); M.multiply(m2);
     m3.makeTranslation(-C0.x, -C0.y, -C0.z); M.multiply(m3);
     return kL;
+  }
+
+  // rosin snake / live resin: laid along the pile during the add-in pass, then rolled into the core
+  updateRopes(t, squeeze, packDu, coreRot, zc) {
+    if (!this.ropesIn.length) return;
+    const J = this.J, f = this.flower, burnX = this.burnFront != null ? J.x0 + this.burnFront - 0.3 : 1e9;
+    const k = smooth((squeeze - 0.15) / 0.6);
+    for (const r of this.ropesIn) {
+      const grow = seg(t, TL.kief[0] + r.k * 0.12, TL.kief[1] + r.k * 0.05);
+      const side = r.k % 2 ? 1 : -1, a0 = r.k % 2 ? 2.3 : 0.9, rr = clamp(J.rhoMean * 0.17, 0.75, 1.25);
+      const zOf = (u) => J.zAxis + side * 1.1 + 0.6 * Math.sin(u * 0.23 + r.k * 2);
+      if (!r.hy) {
+        // where it rests: on the upper crust of the pile, smoothed (a soft rope drapes, it doesn't zigzag)
+        const h = new Float32Array(r.N);
+        for (let i = 0; i < r.N; i++) {
+          const u = lerp(J.uMix0 + 7, J.uMix1 - 6, i / (r.N - 1)), v = [];
+          for (let dx = -2; dx <= 2; dx++) for (let dz = -1; dz <= 1; dz++) v.push(f.pileHeight(J.x0 + u + dx, zOf(u) + dz * 0.8));
+          v.sort((a, b) => a - b); h[i] = v[Math.floor(v.length * 0.7)];
+        }
+        for (let pass = 0; pass < 3; pass++) for (let i = 1; i < r.N - 1; i++) h[i] = (h[i - 1] + h[i] * 2 + h[i + 1]) / 4;
+        r.hy = h;
+      }
+      for (let i = 0; i < r.N; i++) {
+        const s = i / (r.N - 1), u = lerp(J.uMix0 + 7, J.uMix1 - 6, s);
+        const px = J.x0 + u, pz = zOf(u);
+        const py = J.paperY + r.hy[i] + rr * 0.3 + 5 * smooth((s - grow + 0.1) / 0.1);
+        const u2 = u - packDu * clamp((u - (J.uMix1 - 9)) / 9, 0, 1), rho = J.rho(u2), a = a0 + coreRot, d = rho * 0.3;
+        const x = lerp(px, J.x0 + u2, k), y = lerp(py, rho + d * Math.sin(a), k), z = lerp(pz, zc + d * Math.cos(a), k);
+        r.place(i, x, y, z);
+        r.rad[i] = x > burnX ? 0 : rr * (1 - 0.18 * k);
+      }
+      r.commit(grow);
+    }
+  }
+  // finishing touches on the finished joint, one after another in the toppings window (as in 2D)
+  updateTops(t) {
+    const tops = this.tops, A = this.U.uTopA.value;
+    if (!tops.length) return;
+    const J = this.J, n = tops.length, p = this.done ? 1 : seg(t, TL.top[0], TL.top[1]);
+    const ap = (id) => { const i = tops.indexOf(id); return i < 0 ? 0 : clamp(p * n - i, 0, 1); };
+    A.set(ap("twax"), ap("glaze"), ap("petals"), ap("uv"));
+    const burnX = this.burnFront != null ? J.x0 + this.burnFront - 0.3 : 1e9;
+    const zc = J.zAxis - J.D, ur = this.U.uTopR.value;
+    if (this.railOut) {
+      const r = this.railOut, a = ap("rails"), turns = (ur.y - ur.x) / 30;
+      for (let i = 0; i < r.N; i++) {
+        const s = i / (r.N - 1), u = lerp(ur.x + 1, ur.y - 1.5, s), th = 0.6 + s * turns * Math.PI * 2;
+        const R = J.rho(u) + 0.3 + 0.36, cy = J.rho(u) + 0.1;
+        r.place(i, J.x0 + u, cy + R * Math.sin(th), zc + R * Math.cos(th));
+        r.rad[i] = J.x0 + u > burnX ? 0 : 0.62;
+      }
+      r.commit(a);
+    }
+    if (this.gold) {
+      const G = this.gold, a = ap("gold"), m = this._gm || (this._gm = new THREE.Matrix4()), q = this._gq || (this._gq = new THREE.Quaternion()), q2 = this._gq2 || (this._gq2 = new THREE.Quaternion());
+      const nv = this._gn || (this._gn = new THREE.Vector3()), z = this._gz || (this._gz = new THREE.Vector3(0, 0, 1)), pv = this._gp || (this._gp = new THREE.Vector3()), sv = this._gs || (this._gs = new THREE.Vector3());
+      G.mesh.visible = a > 0;
+      if (a > 0) {
+        for (let i = 0; i < G.n; i++) {
+          const D = G.D, o = i * 5, u = lerp(ur.x + 1, ur.y - 1, D[o]), th = D[o + 1];
+          const k = easeOut(clamp((a - D[o + 4] * 0.7) / 0.3, 0, 1)), R = J.rho(u) + 0.24 + (1 - k) * 3, cy = J.rho(u) + 0.1;
+          nv.set(0, Math.sin(th), Math.cos(th));
+          q.setFromUnitVectors(z, nv); q2.setFromAxisAngle(nv, D[o + 3] + (1 - k) * 4); q.premultiply(q2);
+          const sz = J.x0 + u > burnX ? 0 : D[o + 2] * k;
+          m.compose(pv.set(J.x0 + u, cy + R * Math.sin(th), zc + R * Math.cos(th)), q, sv.set(sz, sz * 0.8, sz));
+          G.mesh.setMatrixAt(i, m);
+        }
+        G.mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
   }
 
   tipLocal(out, du = 0) {

@@ -6,21 +6,29 @@ import { clamp, smooth } from "./util.js";
 
 const PW = 4.0, NP = 4, BETA = (75 * Math.PI) / 180, THK = 0.24;
 
-export function createCrutch(J, cardMap) {
-  const AW = PW * NP;
-  // W vertices (core frame, centred, pleats upright)
-  const ch = PW * Math.cos(BETA), sv = (PW * Math.sin(BETA)) / 2;
+// opt: {r: target outer radius (default ≈3.6 mm), spiral: plain spiral roll instead of the W}
+export function createCrutch(J, cardMap, opt = {}) {
+  // the W and the strip scale with the joint (pleats capped), the roll's spacing makes up the rest
+  const s = opt.r ? Math.max(0.6, (opt.r - 0.46) / 3.15) : 1, sw = clamp(s, 0.7, 1.45);
+  const pw = PW * sw, np = opt.spiral ? 0 : NP;
+  const AW = pw * np;
+  // W vertices (core frame, centred, pleats upright); a spiral starts from a tight inner coil
+  const ch = pw * Math.cos(BETA), sv = (pw * Math.sin(BETA)) / 2;
   const W = [];
-  for (let k = 0; k <= NP; k++) W.push([(k - NP / 2) * ch, k % 2 ? sv : -sv]);
-  const v4 = W[NP], d4 = Math.hypot(v4[0], v4[1]), th0 = Math.atan2(v4[1], v4[0]);
-  const LW = 23.4, LC = AW + LW;
-  const rAt = (a) => d4 + 0.34 * smooth(a / 3) + (THK * a) / (2 * Math.PI * d4);
+  if (opt.spiral) W.push([0, -1.15 * sw]);
+  else for (let k = 0; k <= np; k++) W.push([(k - np / 2) * ch, k % 2 ? sv : -sv]);
+  const v4 = W[W.length - 1], d4 = Math.hypot(v4[0], v4[1]), th0 = Math.atan2(v4[1], v4[0]);
+  const LW = Math.min((opt.spiral ? 30 : 23.4) * s, 28), LC = AW + LW; // (must fit on the paper's far flap)
+  const bump = opt.spiral ? 0 : 0.34 * sw;
+  const target = opt.r || d4 + bump + (THK * LW) / (2 * Math.PI * d4) + THK / 2;
+  const gap = Math.max(0.6, ((target - THK / 2 - d4 - bump) * 2 * Math.PI * d4) / (THK * LW)); // >1: a looser roll
+  const rAt = (a) => d4 + bump * smooth(a / 3) + (gap * THK * a) / (2 * Math.PI * d4);
   const rBar = d4 + 0.2;
   const rOuter = rAt(LW) + THK / 2;
   const phi0 = -Math.PI / 2 - th0;
   // sample positions along the spiral/remainder part
   const NA = Math.ceil(LW / 0.35);
-  const M = NP * 2 + NA + 1;
+  const M = np * 2 + NA + 1;
   const xa = J.x0 + 0.35, xb = J.x0 + J.Lf;
   const nV = M * 8;
   const pos = new Float32Array(nV * 3), nrm = new Float32Array(nV * 3), col = new Float32Array(nV * 3), uv = new Float32Array(nV * 2);
@@ -50,7 +58,7 @@ export function createCrutch(J, cardMap) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = "crutch";
   const pts = new Float32Array(M * 2), nrs = new Float32Array(M * 2), arc = new Float32Array(M);
-  return { mesh, geo, W, d4, th0, LW, LC, AW, rAt, rBar, rOuter, phi0, M, NA, xa, xb, pts, nrs, arc, last: "" };
+  return { mesh, geo, W, d4, th0, LW, LC, AW, PW: pw, rAt, rBar, rOuter, phi0, M, NA, xa, xb, pts, nrs, arc, last: "" };
 }
 
 // st: {mode:'build'|'core', fold:[0..1 per pleat staggered by caller as single value], roll:0..1,
@@ -96,7 +104,7 @@ export function updateCrutch(C, J, st) {
       const fk = smooth(clamp(st.fold * 4 - (W.length - 2 - k) * 0.85, 0, 1));
       let a = fin[k] * fk;
       const prev = V[0];
-      V.unshift([prev[0] - Math.cos(a) * PW, Math.max(0.1, prev[1] - Math.sin(a) * PW)]);
+      V.unshift([prev[0] - Math.cos(a) * C.PW, Math.max(0.1, prev[1] - Math.sin(a) * C.PW)]);
     }
     for (let k = 0; k < V.length - 1; k++) {
       const A = V[k], B = V[k + 1];

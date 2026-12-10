@@ -250,6 +250,51 @@ EXTRAS = [
     "стойки M2,5, крепёж, сетевой фильтр на три розетки",
 ]
 
+# Вариант Б: плата ТВ-приставки вместо ROCK 5C. Позиции 15–17 заменяют позиции 1–3
+# и гребёнку платы; остальные позиции те же или проще (см. sheet_b_bom).
+ITEMS_B = [
+    {
+        "pos": 15,
+        "key": "tvbox",
+        "name": "Плата ТВ-приставки",
+        "model": "Amlogic S905X3, 4/32 ГБ; система — Armbian",
+        "link": "HDMI — экран; USB — камера и хаб; сеть — кабелем",
+        "ok": "part",
+        "specs": [
+            "есть HDMI, два порта USB, сеть по кабелю, встроенная память, блок питания 5 В 2 А в комплекте",
+            "нет гребёнки I2C и GPIO — вместо неё мост, поз. 16",
+            "«модем» приставки — это Wi-Fi и Bluetooth, а не сотовая связь; под Linux они чаще не работают",
+        ],
+    },
+    {
+        "pos": 16,
+        "key": "bridge",
+        "name": "Мост USB – I2C и GPIO",
+        "model": "Adafruit MCP2221A (товар 4471)",
+        "link": "USB — в хаб; выводы — по листу 12",
+        "ok": "part",
+        "specs": [
+            "заменяет гребёнку платы: шина I2C, четыре вывода GPIO, выводы 3V и 5V",
+            "разъёмы USB-C и STEMMA QT; перемычка Vlogic — на 3 В",
+            "драйвер hid-mcp2221 входит в ядро Linux",
+            "вывод G0 один раз переводят в режим GPIO — лист 13",
+        ],
+    },
+    {
+        "pos": 17,
+        "key": "btdongle",
+        "name": "Адаптер Bluetooth",
+        "model": "USB, Bluetooth 5.x; например, TP-Link UB500",
+        "link": "USB — в хаб; Bluetooth LE — к тонометру",
+        "ok": "part",
+        "specs": [
+            "нужен тонометру: встроенный Bluetooth приставки под Linux часто не работает",
+            "брать модель, о которой известно, что она работает в Linux",
+            "проверка: bluetoothctl show",
+        ],
+    },
+]
+
 OK_LABEL = {"yes": "готово", "part": "не проверено", "no": "нет драйвера", "na": "—"}
 
 SHEETS: list[tuple[str, str]] = []  # (заголовок, html)
@@ -260,7 +305,7 @@ def esc(s: object) -> str:
 
 
 def item(pos: int) -> dict:
-    return next(i for i in ITEMS if i["pos"] == pos)
+    return next(i for i in ITEMS + ITEMS_B if i["pos"] == pos)
 
 
 # ----------------------------------------------------------------------- фото
@@ -324,6 +369,7 @@ WIRE = {
     "mains": ("#cf1f1f", 1.5, ""),
     "dc": ("#cf1f1f", 0.7, ""),
     "opt": ("#666", 0.5, "1.6 1.2"),
+    "eth": ("#5c677d", 0.9, ""),
     "v33": ("#d62828", 0.7, ""),
     "sda": ("#1d6fd1", 0.7, ""),
     "scl": ("#d9a400", 0.7, ""),
@@ -341,6 +387,7 @@ WIRE_NAME = {
     "ble": "Bluetooth LE",
     "mains": "сеть ~230 В",
     "dc": "питание 5 В",
+    "eth": "сеть Ethernet",
 }
 
 
@@ -464,7 +511,8 @@ def sheet_title(photos: dict[str, str]) -> None:
     <div class="hero">{hero}</div>
     <div class="facts">
       <div><b>14</b><span>позиций в составе</span></div>
-      <div><b>430–620 $</b><span>ориентир стоимости без модема</span></div>
+      <div><b>430–620 $</b><span>ориентир без модема; вариант Б на плате ТВ-приставки —
+      220–350 $, листы 11–13</span></div>
       <div><b>4 интерфейса</b><span>HDMI, USB, I2C + GPIO, Bluetooth LE</span></div>
       <div><b>Ubuntu</b><span>сборка Armbian для Radxa ROCK 5C</span></div>
     </div>
@@ -505,14 +553,16 @@ def sheet_bom() -> None:
   <div><b>Мелочи для сборки:</b><ul class="inline">{extras}</ul></div>
   <div class="note">Номер позиции один и тот же на всех листах. «Например» — проверенный по
   описанию образец; подойдёт любой аналог с теми же параметрами. Итого без модема —
-  примерно 430–620 $.</div>
+  примерно 430–620 $. Вдвое дешевле — вариант Б на плате ТВ-приставки, листы 11–13.</div>
 </div>""",
     )
 
 
-def card(i: dict, photos: dict[str, str], manifest: dict) -> str:
+def card(i: dict, photos: dict[str, str], manifest: dict, art: str = "") -> str:
     key = i["key"]
     img = f'<img src="{esc(photos[key])}" alt="">' if key in photos else '<span class="nophoto">фото нет</span>'
+    if art:
+        img = art
     credit = f'<span class="credit">Фото: {esc(manifest[key]["credit"])}</span>' if key in photos else ""
     specs = "".join(f"<li>{esc(s)}</li>" for s in i["specs"])
     badge = "" if i["ok"] == "na" else f'<span class="st st-{i["ok"]} badge">{OK_LABEL[i["ok"]]}</span>'
@@ -1227,7 +1277,7 @@ def sheet_config(manifest: dict, photos: dict[str, str]) -> None:
     credits = "".join(
         f"<li>поз. {i['pos']}: {esc(manifest[i['key']]['credit'])} — "
         f"{esc(manifest[i['key']]['page'].split('/')[2])}</li>"
-        for i in ITEMS
+        for i in ITEMS + ITEMS_B
         if i["key"] in photos
     )
     sheet(
@@ -1271,6 +1321,315 @@ def sheet_config(manifest: dict, photos: dict[str, str]) -> None:
     <p class="muted">Принадлежат производителям и взяты с их сайтов:</p>
     <ul class="src two-col">{credits}</ul>
   </div>
+</div>""",
+    )
+
+
+# ------------------------------------------- вариант Б: плата ТВ-приставки
+
+# Условный рисунок платы приставки: фотографии нет намеренно — под одним
+# названием продаются разные платы.
+TVBOX_ART = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 50" style="height:100%;width:auto"
+     font-family="Inter, DejaVu Sans, sans-serif" font-size="4.6" text-anchor="middle">
+  <rect x="3" y="3" width="114" height="44" rx="2" fill="#e9f2ea" stroke="#111" stroke-width="0.6"/>
+  <text x="8" y="10" text-anchor="start" fill="#333">плата приставки — вид условный</text>
+  <rect x="40" y="14" width="24" height="18" fill="#fff" stroke="#111" stroke-width="0.5"/>
+  <text x="52" y="24.6" font-weight="700">S905X3</text>
+  <rect x="68" y="14" width="18" height="8" fill="#fff" stroke="#111" stroke-width="0.4"/>
+  <text x="77" y="19.8">ОЗУ</text>
+  <rect x="68" y="24" width="18" height="8" fill="#fff" stroke="#111" stroke-width="0.4"/>
+  <text x="77" y="29.8">eMMC</text>
+  <rect x="90" y="14" width="23" height="18" fill="#fff" stroke="#999" stroke-width="0.4" stroke-dasharray="1.6 1.2"/>
+  <text x="101.5" y="22" fill="#555">Wi-Fi,</text><text x="101.5" y="28" fill="#555">Bluetooth</text>
+  <rect x="7" y="14" width="29" height="18" fill="#fff" stroke="#999" stroke-width="0.4"/>
+  <text x="21.5" y="22" fill="#555">питание</text><text x="21.5" y="28" fill="#555">платы</text>
+  <g fill="#dfe5ea" stroke="#111" stroke-width="0.5">
+    <rect x="7" y="37" width="18" height="10"/><rect x="29" y="37" width="14" height="10"/>
+    <rect x="46" y="37" width="14" height="10"/><rect x="64" y="37" width="18" height="10"/>
+    <rect x="86" y="37" width="14" height="10"/><rect x="103" y="37" width="10" height="10"/>
+  </g>
+  <g font-size="4.2" font-weight="600">
+    <text x="16" y="43.6">HDMI</text><text x="36" y="43.6">USB</text><text x="53" y="43.6">USB</text>
+    <text x="73" y="43.6">LAN</text><text x="93" y="43.6">5 В</text><text x="108" y="43.6">SD</text>
+  </g>
+</svg>"""
+
+# Что меняется в составе: позиция, что, вариант А, вариант Б, цена в варианте Б.
+ROWS_B = [
+    (
+        "15",
+        "Компьютер, накопитель, блок питания",
+        "ROCK 5C, eMMC, блок питания — 146–189 $",
+        "плата ТВ-приставки с блоком из комплекта",
+        "38–52 $",
+    ),
+    ("16", "Шина I2C и вход концевика", "гребёнка платы", "мост USB – I2C и GPIO Adafruit MCP2221A", "6,5 $"),
+    ("17", "Bluetooth для тонометра", "на плате", "USB-адаптер Bluetooth 5.x", "5–13 $"),
+    ("—", "Первый запуск системы", "запись на модуль eMMC", "карта microSD 16–32 ГБ", "5 $"),
+    ("13", "USB-хаб", "TP-Link UH700 — 46–63 $", "простой хаб на 4 порта со своим блоком 5 В 2 А", "10–20 $"),
+    ("4", "Экран", "7″ 1024×600 — 44–49 $", "5″ HDMI 800×480 или уже имеющийся монитор", "23–35 $"),
+    ("5", "Камера", "ELP на IMX323 — 65–78 $", "обычная веб-камера UVC 720p–1080p с MJPEG", "10–20 $"),
+    ("9", "Термометр", "DFRobot SEN0263 (DCI) — 59 $", "DFRobot SEN0206 (DCC), угол шире", "18,5 $"),
+    (
+        "6–8, 10–12",
+        "Тонометр, алкотестер, USB–UART, датчики, концевик",
+        "106–179 $",
+        "те же",
+        "106–179 $",
+    ),
+]
+
+
+def sheet_b_bom(photos: dict[str, str], manifest: dict) -> None:
+    rows = "".join(
+        (
+            '<tr><td class="pos"><span>' + esc(pos) + "</span></td>"
+            if pos.isdigit()
+            else f'<tr><td class="nw">{esc(pos)}</td>'
+        )
+        + f'<td><b>{esc(what)}</b></td><td>{esc(a)}</td><td>{esc(b)}</td><td class="nw">{esc(price)}</td></tr>'
+        for pos, what, a, b, price in ROWS_B
+    )
+    cards = (
+        card(item(15), photos, manifest, art=TVBOX_ART)
+        + card(item(16), photos, manifest)
+        + card(item(17), photos, manifest)
+    )
+    sheet(
+        "Вариант Б: плата ТВ-приставки",
+        f"""
+<h2>Вариант Б: плата ТВ-приставки вместо ROCK 5C — что меняется и сколько стоит</h2>
+<table class="bom vbt">
+  <thead><tr><th style="width:22mm">Поз.</th><th style="width:84mm">Что</th>
+  <th style="width:70mm">В варианте А (листы 2–10)</th><th style="width:76mm">В варианте Б</th>
+  <th>Цена</th></tr></thead>
+  <tbody>{rows}
+  <tr class="sum"><td></td><td>Итого без модема</td><td>430–620 $</td><td></td><td class="nw">220–350 $</td></tr>
+  </tbody>
+</table>
+<div class="cards row1">{cards}
+<div class="card textcard">
+  <div class="cb">
+    <div class="ct"><b>Какую приставку брать</b></div>
+    <ul>
+      <li>чип Amlogic S905X3: X96 Max+, HK1 Box, H96 Max X3, Vontar X3 — они есть в списке сборки
+      Armbian проекта ophub</li>
+      <li>запасной выбор — Rockchip RK3528: H96 Max M2, X88 Pro 13</li>
+      <li>за 30–35 $ продаются версии 2/16 ГБ и приставки на RK3528; хватит ли 2 ГБ — не проверено</li>
+      <li>покупать с возвратом: под одним названием продают разные платы</li>
+      <li>в серию такая плата не годится — там нужна плата с неизменной ревизией</li>
+    </ul>
+  </div>
+</div>
+</div>
+<div class="note vb-note"><b>Откуда экономия.</b> Около 100 $ даёт сама плата. Остальное — более простые
+камера, хаб, экран и термометр: их можно взять и к ROCK 5C, тогда вариант А обойдётся примерно в
+315–460 $. Тонометр, алкотестер и термометр стоят 115–180 $ в любом варианте. Обычные одноплатные
+компьютеры из-за подорожания памяти сейчас дороже приставок: Orange Pi Zero 3 — 44–73 $.
+Вариант собран по описаниям, отзывам и исходным текстам ядра Linux; на железе не проверялся.</div>""",
+    )
+
+
+def sheet_b_wiring(photos: dict[str, str]) -> None:
+    s = Svg(269, 162, photos)
+
+    def box(x, y, w, h, pos, title, rows, fill="#fff", stroke="#111") -> None:
+        """Прибор без фотографии: в варианте Б модель камеры, экрана и хаба не задана."""
+        s.rect(x, y, w, h, fill=fill, stroke=stroke)
+        s.text(x + 5.5, y + 5.6, title, size=2.9, weight=700)
+        s.lines(x + 5.5, y + 9.6, rows, size=2.25, fill="#333")
+        if pos:
+            s.callout(x, y, pos)
+
+    # --- плата приставки
+    bx, by, bw, bh = 99.5, 42, 70, 50
+    s.rect(bx, by, bw, bh, fill="#f7f9fb", sw=0.45)
+    s.text(bx + 5.5, by + 8.5, "Плата ТВ-приставки", size=3.2, weight=700)
+    s.lines(
+        bx + 5.5,
+        by + 12.8,
+        ["Amlogic S905X3, 2–4 ГБ, память eMMC,", "Armbian (Ubuntu) вместо Android"],
+        size=2.25,
+        fill="#333",
+    )
+    s.rect(bx + 3, by + 21, 64, 11.5, fill="#fffaf0", stroke="#c9a227", sw=0.25)
+    s.lines(
+        bx + 5,
+        by + 25.4,
+        ["Встроенные Wi-Fi и Bluetooth под Linux часто", "не работают — схема на них не рассчитывает"],
+        size=2.1,
+    )
+    s.text(bx + bw / 2, by + 39.6, "гребёнки I2C и GPIO нет —", size=2.2, anchor="middle", fill="#333")
+    s.text(bx + bw / 2, by + 43.0, "вместо неё мост, поз. 16", size=2.2, anchor="middle", fill="#333")
+    s.callout(bx, by, 15)
+    s.port(bx - 12, 51.5, 12, 5, "HDMI")
+    s.port(bx - 12, 83.5, 12, 5, "USB")
+    s.port(bx + bw, 51.5, 12, 5, "USB")
+    s.port(bx + bw, 83.5, 12, 5, "LAN")
+    s.port(bx + 26, by - 5.5, 18, 5.5, "DC 5 В")
+    # --- питание платы
+    box(106.5, 4, 56, 24, 15, "Блок питания", ["из комплекта приставки,", "5 В, 2 А"])
+    s.wire("dc", [(134.5, 28), (134.5, by - 5.5)])
+    s.text(136, 33.6, "5 В", size=2.3, fill=WIRE["dc"][0], weight=600)
+    s.wire("mains", [(106.5, 16), (97, 16)])
+    s.text(95.5, 16.9, "~230 В", size=2.4, anchor="end", fill=WIRE["mains"][0], weight=600)
+    # --- левая колонка: экран и хаб
+    box(4, 38, 56, 24, 4, "Экран", ["5″ HDMI 800×480", "или имеющийся монитор"])
+    s.wire("hdmi", [(60, 54), (bx - 12, 54)])
+    s.text(73.8, 52.4, "кабель HDMI", size=2.3, anchor="middle", fill=WIRE["hdmi"][0], weight=600)
+    box(4, 74, 56, 24, 13, "USB-хаб", ["простой, на 4 порта,", "со своим блоком 5 В 2 А"])
+    s.wire("usb", [(60, 86), (bx - 12, 86)])
+    s.text(73.8, 84.4, "USB", size=2.3, anchor="middle", fill=WIRE["usb"][0], weight=600)
+    s.wire("usb", [(42, 74), (42, 62)])
+    s.text(40.5, 69.2, "USB: питание экрана", size=2.2, anchor="end", fill=WIRE["usb"][0], weight=600)
+    s.wire("mains", [(6.5, 98), (6.5, 103), (9, 103)])
+    s.text(10.5, 103.9, "~230 В, свой БП", size=2.2, fill=WIRE["mains"][0], weight=600)
+    # --- правая колонка: камера и сеть
+    box(209, 38, 56, 24, 5, "Камера", ["веб-камера USB (UVC),", "MJPEG 1280×720"])
+    s.wire("usb", [(bx + bw + 12, 54), (209, 54)])
+    s.text(195.2, 52.4, "USB", size=2.3, anchor="middle", fill=WIRE["usb"][0], weight=600)
+    box(
+        209, 74, 56, 24, 0, "Роутер", ["сеть по кабелю; вместо", "кабеля — USB-модем 4G"], fill="#f3f5f7", stroke="#666"
+    )
+    s.wire("eth", [(bx + bw + 12, 86), (209, 86)])
+    s.text(195.2, 84.4, "кабель сети", size=2.3, anchor="middle", fill=WIRE["eth"][0], weight=600)
+    # --- всё остальное — через хаб
+    s.wire("usb", [(36, 98), (36, 108)])
+    s.wire("usb", [(50, 98), (50, 104), (186, 104), (186, 108)])
+    for cx in (86, 140):
+        s.wire("usb", [(cx, 104), (cx, 108)])
+        s.dot("usb", cx, 104)
+    s.text(
+        118,
+        102.3,
+        "USB от хаба: мост, модем, адаптер Bluetooth",
+        size=2.2,
+        anchor="middle",
+        fill=WIRE["usb"][0],
+        weight=600,
+    )
+    s.device(4, 108, 48, 20, 8, "USB–UART", ["CP2102,", "уровни 3,3 В"], thumb=True)
+    s.device(58, 108, 56, 20, 16, "Мост USB–I2C", ["Adafruit MCP2221A:", "I2C, GPIO, 5 В"], thumb=True)
+    s.device(120, 108, 40, 20, 14, "Модем 4G", ["по желанию"], thumb=True, dash="1.6 1.2")
+    s.device(164, 108, 44, 20, 17, "Bluetooth", ["USB-адаптер", "5.x"], thumb=True)
+    s.device(221, 108, 44, 20, 6, "Тонометр", ["A&D", "UA-651BLE"], thumb=True)
+    s.wire("ble", [(208, 118), (221, 118)])
+    s.text(214.5, 116.4, "BLE", size=2.2, anchor="middle", fill=WIRE["ble"][0], weight=600)
+    # --- алкотестер: данные — от переходника, питание 5 В — от моста
+    s.device(4, 140, 48, 21, 7, "Алкотестер", ["Winsen", "ZE29A-C2H5OH"], thumb=True)
+    s.wire("uart", [(28, 128), (28, 140)])
+    s.text(30, 133.4, "UART 3,3 В", size=2.2, fill=WIRE["uart"][0], weight=600)
+    s.wire("dc", [(66, 128), (66, 131), (56, 131), (56, 150), (52, 150)])
+    s.text(53.6, 138.2, "+5 В и GND", size=2.2, anchor="end", fill=WIRE["dc"][0], weight=600)
+    # --- датчики I2C и концевик — от моста
+    sensors = [
+        (60, 9, "Термометр", ["MLX90614", "адрес 0x5A"]),
+        (99, 10, "Воздух", ["SHT31", "адрес 0x44"]),
+        (138, 11, "Свет", ["BH1750", "адрес 0x23"]),
+        (177, 12, "Концевик", ["крышка", "корпуса"]),
+    ]
+    for x, pos, title, rows in sensors:
+        s.rect(x, 140, 36, 21)
+        s.photo(item(pos)["key"], x + 2.5, 143, 13, 13)
+        s.text(x + 17.5, 147, title, size=2.6, weight=700)
+        s.lines(x + 17.5, 150.8, rows, size=2.2, fill="#333")
+        s.callout(x, 140, pos)
+    s.wire("i2c", [(78, 128), (78, 140)])
+    s.wire("i2c", [(78, 136), (156, 136), (156, 140)])
+    s.wire("i2c", [(117, 136), (117, 140)])
+    for cx in (78, 117):
+        s.dot("i2c", cx, 136)
+    s.text(158.5, 136.8, "I2C: 3V, GND, SDA, SCL", size=2.2, fill=WIRE["i2c"][0], weight=600)
+    s.wire("gpio", [(108, 128), (108, 132), (195, 132), (195, 140)])
+    s.text(193.5, 130.9, "вход G0 и GND", size=2.2, anchor="end", fill=WIRE["gpio"][0], weight=600)
+    s.rect(216, 140, 49, 21, fill="#fffaf0", stroke="#c9a227", sw=0.25)
+    s.lines(
+        218.5,
+        145,
+        ["Концевик: между G0 и 3V —", "резистор 10 кОм. Вывод G0", "один раз переводят в режим", "GPIO — см. лист 13."],
+        size=2.2,
+        lead=1.5,
+    )
+    # --- обозначения
+    s.rect(175, 3, 92, 21, fill="#fff", stroke="#999", sw=0.2)
+    s.text(178, 7.6, "Обозначения линий", size=2.4, weight=700)
+    legend(s, 178, 11.5, ["i2c", "mains", "hdmi", "eth", "dc", "usb", "ble", "uart", "gpio"], cols=3, colw=32)
+    sheet("Вариант Б: схема подключения", f"<h2>Вариант Б: схема подключения</h2>{s.render()}")
+
+
+CONFIG_B = """[instruments.temperature]
+bus = 3               # шина моста: i2cdetect -l
+
+[environment]
+bus = 3
+case_switch_cmd = ["gpioget", "gpiochip2", "0"]
+case_closed_value = "0"
+# gpiochip2 — микросхема mcp2221_gpio из gpiodetect;
+# линия 0 — вывод G0
+
+[camera]
+# если процессор не успевает кодировать видео:
+encoder_args = ["-preset", "ultrafast", "-crf", "28\"]"""
+
+
+def sheet_b_start() -> None:
+    checks = [
+        ("Шина моста", "i2cdetect -l", "строка «MCP2221 usb-i2c bridge»; её номер — в bus"),
+        ("Датчики I2C", "i2cdetect -y 3", "видны адреса 23, 44 и 5a (3 — номер шины моста)"),
+        ("Входы моста", "gpiodetect", "строка mcp2221_gpio; её номер — в case_switch_cmd"),
+        ("Концевик", "gpioget gpiochip2 0", "0 — рычаг нажат, 1 — отпущен"),
+        ("Адаптер Bluetooth", "bluetoothctl show", "адаптер виден, Powered: yes"),
+        ("Запись видео", "top — во время осмотра", "ffmpeg успевает; иначе — encoder_args или меньший кадр"),
+    ]
+    rows = "".join(
+        f"<tr><td><b>{esc(a)}</b></td><td><code>{esc(c)}</code></td><td>{esc(r)}</td></tr>" for a, c, r in checks
+    )
+    sheet(
+        "Вариант Б: запуск и настройки",
+        f"""
+<h2>Вариант Б: запуск, настройки и проверка</h2>
+<div class="two steps">
+<ol>
+  <li><b>Образ.</b> Скачать из выпусков проекта ophub (amlogic-s9xxx-armbian) образ Armbian для
+  своей модели приставки и записать его на карту microSD или флешку.</li>
+  <li><b>Первый запуск — с карты.</b> Способ для каждой модели описан в документации проекта.
+  Android во встроенной памяти остаётся целым: не получилось — карту вынули, приставку вернули.</li>
+  <li><b>Изображение и сеть.</b> Подключить экран и кабель сети. Если чего-то нет — подобрать другой
+  файл <code>dtb</code> из списка для своей модели. Рабочий файл сохранить: обновление системы
+  может его затереть.</li>
+  <li><b>Перенос во встроенную память.</b> Команда <code>armbian-install</code>. Перед этим проект
+  советует сохранить копию Android: <code>armbian-ddbr</code>.</li>
+</ol>
+<ol start="5">
+  <li><b>Программа терминала</b> — как на листе 9, шаг 3.</li>
+  <li><b>Подключение</b> по листу 12: камера — в порт платы, хаб — во второй порт; в хаб — мост,
+  адаптер Bluetooth, переходник алкотестера и питание экрана.</li>
+  <li><b>Мост.</b> Шина I2C работает сразу. Вывод G0 с завода занят светодиодом, а драйвер сам его
+  не переключает: один раз перевести G0 в режим «вход GPIO» и сохранить в памяти моста — программой
+  MCP2221 Utility или библиотекой EasyMCP2221, с любого компьютера.</li>
+  <li><b>Дальше</b> — лист 9, шаги 7–12. В настройках учесть отличия ниже.</li>
+</ol>
+</div>
+<div class="vb3">
+  <div>
+    <h3>Отличия в /etc/medosmotr/device.toml</h3>
+    <pre class="toml">{esc(CONFIG_B)}</pre>
+  </div>
+  <table class="bom checks">
+    <thead><tr><th>Что проверяем</th><th>Команда</th><th>Что должно получиться</th></tr></thead>
+    <tbody>{rows}</tbody>
+  </table>
+</div>
+<div class="two foot">
+  <div class="note"><b>Чем рискуем.</b> Купленный экземпляр может не запуститься или остаться без
+  сети — тогда возврат и другая модель. Встроенные Wi-Fi и Bluetooth могут не заработать вовсе.
+  Концевик можно подключить позже: без него терминал просто не сообщает о состоянии корпуса.
+  Другой путь для концевика — мост на CP2112: его драйвер настраивает выводы сам.</div>
+  <div class="note"><b>Что проверено и что нет.</b> По файлам настроек ядер сборки (6.1–6.18)
+  нужные драйверы включены: мосты MCP2221 и CP2112, переходники CP210x, камеры UVC, USB-адаптеры
+  Bluetooth, USB-модемы, видеовыход и графика Amlogic. На самой приставке ничего не запускалось.
+  Источники — в docs/hardware.md.</div>
 </div>""",
     )
 
@@ -1368,6 +1727,16 @@ ul.inline li:last-child::after { content: "."; }
 .checks code { font-size: 7.8pt; }
 .foot { margin-top: 3.5mm; }
 .foot .note { font-size: 8.4pt; }
+
+/* вариант Б */
+.bom .sum td { font-weight: 700; border-top: 0.35mm solid #111; border-bottom: 0; }
+.vbt td { padding: 0.7mm 1.6mm; }
+.vbt td.pos span { width: 4.6mm; height: 4.6mm; font-size: 7.2pt; }
+.cards.row1 { grid-template-rows: 1fr; height: 78mm; margin-top: 3mm; }
+.row1 .ph { height: 23mm; }
+.vb-note { margin-top: 3mm; font-size: 8.4pt; }
+.vb3 { display: grid; grid-template-columns: 96mm 1fr; gap: 7mm; margin-top: 1mm; }
+.vb3 .checks { margin-top: 0; }
 .cfg { display: grid; grid-template-columns: 104mm 1fr 68mm; gap: 6mm; font-size: 9pt; line-height: 1.42; }
 .cfg li { margin-bottom: 1.6mm; }
 .cfg code { font-size: 7.8pt; }
@@ -1391,7 +1760,7 @@ def build_html() -> str:
   <div class="stamp">
     <div><b>Прототип терминала медосмотра</b><span>стенд для отладки, не медицинское изделие</span></div>
     <div><b>{esc(title)}</b><span>эскизный проект · на железе не проверено</span></div>
-    <div><span>редакция 1 от {DATE}</span><span>источник: medosmotr/docs/prototype</span></div>
+    <div><span>редакция 2 от {DATE}</span><span>источник: medosmotr/docs/prototype</span></div>
     <div class="n"><span>лист</span><b>{n} / {total}</b></div>
   </div>
 </div></section>""")
@@ -1422,7 +1791,7 @@ def main() -> int:
 
     manifest = json.loads((HERE / "photos.json").read_text(encoding="utf-8"))
     photos = fetch_photos(manifest, fetch=not args.no_fetch)
-    missing = [i["key"] for i in ITEMS if i["key"] not in photos]
+    missing = [i["key"] for i in ITEMS + ITEMS_B if i["key"] in manifest and i["key"] not in photos]
     if missing:
         print("без фото остались: " + ", ".join(missing), file=sys.stderr)
 
@@ -1435,6 +1804,9 @@ def main() -> int:
     sheet_layout(photos)
     sheet_assembly()
     sheet_config(manifest, photos)
+    sheet_b_bom(photos, manifest)
+    sheet_b_wiring(photos)
+    sheet_b_start()
 
     OUT.mkdir(exist_ok=True)
     src = OUT / "prototype.html"

@@ -80,5 +80,16 @@
     "page": "https://www.quectel.com/product/lte-ec25-series/",
     "image": "https://www.quectel.com/content/uploads/2024/03/EC25-1.png",
     "credit": "Quectel"
+  },
+  "bridge": {
+    "page": "https://www.adafruit.com/product/4471",
+    "image": "https://cdn-shop.adafruit.com/970x728/4471-01.jpg",
+    "credit": "Adafruit",
+    "crop": [0.27, 0.22, 0.74, 0.76]
+  },
+  "btdongle": {
+    "page": "https://www.tp-link.com/us/home-networking/usb-adapter/ub500/",
+    "image": "https://static.tp-link.com/upload/image-line/UB500_UN_3.0_overview_01_large_20250624030858j.jpg",
+    "credit": "TP-Link"
   }
 }

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07050b">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Stone Shop by GTR — Koh Phangan</title>
+<link rel="manifest" href="/stone/manifest.webmanifest">
+<link rel="icon" href="/stone/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/stone/stone.css">
+</head>
+<body>
+<div class="noise"></div>
+
+<header class="top">
+  <a class="logo" href="#top" aria-label="Stone Shop"><span><b>Stone</b> Shop</span><small>BY GTR</small></a>
+  <div class="sp"></div>
+  <button class="pill" id="lang">EN</button>
+  <button class="pill" id="cartBtn" aria-label="cart">🛒 <span class="n" id="cartN">0</span></button>
+</header>
+
+<main id="top">
+  <section class="deck" id="deck">
+    <div class="slides" id="slides"></div>
+    <div class="ticker"><span id="ticker"></span></div>
+    <div class="deck-ui">
+      <div class="count mono"><b id="dIdx">01</b> / <span id="dTot">03</span></div>
+      <div class="bars" id="dBars"></div>
+      <button class="arrow" id="dPrev" aria-label="prev">←</button>
+      <button class="arrow" id="dNext" aria-label="next">→</button>
+    </div>
+  </section>
+
+  <nav class="cats" id="cats"></nav>
+  <div class="menu" id="menu"></div>
+  <div class="foot" id="foot"></div>
+</main>
+
+<button class="fab" id="fab">🌀 <span data-t="fab"></span></button>
+
+<div class="ov" id="ov"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+
+<div class="macro" id="macro">
+  <canvas id="macroCv"></canvas>
+  <div class="vign"></div>
+  <svg class="reticle" viewBox="0 0 120 120" fill="none" stroke="#c6ff3d" stroke-width="1"><path d="M0 20V0h20M100 0h20v20M120 100v20h-20M20 120H0v-20"/><circle cx="60" cy="60" r="2"/></svg>
+  <div class="hud">
+    <button class="pill" id="mClose">✕</button>
+    <div style="flex:1"><div class="t" id="mTitle"></div><div class="z" id="mZoom">×1.0 · 100mm macro</div></div>
+  </div>
+  <div class="help" id="mHelp"></div>
+  <div class="bot">
+    <div class="tri" id="mTri"></div>
+    <div class="zoomrow"><span class="mono">−</span><input type="range" id="mRange" min="0" max="1" step="0.001" value="0"><span class="mono">+</span></div>
+    <div class="lamps" id="mLamps"></div>
+  </div>
+</div>
+
+<div class="builder" id="builder">
+  <div class="b-head">
+    <button class="pill" id="bClose">✕</button>
+    <div class="t"><span data-t="builderTitle"></span><small data-t="builderSub"></small></div>
+    <button class="pill" id="bReset" data-t="reset"></button>
+  </div>
+  <div class="steps" id="bSteps"></div>
+  <div class="b-prev"><canvas id="bPrev"></canvas><div class="meter" id="bMeter"></div><div class="warn" id="bWarn"></div></div>
+  <div class="b-body"><div class="wrap" id="bBody"></div></div>
+  <div class="b-foot">
+    <button class="pill" id="bBack">←</button>
+    <div class="sum"><b id="bPrice">0 ฿</b><small id="bGrams"></small></div>
+    <button class="btn lime" id="bNext"></button>
+  </div>
+</div>
+
+<div class="stage" id="stage">
+  <button class="pill skip" id="sSkip" data-t="skip"></button>
+  <div class="cap" id="sCap"></div>
+  <canvas id="sCv"></canvas>
+  <div class="result" id="sRes"></div>
+</div>
+
+<aside class="drawer" id="drawer"></aside>
+<div class="ticket" id="ticket"></div>
+<div class="toast" id="toast"></div>
+
+<script type="module" src="/stone/app.js"></script>
+</body>
+</html>

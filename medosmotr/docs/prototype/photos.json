@@ -121,5 +121,20 @@
     "page": "https://www.elecrow.com/5-inch-hdmi-800-x-480-capacitive-touch-lcd-display-for-raspberry-pi-pc-sony-ps4.html",
     "image": "https://www.elecrow.com/media/catalog/product/cache/b6b9577937e6a96f50e53ddc42983628/5/i/5inch_raspberry_pi_display.jpg",
     "credit": "Elecrow"
+  },
+  "alco_dingo": {
+    "page": "https://www.sims2.ru/catalog/product/971",
+    "image": "https://sims2.ru/media/2024/03/28/0d8821de7c2ca19f7193d0d1e391da221a3c17cd.jpg",
+    "credit": "СИМС-2"
+  },
+  "alco_jupiter": {
+    "page": "https://alcotector.ru/katalog/portativnye-alcometry/jupiter/alkotektor-v-ispolnenii-yupiter-k/",
+    "image": "https://alcotector.ru/upload/iblock/81c/4b081bvtk6423q2y4wt667t12ze7t9i5/YUpiter_K_s_displeem_s_protokolom_700kh700_2024.jpg",
+    "credit": "Алкотектор"
+  },
+  "tonometer_tm": {
+    "page": "https://www.and-rus.ru/catalog/tonometr-dlya-potochnogo-skrininga/",
+    "image": "https://www.and-rus.ru/upload/iblock/8ed/x53fxfeaxvjso9zpc9hmqyqp79x93jqm.png",
+    "credit": "A&D"
   }
 }

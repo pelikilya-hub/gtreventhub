@@ -227,14 +227,15 @@ ITEMS = [
     {
         "pos": 14,
         "key": "modem",
-        "name": "Мобильный интернет (по желанию)",
-        "model": "Huawei E3372 или USB-модем на Quectel EC25",
+        "name": "Мобильный интернет",
+        "model": "USB-модем 4G: Huawei E3372h-320 или на Quectel EC25",
         "link": "Порт USB хаба",
         "price": "около 67 $",
         "soft": "Работает как сетевая карта",
         "ok": "yes",
         "specs": [
             "Нужны диапазоны LTE российских операторов: B3, B7, B20",
+            "Входит в набор сразу; кабель сети остаётся запасным каналом",
             "На фото — модуль Quectel EC25",
         ],
     },
@@ -344,6 +345,58 @@ ITEMS_M = [
         "specs": [
             "изображение по HDMI, питание и сенсорный слой — по USB",
             "годится любой экран с HDMI, но не с MIPI/DSI",
+        ],
+    },
+]
+
+# Зарегистрированные приборы для серийного терминала (лист 17): позиции те же, что у стенда.
+ITEMS_C = [
+    {
+        "pos": 7,
+        "key": "alco_dingo",
+        "name": "Алкотестер",
+        "model": "Динго Е-200(B), ООО «СИМС-2»",
+        "link": "кабель к ПК; есть Bluetooth",
+        "ok": "no",
+        "specs": [
+            "стоит внутри утверждённого терминала «Медикон»",
+            "133×64×33 мм, 198 г, две батарейки AA",
+        ],
+    },
+    {
+        "pos": 7,
+        "key": "alco_jupiter",
+        "name": "Алкотестер",
+        "model": "Алкотектор «Юпитер-К»",
+        "link": "кабель USB",
+        "ok": "no",
+        "specs": [
+            "сенсорный экран и принтер; 190×82×36 мм",
+            "программа производителя читает память прибора",
+        ],
+    },
+    {
+        "pos": 6,
+        "key": "tonometer911",
+        "name": "Тонометр",
+        "model": "A&D UA-911BT-C",
+        "link": "Bluetooth",
+        "ok": "part",
+        "specs": [
+            "манжета на плечо; измерение запускает кнопка",
+            "в реестре 62,9 тыс. поверок этого типа",
+        ],
+    },
+    {
+        "pos": 6,
+        "key": "tonometer_tm",
+        "name": "Тонометр",
+        "model": "A&D ТМ-2655Р",
+        "link": "модуль USB, RS-232 или Bluetooth",
+        "ok": "no",
+        "specs": [
+            "туннельная манжета, управляется терминалом",
+            "265×356×429 мм, 6 кг",
         ],
     },
 ]
@@ -564,8 +617,8 @@ def sheet_title(photos: dict[str, str]) -> None:
     <div class="hero">{hero}</div>
     <div class="facts">
       <div><b>14</b><span>позиций в составе</span></div>
-      <div><b>430–620 $</b><span>ориентир без модема; вариант Б на плате ТВ-приставки —
-      220–350 $, листы 11–15</span></div>
+      <div><b>500–690 $</b><span>ориентир с модемом 4G; вариант Б на плате ТВ-приставки —
+      290–420 $, листы 11–16</span></div>
       <div><b>4 интерфейса</b><span>HDMI, USB, I2C + GPIO, Bluetooth LE</span></div>
       <div><b>Ubuntu</b><span>сборка Armbian для Radxa ROCK 5C</span></div>
     </div>
@@ -604,9 +657,8 @@ def sheet_bom() -> None:
 </table>
 <div class="bom-foot">
   <div><b>Мелочи для сборки:</b><ul class="inline">{extras}</ul></div>
-  <div class="note">Номер позиции один и тот же на всех листах. «Например» — проверенный по
-  описанию образец; подойдёт любой аналог с теми же параметрами. Итого без модема —
-  примерно 430–620 $. Вдвое дешевле — вариант Б на плате ТВ-приставки, листы 11–15.</div>
+  <div class="note">Номер позиции один и тот же на всех листах. «Например» — образец; подойдёт
+  аналог с теми же параметрами. Итого с модемом — 500–690 $; вариант Б — листы 11–16.</div>
 </div>""",
     )
 
@@ -719,7 +771,7 @@ def sheet_wiring(photos: dict[str, str]) -> None:
     s.device(4, 139, 56, 22, 7, "Алкотестер", ["Winsen", "ZE29A-C2H5OH"], thumb=True)
     s.wire("uart", [(32, 132), (32, 139)])
     s.text(34, 136.6, "UART 3,3 В: TXD, RXD, GND", size=2.2, fill=WIRE["uart"][0], weight=600)
-    s.device(66, 110, 46, 22, 14, "Модем 4G", ["по желанию"], thumb=True, dash="1.6 1.2")
+    s.device(66, 110, 46, 22, 14, "Модем 4G", ["USB-модем,", "в составе"], thumb=True)
     s.wire("usb", [(54, 98), (54, 104), (89, 104), (89, 110)])
     # +5 В на алкотестер
     s.wire("dc", [(118, by + bh), (118, 150), (60, 150)])
@@ -1020,7 +1072,7 @@ def sheet_power(photos: dict[str, str]) -> None:
         ("К4", "Плата, USB → камера (5)", "кабель камеры", "данные и питание"),
         ("К5", "Хаб → экран (4), порт USB", "USB-A – micro-USB", "только питание"),
         ("К6", "Хаб → переходник (8)", "вилка переходника или удлинитель", "данные"),
-        ("К7", "Хаб → модем (14)", "вилка модема", "по желанию"),
+        ("К7", "Хаб → модем (14)", "вилка модема или удлинитель", "данные и питание"),
         ("П1–П4", "Гребёнка 1, 3, 5, 6 → датчики (9, 10, 11)", "4 провода + разветвитель", "шина I2C, 3,3 В"),
         ("П5–П6", "Гребёнка 11, 9 → концевик (12)", "2 провода", "вход и земля"),
         ("П7–П8", "Гребёнка 4, 14 → алкотестер (7)", "2 провода", "питание 5 В"),
@@ -1326,13 +1378,13 @@ case_closed_value = "0\""""
 
 def sheet_config(manifest: dict, photos: dict[str, str]) -> None:
     sources: dict[tuple[str, str], list[int]] = {}
-    for i in ITEMS + ITEMS_B + ITEMS_M:
+    for i in ITEMS + ITEMS_B + ITEMS_M + ITEMS_C:
         if i["key"] in photos:
             meta = manifest[i["key"]]
             site = meta["page"].split("/")[2].removeprefix("www.")
             sources.setdefault((meta["credit"], site), []).append(i["pos"])
     credits = "".join(
-        f"<li>{esc(credit)}, {esc(site)} — поз. {', '.join(str(n) for n in sorted(pos))}</li>"
+        f"<li>{esc(credit)}, {esc(site)} — поз. {', '.join(str(n) for n in sorted(set(pos)))}</li>"
         for (credit, site), pos in sources.items()
     )
     sheet(
@@ -1405,6 +1457,7 @@ ROWS_B = [
         "те же",
         "106–179 $",
     ),
+    ("14", "Мобильный интернет", "USB-модем 4G — около 67 $", "тот же: Huawei E3372h-320", "около 67 $"),
 ]
 
 
@@ -1428,7 +1481,7 @@ def sheet_b_bom(photos: dict[str, str], manifest: dict) -> None:
   <th style="width:70mm">В варианте А (листы 2–10)</th><th style="width:76mm">В варианте Б</th>
   <th>Цена</th></tr></thead>
   <tbody>{rows}
-  <tr class="sum"><td></td><td>Итого без модема</td><td>430–620 $</td><td></td><td class="nw">220–350 $</td></tr>
+  <tr class="sum"><td></td><td>Итого с модемом</td><td>500–690 $</td><td></td><td class="nw">290–420 $</td></tr>
   </tbody>
 </table>
 <div class="cards row1">{cards}
@@ -1442,16 +1495,14 @@ def sheet_b_bom(photos: dict[str, str], manifest: dict) -> None:
       <li>за 30–35 $ продаются версии 2/16 ГБ и приставки на RK3528; хватит ли 2 ГБ — не проверено</li>
       <li>покупать с возвратом: под одним названием продают разные платы</li>
       <li>в серию такая плата не годится — там нужна плата с неизменной ревизией</li>
-      <li>что из варианта Б продаётся на Ozon и Wildberries — лист 14</li>
+      <li>закупка на Ozon и Wildberries — лист 14; компактный корпус — лист 16</li>
     </ul>
   </div>
 </div>
 </div>
-<div class="note vb-note"><b>Откуда экономия.</b> Около 100 $ даёт сама плата. Остальное — более простые
-камера, хаб, экран и термометр: их можно взять и к ROCK 5C, тогда вариант А обойдётся примерно в
-315–460 $. Тонометр, алкотестер и термометр стоят 115–180 $ в любом варианте. Обычные одноплатные
-компьютеры из-за подорожания памяти сейчас дороже приставок: Orange Pi Zero 3 — 44–73 $.
-Вариант собран по описаниям, отзывам и исходным текстам ядра Linux; на железе не проверялся.</div>""",
+<div class="note vb-note"><b>Откуда экономия.</b> Около 100 $ даёт сама плата, остальное — более
+простые камера, хаб, экран и термометр: с ними и вариант А стоит 380–530 $. Приборы — 115–180 $
+в любом варианте, модем — около 67 $. На железе вариант не проверялся.</div>""",
     )
 
 
@@ -1514,9 +1565,7 @@ def sheet_b_wiring(photos: dict[str, str]) -> None:
     box(209, 38, 56, 24, 5, "Камера", ["веб-камера USB (UVC),", "MJPEG 1280×720"])
     s.wire("usb", [(bx + bw + 12, 54), (209, 54)])
     s.text(195.2, 52.4, "USB", size=2.3, anchor="middle", fill=WIRE["usb"][0], weight=600)
-    box(
-        209, 74, 56, 24, 0, "Роутер", ["сеть по кабелю; вместо", "кабеля — USB-модем 4G"], fill="#f3f5f7", stroke="#666"
-    )
+    box(209, 74, 56, 24, 0, "Сеть по кабелю", ["запасной канал;", "основной — модем 4G"], fill="#f3f5f7", stroke="#666")
     s.wire("eth", [(bx + bw + 12, 86), (209, 86)])
     s.text(195.2, 84.4, "кабель сети", size=2.3, anchor="middle", fill=WIRE["eth"][0], weight=600)
     # --- всё остальное — через хаб
@@ -1536,7 +1585,7 @@ def sheet_b_wiring(photos: dict[str, str]) -> None:
     )
     s.device(4, 108, 48, 20, 8, "USB–UART", ["CP2102,", "уровни 3,3 В"], thumb=True)
     s.device(58, 108, 56, 20, 16, "Мост USB–I2C", ["Adafruit MCP2221A:", "I2C, GPIO, 5 В"], thumb=True)
-    s.device(120, 108, 40, 20, 14, "Модем 4G", ["по желанию"], thumb=True, dash="1.6 1.2")
+    s.device(120, 108, 40, 20, 14, "Модем 4G", ["Huawei", "E3372h-320"], thumb=True)
     s.device(164, 108, 44, 20, 17, "Bluetooth", ["USB-адаптер", "5.x"], thumb=True)
     s.device(221, 108, 44, 20, 6, "Тонометр", ["A&D", "UA-651BLE"], thumb=True)
     s.wire("ble", [(208, 118), (221, 118)])
@@ -1605,6 +1654,7 @@ def sheet_b_start() -> None:
         ("Входы моста", "gpiodetect", "строка mcp2221_gpio; её номер — в case_switch_cmd"),
         ("Концевик", "gpioget gpiochip2 0", "0 — рычаг нажат, 1 — отпущен"),
         ("Адаптер Bluetooth", "bluetoothctl show", "адаптер виден, Powered: yes"),
+        ("Модем 4G", "ip -br addr", "появился ещё один сетевой интерфейс с адресом"),
         ("Запись видео", "top — во время осмотра", "ffmpeg успевает; иначе — encoder_args или меньший кадр"),
     ]
     rows = "".join(
@@ -1629,7 +1679,7 @@ def sheet_b_start() -> None:
 <ol start="5">
   <li><b>Программа терминала</b> — как на листе 9, шаг 3.</li>
   <li><b>Подключение</b> по листу 12: камера — в порт платы, хаб — во второй порт; в хаб — мост,
-  адаптер Bluetooth, переходник алкотестера и питание экрана.</li>
+  модем 4G, адаптер Bluetooth, переходник алкотестера и питание экрана.</li>
   <li><b>Мост.</b> Шина I2C работает сразу. Вывод G0 с завода занят светодиодом, а драйвер сам его
   не переключает: один раз перевести G0 в режим «вход GPIO» и сохранить в памяти моста — программой
   MCP2221 Utility или библиотекой EasyMCP2221, с любого компьютера.</li>
@@ -1699,7 +1749,7 @@ SHOP_ROWS = [
     ("11", "Датчик освещённости", "модуль GY-302 (BH1750)", "235–410 ₽", "195–230 ₽", "любой"),
     ("12", "Концевик", "KW11-3Z с рычагом", "есть; Omron D2HW — 450–680 ₽", "130–190 ₽", "Wildberries"),
     ("—", "Карта памяти", "microSD 32 ГБ, класс A1", "не искали", "около 600 ₽", "Wildberries"),
-    ("14", "Модем 4G, по желанию", "Huawei E3372h-320", "около 2 600 ₽", "около 10 100 ₽", "Ozon"),
+    ("14", "Модем 4G", "Huawei E3372h-320", "около 2 600 ₽", "около 10 100 ₽", "Ozon"),
 ]
 
 
@@ -1721,8 +1771,8 @@ def sheet_b_shop() -> None:
   <th style="width:46mm">Ozon</th><th style="width:38mm">Wildberries</th>
   <th style="width:44mm">Где брать</th></tr></thead>
   <tbody>{rows}
-  <tr class="sum"><td></td><td colspan="2">Итого без алкотестера и модема, если брать где дешевле</td>
-  <td colspan="3">примерно 17–22 тыс. ₽</td></tr>
+  <tr class="sum"><td></td><td colspan="2">Итого с модемом, без алкотестера, если брать где дешевле</td>
+  <td colspan="3">примерно 20–25 тыс. ₽</td></tr>
   </tbody>
 </table>
 <div class="two foot">
@@ -1733,7 +1783,7 @@ def sheet_b_shop() -> None:
   <div class="note"><b>Что меняется при такой закупке.</b> Мост — на CP2112 вместо MCP2221A, тонометр —
   UA-911BT-C вместо UA-651BLE, термометр — обычный GY-906. Их фотографии, подключение и проверка —
   на листе 15. Модуль алкотестера можно докупить позже: драйвера для него пока нет, канал алкоголя
-  на стенде работает от эмулятора.</div>
+  на стенде работает от эмулятора. Зарегистрированные приборы для серии — лист 17.</div>
 </div>""",
     )
 
@@ -1845,6 +1895,305 @@ def sheet_b_swap(photos: dict[str, str], manifest: dict) -> None:
       <tbody>{rows}</tbody>
     </table>
   </div>
+</div>""",
+    )
+
+
+# ------------------------------------------ вариант Б: компактный корпус
+
+# Деталь, размеры в миллиметрах, откуда они известны.
+COMPACT_DIMS = [
+    ("Экран Elecrow 5″", "121×95×13", "производитель"),
+    ("Приставка X96 Max+ в своём корпусе", "около 105×105×28", "продавцы; встречается и 100×100×20"),
+    ("Модем Huawei E3372h-320", "88×28×11,5", "Huawei и продавцы"),
+    ("Тонометр UA-911BT-C — стоит отдельно", "не более 147×64×110", "описание типа в Госреестре СИ"),
+]
+
+
+def sheet_b_compact(photos: dict[str, str]) -> None:
+    s = Svg(269, 89.5, photos)
+    k = 0.5  # масштаб 1:2
+    top = 10
+    wk, hk, dk = 180 * k, 135 * k, 60 * k
+    y_cam, y_thermo, y_light, y_alco = (top + v * k for v in (26, 54, 80, 112))
+
+    def dim_h(x1: float, x2: float, label: str) -> None:
+        y = top + hk + 7.4
+        s.line(x1, y, x2, y, sw=0.2)
+        for xx in (x1, x2):
+            s.line(xx, y - 1.2, xx, y + 1.2, sw=0.2)
+        s.text((x1 + x2) / 2, y + 3.3, label, size=2.2, anchor="middle")
+
+    def ring(cx: float, cy: float, r: float, inner: float) -> None:
+        s.add(
+            f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="#fff" stroke="#111" stroke-width="0.35"/>'
+            f'<circle cx="{cx}" cy="{cy}" r="{inner}" fill="#333"/>'
+        )
+
+    # ---------------- вид спереди
+    fx = 11
+    s.text(fx, 4.6, "Вид спереди", size=2.8, weight=700)
+    s.text(fx + wk, 4.6, "масштаб 1:2", size=2.1, anchor="end", fill="#555")
+    s.rect(fx, top, wk, hk, fill="#f7f9fb", sw=0.45, rx=1.5)
+    sx, sy = fx + 8 * k, top + 20 * k
+    s.rect(sx, sy, 121 * k, 95 * k, fill="#fff", sw=0.35, rx=0.8)  # экран
+    s.rect(sx + 3.25, sy + 7.25, 54, 33, fill="#1c2733", sw=0, rx=0.4)
+    qx, qy = sx + 121 * k / 2 - 7, sy + 14.25
+    s.rect(qx, qy, 14, 14, fill="#fff", sw=0, rx=0.3)
+    for i, j in [(0, 0), (0, 3), (3, 0), (1, 1), (2, 2), (3, 3), (2, 0), (0, 2), (3, 1), (1, 3)]:
+        s.rect(qx + 1.1 + i * 3.05, qy + 1.1 + j * 3.05, 2.7, 2.7, fill="#1c2733", sw=0, rx=0)
+    s.text(sx + 121 * k / 2, qy + 18, "QR-код и подсказки", size=2.0, anchor="middle", fill="#fff")
+    cxr = fx + 154.5 * k  # колонка справа от экрана
+    s.add(f'<circle cx="{cxr}" cy="{y_cam}" r="3" fill="#333"/><circle cx="{cxr}" cy="{y_cam}" r="1.2" fill="#9ab"/>')
+    ring(cxr, y_thermo, 3.5, 1.4)
+    s.rect(cxr - 1.6, y_light - 1.6, 3.2, 3.2, fill="#cfe3f5", sw=0.3, rx=0.4)
+    ring(cxr, y_alco, 3.6, 1.6)
+    for yy in (122, 127):  # прорези
+        s.line(fx + 14 * k, top + yy * k, fx + 70 * k, top + yy * k, sw=0.45)
+    s.rect(fx + 84 * k, top + hk, 8, 3, fill="#16894a", sw=0, rx=0.3)  # датчик воздуха под корпусом
+    s.line(sx + 8, top + 7.5, sx + 8, sy, sw=0.2)
+    s.callout(sx + 8, top + 5, 4, r=2.5)
+    s.line(fx + 84 * k + 8, top + hk + 1.5, fx + 57, top + hk + 3.2, sw=0.2)
+    s.callout(fx + 59.5, top + hk + 3.2, 10, r=2.5)
+    s.line(fx - 5, top, fx - 5, top + hk, sw=0.2)
+    for yy in (top, top + hk):
+        s.line(fx - 6.2, yy, fx - 3.8, yy, sw=0.2)
+    s.add(
+        f'<text x="{fx - 6.4}" y="{top + hk / 2}" font-size="2.2" text-anchor="middle" '
+        f'transform="rotate(-90 {fx - 6.4} {top + hk / 2})">≈ 135</text>'
+    )
+    dim_h(fx, fx + wk, "≈ 180")
+
+    # ---------------- вид сбоку (разрез): лицевая панель слева
+    gx = 131
+    s.text(gx - 15, 4.6, "Вид сбоку, разрез", size=2.8, weight=700)
+    s.rect(gx, top, dk, hk, fill="#f7f9fb", sw=0.45, rx=0.6)
+    s.line(gx + dk, top + 1, gx + dk, top + hk - 1, sw=1.1, stroke="#555")  # съёмная крышка
+    s.rect(gx + 1.5, top + 20 * k, 13 * k, 95 * k, fill="#1c2733", sw=0, rx=0.3)  # экран
+    s.rect(gx + 10, top + 24 * k, 28 * k, 105 * k, fill="#2b6cb0", sw=0, rx=0.4)  # приставка
+    s.rect(gx + 1.5, y_cam - 2, 4, 4, fill="#fff", sw=0.3, rx=0.4)  # камера
+    s.rect(gx - 0.9, y_cam - 1, 0.9, 2, fill="#333", sw=0, rx=0)
+    s.rect(gx - 15, y_thermo - 2.2, 15, 4.4, fill="#fff", sw=0.3, rx=0.5)  # тубус термометра
+    s.rect(gx + 0.5, y_thermo - 1.2, 2.4, 2.4, fill="#333", sw=0, rx=0.3)
+    s.rect(gx + 0.6, y_light - 1.2, 2, 2.4, fill="#16894a", sw=0, rx=0.2)  # датчик света
+    s.rect(gx - 9, y_alco - 1.2, 9, 2.4, fill="#fff", sw=0.3, rx=0.6)  # мундштук
+    s.rect(gx + 1.5, y_alco - 4, 8, 8, fill="#fff", sw=0.3, rx=0.6)  # модуль алкотестера
+    s.rect(gx + dk - 5, top + 2.5, 3.6, 4.5, fill="#e07a00", sw=0, rx=0.3)  # концевик
+    s.line(gx + dk - 1.4, top + 3.2, gx + dk - 0.3, top + 5.6, sw=0.4, stroke="#e07a00")
+    s.rect(gx + 6, top + hk, 5, 2.5, fill="#16894a", sw=0, rx=0.3)  # датчик воздуха
+    cx_mid = 107  # выноски между видами: один номер — на оба вида
+    for y, n, x_front, x_side in [
+        (y_cam, 5, cxr + 3, gx - 0.9),
+        (y_thermo, 9, cxr + 3.5, gx - 15),
+        (y_light, 11, cxr + 1.6, gx),
+        (y_alco, 7, cxr + 3.6, gx - 9),
+    ]:
+        s.line(x_front, y, cx_mid - 2.5, y, sw=0.2)
+        s.line(cx_mid + 2.5, y, x_side, y, sw=0.2)
+        s.callout(cx_mid, y, n, r=2.5)
+    for (x, y), (nx, ny), n in [
+        ((gx + 2, top + 33.5), (gx - 8, top + 33.5), 4),
+        ((gx + 22, top + 30), (gx + dk + 8, top + 30), 15),
+        ((gx + dk - 1.4, top + 4.8), (gx + dk + 8, top + 4.8), 12),
+        ((gx + 11, top + hk + 1.3), (gx + dk + 8, top + hk + 1.3), 10),
+    ]:
+        s.line(x, y, nx, ny, sw=0.2)
+        s.callout(nx, ny, n, r=2.5)
+    s.text(gx + dk + 3, top + 17, "съёмная", size=2.05, fill="#555")
+    s.text(gx + dk + 3, top + 20, "крышка", size=2.05, fill="#555")
+    dim_h(gx, gx + dk, "≈ 60")
+
+    # ---------------- вид спереди без лицевой панели
+    ix = 177
+
+    def g(x: float, y: float) -> tuple[float, float]:
+        return ix + x * k, top + y * k
+
+    s.text(ix, 4.6, "Вид спереди, лицевая панель снята", size=2.8, weight=700)
+    s.rect(ix, top, wk, hk, fill="#f7f9fb", sw=0.45, rx=1.5)
+    bx, by = g(6, 24)
+    s.rect(bx, by, 105 * k, 105 * k, fill="#e3edfb", stroke="#2b6cb0", sw=0.45, rx=1.5)  # приставка
+    s.text(bx + 26.25, by + 23, "Приставка", size=2.8, weight=700, anchor="middle")
+    s.lines(bx + 26.25, by + 27.2, ["стоит за экраном, плашмя", "≈ 105×105×28"], size=2.1, anchor="middle", fill="#333")
+    for px, label in ((20, "5 В"), (48, "HDMI"), (76, "сеть")):  # угловые штекеры над приставкой
+        s.port(*g(px, 14), 9, 4.5, label)
+    for py in (52, 72):  # и в отсеке справа
+        s.port(*g(112, py), 6, 4, "USB")
+    s.rect(*g(142, 5), 32 * k, 92 * k, fill="#fff", stroke="#666", sw=0.3, dash="1.4 1", rx=0.8)  # хаб
+    mx, my = g(144, 8)
+    s.rect(mx, my, 28 * k, 88 * k, fill="#fff", sw=0.35, rx=1)  # модем
+    s.add(
+        f'<text x="{mx + 8}" y="{my + 24}" font-size="2.5" font-weight="700" text-anchor="middle" '
+        f'transform="rotate(-90 {mx + 8} {my + 24})">Модем 4G, 88×28×11,5</text>'
+    )
+    s.callout(mx + 7, my + 4, 14, r=2.3)
+    s.callout(mx + 7, top + 49.6, 13, r=2.3)
+    s.rect(*g(118, 8), 9, 5, fill="#fff", sw=0.3, rx=0.5)  # адаптер Bluetooth в порту хаба
+    s.callout(ix + 59, top + 6.5, 17, r=2.3)
+    for x0, w0, label, n in ((116, 28, "мост", 16), (147, 26, "UART", 8)):
+        x, y = g(x0, 110)
+        s.rect(x, y, w0 * k, 9, fill="#fff", sw=0.3, rx=0.5)
+        s.text(x + w0 * k / 2 + 1, y + 5.4, label, size=2.1, anchor="middle")
+        s.callout(x, y, n, r=2.3)
+    s.rect(*g(8, 4), 6, 3.5, fill="#e07a00", sw=0, rx=0.3)  # концевик
+    s.callout(ix + 13.4, top + 3.8, 12, r=2.3)
+    s.callout(bx, by, 15)
+    s.rect(*g(20, 135), 8, 3, fill="#16894a", sw=0, rx=0.3)  # датчик воздуха
+    s.callout(ix + 22, top + hk + 3.2, 10, r=2.5)
+    s.text(ix + 27, top + hk + 4.2, "пунктир — хаб: он лежит под модемом", size=2.1, fill="#555")
+    s.text(ix + 27, top + hk + 7.4, "штекеры приставки — угловые", size=2.1, fill="#555")
+
+    # ---------------- сравнение размеров в одном масштабе
+    c = Svg(98, 33, photos)
+    base = 25.5
+    c.text(26, 3.4, "Вид спереди в одном масштабе, 1:20", size=2.2, weight=700)
+    c.line(1, base, 97, base, sw=0.4)
+    for x, (w, h), fill, rows in [
+        (1.5, (444, 501), "#eceff2", ["«Медикон» М5", "444×501×239, 13 кг"]),
+        (36, (240, 300), "#eceff2", ["эскиз на листе 8", "240×300×110"]),
+        (68, (180, 135), "#cfe3f5", ["этот лист", "180×135×60"]),
+    ]:
+        c.rect(x, base - h / 20, w / 20, h / 20, fill=fill, sw=0.3, rx=0.6)
+        c.lines(x, base + 3, rows, size=2.0, fill="#333")
+    dims = "".join(
+        f"<tr><td><b>{esc(a)}</b></td><td class='nw'>{esc(b)}</td><td>{esc(d)}</td></tr>" for a, b, d in COMPACT_DIMS
+    )
+    sheet(
+        "Вариант Б: компактный корпус",
+        f"""
+<h2>Вариант Б: компактный корпус — 180×135×60 мм вместо 240×300×110</h2>
+{s.render()}
+<div class="compact">
+  <table class="bom dims">
+    <thead><tr><th>Деталь</th><th>Размеры, мм</th><th>Откуда размеры</th></tr></thead>
+    <tbody>{dims}</tbody>
+  </table>
+  {c.render()}
+</div>
+<div class="three tight">
+  <ul>
+    <li><b>За счёт чего.</b> Экран 5″ вместо 7″; приставка — сразу за экраном, плашмя.</li>
+    <li><b>14, 13, 16, 8, 17</b> — модем, хаб, мост, переходник и адаптер Bluetooth в отсеке
+    справа от приставки.</li>
+    <li><b>5, 9, 7</b> — камера, термометр и гнездо мундштука в лицевой панели. Тонометр стоит
+    отдельно: связь по Bluetooth.</li>
+  </ul>
+  <ul>
+    <li><b>Что учесть.</b> Корпус пластиковый: в металлическом модему нужна выносная антенна.
+    Прорези снизу и сверху: приставка и модем греются.</li>
+    <li><b>10</b> — датчик воздуха снаружи: внутри он покажет нагрев приставки.</li>
+    <li><b>9</b> — тубус 30 мм задаёт расстояние до лба. Кабели: HDMI 15–20 см, USB 10–15 см;
+    блоки питания снаружи.</li>
+  </ul>
+  <ul>
+    <li><b>Что дальше.</b> Плата без корпуса приставки — ещё минус 10–15 мм глубины; вынимать
+    после проверки приставки.</li>
+    <li>В серии модем — на плате: X96 делает под заказ S905X3 со слотом SIM и модулем Quectel
+    EC20. Armbian на ней не проверялся.</li>
+    <li class="muted">Размеры ориентировочные, уточняются по купленным деталям; хаб, мост и
+    переходник не измерялись. Объём — около 1,5 л против 7,9 л на листе 8.</li>
+  </ul>
+</div>""",
+    )
+
+
+# ------------------------------------ зарегистрированные приборы для серии
+
+# Позиция, прибор, запись в Госреестре СИ, регистрационное удостоверение, связь, цена, где брать.
+# Подробности и ссылки — в docs/devices.md.
+CERT_ROWS = [
+    (
+        "7",
+        "Алкотестер Динго Е-200 и Е-200(B)",
+        "№ 77520-20, до 19.02.2030",
+        "РЗН 2014/1689",
+        "кабель к ПК; у (B) ещё Bluetooth",
+        "36 900 и 42 000 ₽",
+        "производитель — СИМС-2, Москва",
+    ),
+    (
+        "7",
+        "Алкотектор «Юпитер-К»",
+        "№ 50041-17, до 19.06.2027",
+        "ФСР 2012/13090",
+        "кабель USB, выгрузка памяти",
+        "99 900 ₽",
+        "производитель — «Алкотектор», Санкт-Петербург",
+    ),
+    (
+        "6",
+        "Тонометр A&D ТМ-2655Р",
+        "№ 83028-21, до 15.09.2031",
+        "РЗН 2013/283",
+        "модуль USB, RS-232 или Bluetooth",
+        "по запросу",
+        "A&D Россия и её партнёры",
+    ),
+    (
+        "6",
+        "Тонометр A&D UA-911BT-C",
+        "№ 69151-17, до 01.11.2027",
+        "номер не найден",
+        "Bluetooth; запуск кнопкой",
+        "4 200–6 900 ₽",
+        "Ozon, аптечные сети",
+    ),
+    (
+        "9",
+        "Термометр CS Medica CS-77",
+        "№ 91057-24, до 19.01.2029",
+        "не проверялось",
+        "нет: экран и память",
+        "не искали",
+        "аптеки, магазины медтехники",
+    ),
+    (
+        "9",
+        "Термометр Berrcom JXB-183",
+        "№ 81567-21, истекла 15.04.2026",
+        "не проверялось",
+        "нет: экран и память",
+        "—",
+        "только выпущенные до этой даты",
+    ),
+]
+
+
+def sheet_certified(photos: dict[str, str], manifest: dict) -> None:
+    def cell(v: str) -> str:
+        bad = "истекла" in v or v == "номер не найден"
+        return f'<td class="miss">{esc(v)}</td>' if bad else f"<td>{esc(v)}</td>"
+
+    cards = "".join(card(i, photos, manifest) for i in ITEMS_C)
+    rows = "".join(
+        f'<tr><td class="pos"><span>{esc(pos)}</span></td><td><b>{esc(name)}</b></td>'
+        + "".join(cell(v) for v in rest)
+        + "</tr>"
+        for pos, name, *rest in CERT_ROWS
+    )
+    sheet(
+        "Зарегистрированные приборы для серии",
+        f"""
+<h2>Зарегистрированные приборы для серийного терминала: модели, реестры, цены</h2>
+<div class="cards row1 low">{cards}</div>
+<table class="bom shop cert">
+  <thead><tr><th style="width:13mm">Поз.</th><th style="width:52mm">Прибор</th>
+  <th style="width:46mm">Госреестр СИ</th><th style="width:30mm">Медизделие, РУ</th>
+  <th>Связь с компьютером</th><th style="width:30mm">Цена</th>
+  <th style="width:50mm">Где брать</th></tr></thead>
+  <tbody>{rows}</tbody>
+</table>
+<div class="two foot">
+  <div class="note"><b>Термометр.</b> Зарегистрированного отдельного термометра, который сам
+  передаёт результат в компьютер, не нашлось. Утверждённые терминалы — «Медикон» (№ 93289-24)
+  и Medpoint24 (№ 91366-24) — ставят встроенный бесконтактный датчик и утверждают средством
+  измерения терминал целиком, с пределом ±0,2…0,3 °C. Алкотестер в обоих — «Динго Е-200» или
+  совместимый с его мундштуками.</div>
+  <div class="note"><b>Откуда данные и что не закрыто.</b> Цены — сайты производителей и
+  поисковая выдача на {DATE}; сроки — зеркало Госреестра СИ all-pribors.ru, перед закупкой
+  сверить по ФГИС «Аршин». Протоколов обмена «Динго» и «Юпитера» в открытом доступе нет: драйвер не написан,
+  протокол запрашивать у производителя. UA-911BT-C: совместимость с нашим драйвером не подтверждена.
+  Ссылки и подробности — docs/devices.md.</div>
 </div>""",
     )
 
@@ -1970,6 +2319,11 @@ pre.toml { font-size: 7.7pt; line-height: 1.44; margin-top: 0; white-space: pre;
 .swap .checks code { font-size: 7.2pt; }
 .src { font-size: 7.9pt; word-break: break-word; }
 .src li { margin-bottom: 1mm; }
+.compact { display: grid; grid-template-columns: 1fr 98mm; gap: 6mm; margin-top: 1.5mm; align-items: start; }
+.dims td { padding: 0.8mm 1.6mm; }
+.tight { font-size: 7.8pt; margin-top: 1mm; }
+.cert { margin-top: 3mm; }
+.cert td { padding: 1.3mm 1.6mm; }
 svg { display: block; }
 """
 
@@ -1985,7 +2339,7 @@ def build_html() -> str:
   <div class="stamp">
     <div><b>Прототип терминала медосмотра</b><span>стенд для отладки, не медицинское изделие</span></div>
     <div><b>{esc(title)}</b><span>эскизный проект · на железе не проверено</span></div>
-    <div><span>редакция 3 от {DATE}</span><span>источник: medosmotr/docs/prototype</span></div>
+    <div><span>редакция 4 от {DATE}</span><span>источник: medosmotr/docs/prototype</span></div>
     <div class="n"><span>лист</span><b>{n} / {total}</b></div>
   </div>
 </div></section>""")
@@ -2016,7 +2370,7 @@ def main() -> int:
 
     manifest = json.loads((HERE / "photos.json").read_text(encoding="utf-8"))
     photos = fetch_photos(manifest, fetch=not args.no_fetch)
-    missing = [i["key"] for i in ITEMS + ITEMS_B + ITEMS_M if i["key"] in manifest and i["key"] not in photos]
+    missing = [i["key"] for i in ITEMS + ITEMS_B + ITEMS_M + ITEMS_C if i["key"] in manifest and i["key"] not in photos]
     if missing:
         print("без фото остались: " + ", ".join(missing), file=sys.stderr)
 
@@ -2034,6 +2388,8 @@ def main() -> int:
     sheet_b_start()
     sheet_b_shop()
     sheet_b_swap(photos, manifest)
+    sheet_b_compact(photos)
+    sheet_certified(photos, manifest)
 
     OUT.mkdir(exist_ok=True)
     src = OUT / "prototype.html"

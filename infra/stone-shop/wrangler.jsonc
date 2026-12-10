@@ -1,0 +1,37 @@
+// Stone Shop на stone.bangtaostyle.com — отдельный воркер, не gtr-event-hub.
+//
+// Аккаунт другой: домен bangtaostyle.com живёт в аккаунте Bangtao
+// (067ec9…), а не в аккаунте GTR. account_id вписан здесь, чтобы деплой не
+// уехал туда, куда смотрит CLOUDFLARE_ACCOUNT_ID в окружении. Выкатка —
+// `npm run deploy:stone` (см. DEPLOY.md, раздел Stone Shop).
+//
+// Пути — относительно этого файла.
+{
+  "name": "stone-shop",
+  "account_id": "067ec9d09cce203c99767bf9a252fa62",
+  "main": "worker.ts",
+  "compatibility_date": "2026-08-01",
+
+  // Статику собирает scripts/build-stone-site.mjs: public/stone → stone/.
+  // Файлы Cloudflare отдаёт сам, воркер просыпается только для того, чего
+  // среди файлов нет: корня сайта и /api/stone-order.
+  "assets": {
+    "directory": "../../.output/stone-site",
+    "binding": "ASSETS"
+  },
+
+  // Журнал заказов за день, защита от дублей при повторе из очереди и
+  // лимиты по IP и столику. Без KV ручка тоже работает, но без лимитов.
+  "kv_namespaces": [
+    { "binding": "STONE_KV", "id": "6760cd795a934499a7ef0d80a2346b7b" }
+  ],
+
+  // Только собственный домен: технический *.workers.dev не нужен.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "stone.bangtaostyle.com", "custom_domain": true }
+  ],
+
+  "observability": { "enabled": true }
+}

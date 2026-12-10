@@ -178,3 +178,46 @@ curl -A 'Mozilla/5.0' -X POST https://gtrevent.com/api/stone-order \
   вкладку и по таймеру (3 с → 5 мин). Заказ старше трёх часов выбрасывается.
 - **Итог считает сервер** из позиций. Если сумма в меню у гостя другая,
   в сообщении появится строка «сверьте чек».
+
+## Stone Shop на stone.bangtaostyle.com — отдельный воркер
+
+**https://stone.bangtaostyle.com** — меню магазина отдельно от GTR. Это
+воркер `stone-shop` в **другом** аккаунте Cloudflare — Bangtao
+(`067ec9d09cce203c99767bf9a252fa62`), где живёт зона `bangtaostyle.com`.
+К воркеру `gtr-event-hub` и домену gtrevent.com он отношения не имеет.
+Соседний `phangan.bangtaostyle.com` — чужой воркер `stone-phangan`, не трогать.
+
+- Код: `infra/stone-shop/worker.ts`, конфиг: `infra/stone-shop/wrangler.jsonc`.
+- Статика — та же `public/stone/`. `scripts/build-stone-site.mjs` кладёт её в
+  `.output/stone-site/stone/`, поэтому пути `/stone/…` работают без правок,
+  а корень `/` отдаёт `/stone/index.html`.
+- `/api/stone-order` — та же `handleStoneOrder` из `src/gtr/stone-order.ts`.
+  KV `stone-shop` (`6760cd795a934499a7ef0d80a2346b7b`, биндинг `STONE_KV`):
+  лимиты, журнал дня, защита от дублей.
+- `workers_dev: false` — адреса `*.workers.dev` у воркера нет, только домен.
+- Все ответы с `X-Robots-Tag: noindex` — в поиск меню не попадает.
+
+Выкатка (токен и аккаунт — именно Bangtao; `CLOUDFLARE_ACCOUNT_ID` из
+окружения смотрит в другой аккаунт и перебивает `account_id` из конфига):
+
+```bash
+CLOUDFLARE_API_TOKEN=$CF_BANGTAO_TOKEN CLOUDFLARE_ACCOUNT_ID=$CF_BANGTAO_ACCOUNT_ID \
+  NODE_USE_ENV_PROXY=1 npm run deploy:stone
+```
+
+Чтобы выкатить состояние коммита, а не рабочей копии:
+`node scripts/build-stone-site.mjs <ref>`, затем
+`npx wrangler deploy --config infra/stone-shop/wrangler.jsonc` с теми же
+переменными.
+
+Telegram бара для этого воркера задаётся его собственными секретами —
+секреты gtr-event-hub сюда не попадают:
+
+```bash
+npx wrangler secret put STONE_TG_BOT_TOKEN --config infra/stone-shop/wrangler.jsonc
+npx wrangler secret put STONE_TG_CHAT_ID   --config infra/stone-shop/wrangler.jsonc
+```
+
+или в панели: Workers & Pages → stone-shop → Settings → Variables and
+Secrets. Пока они не заданы, заказ проходит, но гость видит «Покажите номер
+на баре», а в журнал KV пишется `not-configured`.

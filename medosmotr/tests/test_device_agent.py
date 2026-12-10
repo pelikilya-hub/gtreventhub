@@ -13,6 +13,7 @@ import httpx
 import pytest
 
 from conftest import DEVICE_KEY, DEVICE_SERIAL, free_port
+from medosmotr_device import __version__ as device_version
 from medosmotr_device import hal
 from medosmotr_device.agent import Agent
 from medosmotr_device.api import ServerApi
@@ -23,13 +24,14 @@ from medosmotr_device.spool import Spool
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
 
 
-def device_config(server_url: str, tmp_path: Path, **sim: Any) -> Config:
+def device_config(server_url: str, tmp_path: Path, environment: dict[str, Any] | None = None, **sim: Any) -> Config:
     return from_dict(
         {
             "server": {"url": server_url, "serial": DEVICE_SERIAL, "key": DEVICE_KEY},
             "kiosk": {"listen": f"127.0.0.1:{free_port()}"},
             "agent": {"spool_dir": str(tmp_path / "spool"), "heartbeat_s": 1.0},
             "camera": {"driver": "ffmpeg" if HAS_FFMPEG else "none", "source": "test", "size": "320x240", "fps": 10},
+            "environment": {"driver": "sim", **(environment or {})},
             "sim": {"scenario": "normal", "speed": 0.02, "seed": 7, **sim},
         }
     )
@@ -44,7 +46,15 @@ class Terminal:
         self.api = ServerApi(cfg.server_url, cfg.serial, cfg.key)
         self.screen = Screen(cfg.serial)
         self.kiosk = KioskServer(self.screen, cfg.kiosk_host, cfg.kiosk_port)
-        self.agent = Agent(cfg, self.api, instruments, camera, self.screen, Spool(cfg.spool_dir, self.api))
+        self.agent = Agent(
+            cfg,
+            self.api,
+            instruments,
+            camera,
+            self.screen,
+            Spool(cfg.spool_dir, self.api),
+            hal.build_environment(cfg),
+        )
         self._task: asyncio.Task[None] | None = None
 
     async def __aenter__(self) -> Terminal:
@@ -145,6 +155,14 @@ async def test_agent_runs_a_whole_exam(server, ahttp, tmp_path):  # noqa: ANN001
         card = (await ahttp.post("/api/medic/queue/claim", headers=medic)).json()["exam"]
         assert card["id"] == exam_id and card["flags"] == []
         assert card["measurements"][0]["instrument"]["model"] == "Эмулятор"
+        # Терминал сам сообщил, в каких условиях шёл осмотр, и чем он был в этот момент.
+        assert card["device"]["conditions"]["lux"] == 420.0 and card["device"]["conditions"]["case_closed"] is True
+        assert abs(card["device"]["conditions"]["clock_skew_s"]) < 5
+        assert card["device"]["sw_version"] == device_version
+        admin = await staff_headers(ahttp, "admin", "admin12345")
+        row = (await ahttp.get("/api/admin/devices", headers=admin)).json()["items"][0]
+        assert row["sw_checksum"] == terminal.agent.sw_checksum and len(row["sw_checksum"]) == 64
+        assert [i["kind"] for i in row["instruments"]][-1] == "environment"
         if HAS_FFMPEG:
             kinds = [m["kind"] for m in card["media"]]
             assert kinds.count("video") == 1 and "photo" in kinds, kinds
@@ -171,6 +189,15 @@ async def test_agent_runs_a_whole_exam(server, ahttp, tmp_path):  # noqa: ANN001
         # Рабочая папка осмотра убрана, очередь отправки пуста.
         assert not (terminal.cfg.spool_dir / "work" / exam_id).exists()
         assert terminal.agent.spool.pending() == []
+
+
+async def test_agent_with_open_case_shows_no_qr(server, ahttp, tmp_path):  # noqa: ANN001
+    """Корпус вскрыт — терминал сам сообщает об этом, и сервер не даёт ему код для QR."""
+    config = device_config(server.url, tmp_path, environment={"case_closed": False})
+    async with Terminal(config) as terminal:
+        await until(lambda: _value(terminal.screen.get("mode") == "blocked"), "терминал заблокирован")
+        assert terminal.screen.get("message") == "Вскрыт корпус терминала"
+        assert terminal.screen.get("pairing_url") is None
 
 
 async def test_agent_reports_failed_measurement_and_retries(server, ahttp, tmp_path):  # noqa: ANN001

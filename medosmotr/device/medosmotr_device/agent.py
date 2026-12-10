@@ -1,8 +1,8 @@
 """Агент терминала: связь с сервером и проведение осмотра.
 
 Три фоновых цикла:
-  * heartbeat — раз в 15 секунд сообщает серверу «я жив», состояние приборов
-    и получает свежий код для QR;
+  * heartbeat — раз в 15 секунд сообщает серверу «я жив», состояние приборов,
+    условия в помещении, целость корпуса и программы и получает свежий код для QR;
   * commands — долгим запросом ждёт команды (начать осмотр, выполнить
     измерение, завершить, отменить);
   * spool — досылает видео и фото, если связь пропадала.
@@ -23,10 +23,10 @@ from typing import Any
 
 import httpx
 
-from . import __version__
+from . import __version__, selfcheck
 from .api import ApiError, ServerApi
 from .config import Config
-from .hal.base import Camera, Instrument, MeasureError
+from .hal.base import Camera, Environment, Instrument, MeasureError
 from .kiosk import Screen, qr_svg
 from .spool import Spool
 
@@ -81,11 +81,16 @@ class Agent:
         camera: Camera,
         screen: Screen,
         spool: Spool,
+        environment: Environment | None = None,
     ) -> None:
         self.cfg = cfg
         self.api = api
         self.instruments = instruments
         self.camera = camera
+        self.environment = environment
+        self.sw_checksum = selfcheck.software_checksum()
+        self._clock_synced: bool | None = None
+        self._clock_checked_at = 0.0
         self.screen = screen
         self.spool = spool
         self.exam: ExamRun | None = None
@@ -131,7 +136,8 @@ class Agent:
         if self._status_cache and (fresh or self.exam is not None):
             return self._status_cache
         status = []
-        for device in [*self.instruments.values(), self.camera]:
+        sensors = [self.environment] if self.environment is not None and self.environment.driver != "none" else []
+        for device in [*self.instruments.values(), self.camera, *sensors]:
             try:
                 ok, detail = await device.check()
             except Exception as exc:  # noqa: BLE001 — драйвер не должен ронять агент
@@ -141,11 +147,29 @@ class Agent:
         self._status_cache, self._status_at = status, time.monotonic()
         return status
 
+    async def _conditions(self) -> dict[str, Any]:
+        """Условия, в которых работает терминал: воздух, свет, корпус, часы."""
+        found: dict[str, Any] = {}
+        if self.environment is not None:
+            try:
+                found.update(await self.environment.read())
+            except Exception:  # noqa: BLE001 — датчик помещения не должен ронять агент
+                log.exception("датчики помещения")
+        if time.monotonic() - self._clock_checked_at > INSTRUMENT_CHECK_EVERY_S or self._clock_checked_at == 0.0:
+            self._clock_synced = await selfcheck.clock_synced()
+            self._clock_checked_at = time.monotonic()
+        if self._clock_synced is not None:
+            found["clock_synced"] = self._clock_synced
+        return found
+
     async def _beat(self) -> bool:
         body = {
             "sw_version": __version__,
+            "sw_checksum": self.sw_checksum,
             "model": self.cfg.model,
             "instruments": await self._instrument_status(),
+            "conditions": await self._conditions(),
+            "device_time": datetime.now(timezone.utc).isoformat(),
             "current_exam_id": self.exam.exam_id if self.exam else None,
             "need_pairing": self.exam is None and not self._have_qr,
         }

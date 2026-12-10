@@ -187,10 +187,64 @@ _STATE_MESSAGES = {
 # --------------------------------------------------------------------------
 
 
+def _ru(value: float, digits: int = 1) -> str:
+    return f"{value:.{digits}f}".replace(".", ",")
+
+
+def conditions_problem(conditions: dict[str, Any] | None, settings: Any) -> dict[str, str] | None:
+    """Что не так с условиями работы терминала: корпус, часы, воздух и свет в помещении."""
+    found = conditions or {}
+    if found.get("case_closed") is False:
+        return {"code": "case_open", "message": "Вскрыт корпус терминала"}
+    skew = found.get("clock_skew_s")
+    if isinstance(skew, (int, float)) and abs(skew) > settings.device_clock_skew_max_s:
+        return {"code": "clock_skew", "message": f"Часы терминала расходятся с сервером на {abs(round(skew))} с"}
+    ambient = found.get("ambient_c")
+    if ambient is not None and not settings.env_temp_min_c <= ambient <= settings.env_temp_max_c:
+        return {
+            "code": "conditions_out_of_range",
+            "message": f"Температура в помещении {_ru(ambient)} °C — допустимо от "
+            f"{_ru(settings.env_temp_min_c, 0)} до {_ru(settings.env_temp_max_c, 0)} °C",
+        }
+    humidity = found.get("humidity_pct")
+    if humidity is not None and humidity > settings.env_humidity_max_pct:
+        return {
+            "code": "conditions_out_of_range",
+            "message": f"Влажность в помещении {_ru(humidity, 0)} % — допустимо до "
+            f"{_ru(settings.env_humidity_max_pct, 0)} %",
+        }
+    lux = found.get("lux")
+    if lux is not None and lux < settings.env_lux_min:
+        return {
+            "code": "conditions_out_of_range",
+            "message": f"Освещённость {_ru(lux, 0)} лк — нужно не меньше {_ru(settings.env_lux_min, 0)} лк",
+        }
+    if settings.require_conditions:
+        titles = (
+            ("ambient_c", "температуре воздуха"),
+            ("humidity_pct", "влажности"),
+            ("lux", "освещённости"),
+            ("case_closed", "состоянии корпуса"),
+        )
+        unknown = [title for key, title in titles if found.get(key) is None]
+        if unknown:
+            return {"code": "conditions_unknown", "message": "Нет сведений о " + ", ".join(unknown)}
+    return None
+
+
 def blocked_reason(device: Device, settings: Any, today: date) -> dict[str, str] | None:
     """Почему терминал сейчас не может принимать осмотры (или None, если может)."""
     if not device.is_active:
         return {"code": "device_disabled", "message": "Терминал отключён администратором"}
+    allowed = settings.device_sw_allowed
+    if allowed and (not device.sw_checksum or allowed.get(device.sw_version) != device.sw_checksum):
+        return {"code": "software_mismatch", "message": "Программа терминала не совпадает с выпущенной версией"}
+    problem = conditions_problem(device.conditions, settings)
+    if problem is not None:
+        return problem
+    if not (settings.dev_mode or settings.allow_simulators):
+        if any(item.get("driver") == "sim" for item in device.instruments or []):
+            return {"code": "simulator", "message": "На терминале включён эмулятор прибора"}
     for item in device.instruments or []:
         title = _INSTRUMENT_TITLES.get(item.get("kind", ""), item.get("kind", "прибор"))
         if item.get("ok") is False:
@@ -215,7 +269,18 @@ _INSTRUMENT_TITLES = {
     "blood_pressure": "тонометр",
     "temperature": "термометр",
     "camera": "камера",
+    "environment": "датчики помещения",
 }
+
+
+def device_snapshot(device: Device) -> dict[str, Any]:
+    """Каким терминал был в момент осмотра — сохраняется в самом осмотре."""
+    return {
+        "model": device.model,
+        "sw_version": device.sw_version,
+        "sw_checksum": device.sw_checksum,
+        "conditions": dict(device.conditions or {}),
+    }
 
 
 async def heartbeat(
@@ -227,6 +292,9 @@ async def heartbeat(
     instruments: list[dict[str, Any]],
     current_exam_id: str | None,
     need_pairing: bool,
+    sw_checksum: str = "",
+    conditions: dict[str, Any] | None = None,
+    device_time: datetime | None = None,
 ) -> dict[str, Any]:
     settings = ctx.settings
     now = utcnow()
@@ -235,8 +303,15 @@ async def heartbeat(
     ).scalar_one()
     device.last_seen_at = now
     device.sw_version = sw_version
+    device.sw_checksum = sw_checksum
     device.model = model
     device.instruments = instruments
+    state = {key: value for key, value in (conditions or {}).items() if value is not None}
+    if device_time is not None:
+        # В расхождение попадает и время запроса в пути — для порога в минуты это неважно.
+        state["clock_skew_s"] = round((device_time - now).total_seconds(), 1)
+    state["at"] = now.isoformat()
+    device.conditions = state
 
     active = (
         (
@@ -382,7 +457,14 @@ async def create_exam(ctx: Ctx, employee_id: int, token: str, kind: str) -> Exam
 
     _clear_pairing(device)  # код из QR одноразовый
 
-    exam = Exam(kind=kind, org_id=device.org_id, device_id=device.id, employee_id=employee.id, state="in_progress")
+    exam = Exam(
+        kind=kind,
+        org_id=device.org_id,
+        device_id=device.id,
+        employee_id=employee.id,
+        state="in_progress",
+        device_state=device_snapshot(device),
+    )
     ctx.session.add(exam)
     await ctx.session.flush()
     for position, step_kind in enumerate(settings.step_order):
@@ -846,8 +928,11 @@ async def prepare_decision(
             "birth_date": employee.birth_date.isoformat() if employee.birth_date else None,
             "sex": employee.sex,
             "personnel_no": employee.personnel_no,
+            "snils": employee.snils,
+            "license_no": employee.license_no,
         },
-        "device": {"serial": device.serial, "location": device.location},
+        # Терминал — каким он был во время осмотра: программа и условия в помещении.
+        "device": {"serial": device.serial, "location": device.location, **(exam.device_state or {})},
         "complaints": exam.complaints,
         "measurements": [
             {
@@ -865,7 +950,12 @@ async def prepare_decision(
         # Запись в журнал — в той формулировке, которую предписывает Порядок.
         "record": conclusion.journal_record(exam.kind, decision, reasons, comment.strip()[:2000]),
         "basis": conclusion.ORDER,
-        "medic": {"id": medic.id, "full_name": medic.full_name, "cert_thumbprint": medic.cert_thumbprint},
+        "medic": {
+            "id": medic.id,
+            "full_name": medic.full_name,
+            "snils": medic.snils,
+            "cert_thumbprint": medic.cert_thumbprint,
+        },
         "decided_at": decided_at.isoformat(),
     }
     text = conclusion.canonical(payload)

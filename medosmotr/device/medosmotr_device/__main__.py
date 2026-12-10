@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from . import hal
+from . import __version__, hal, selfcheck
 from .agent import Agent
 from .api import ServerApi
 from .config import DEFAULT_PATH, Config, from_dict, load
@@ -31,6 +31,7 @@ def _config(args: argparse.Namespace) -> Config:
                 "kiosk": {"listen": args.listen},
                 "agent": {"spool_dir": str(spool)},
                 "camera": {"driver": "ffmpeg", "source": "test", "size": "640x480"},
+                "environment": {"driver": "sim"},
                 "sim": {"scenario": args.scenario, "speed": args.speed},
             }
         )
@@ -43,7 +44,7 @@ async def _run(cfg: Config) -> None:
     screen = Screen(cfg.serial)
     kiosk = KioskServer(screen, cfg.kiosk_host, cfg.kiosk_port)
     kiosk.start()
-    agent = Agent(cfg, api, instruments, camera, screen, Spool(cfg.spool_dir, api))
+    agent = Agent(cfg, api, instruments, camera, screen, Spool(cfg.spool_dir, api), hal.build_environment(cfg))
     task = asyncio.create_task(agent.run())
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -60,13 +61,26 @@ async def _run(cfg: Config) -> None:
 async def _check(cfg: Config) -> int:
     """Проверить, что все приборы на месте. Удобно при сборке и после замены прибора."""
     instruments, camera = hal.build(cfg)
+    environment = hal.build_environment(cfg)
     failed = 0
-    for device in [*instruments.values(), camera]:
+    for device in [*instruments.values(), camera, environment]:
         info = device.describe()
         ok, detail = await device.check()
         failed += 0 if ok else 1
         mark = "исправен" if ok else "НЕИСПРАВЕН"
         print(f"{info['kind']:<16} {info['driver']:<10} {mark:<11} {detail}")
+    conditions = await environment.read()
+    synced = await selfcheck.clock_synced()
+    titles = {
+        "ambient_c": "воздух, °C",
+        "humidity_pct": "влажность, %",
+        "lux": "свет, лк",
+        "case_closed": "корпус закрыт",
+    }
+    shown = ", ".join(f"{titles[k]}: {conditions[k]}" for k in titles if k in conditions) or "датчиков нет"
+    print(f"условия: {shown}")
+    print("часы сверены по сети: " + {True: "да", False: "НЕТ", None: "неизвестно"}[synced])
+    print(f"контрольная сумма программы: {selfcheck.software_checksum()}")
     return 1 if failed else 0
 
 
@@ -97,6 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("run", help="запустить терминал по файлу настроек")
+    sub.add_parser("version", help="версия программы и её контрольная сумма (для списка выпущенных версий)")
     sub.add_parser("check", help="проверить приборы и камеру")
     measure = sub.add_parser("measure", help="выполнить одно измерение без сервера")
     measure.add_argument("kind", choices=list(hal.KINDS))
@@ -106,7 +121,9 @@ def main(argv: list[str] | None = None) -> int:
     demo.add_argument("--serial", required=True)
     demo.add_argument("--key", required=True)
     demo.add_argument("--listen", default="127.0.0.1:8090", help="адрес страницы экрана терминала")
-    demo.add_argument("--scenario", default="normal", help="normal | alcohol | hypertension | fever | fail_once")
+    demo.add_argument(
+        "--scenario", default="normal", help="normal | alcohol | hypertension | after_rest | fever | fail_once"
+    )
     demo.add_argument("--speed", type=float, default=1.0, help="множитель длительности измерений")
 
     args = parser.parse_args(argv)
@@ -115,6 +132,9 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    if args.command == "version":
+        print(f"{__version__} {selfcheck.software_checksum()}")
+        return 0
     try:
         cfg = _config(args)
     except (OSError, ValueError) as exc:

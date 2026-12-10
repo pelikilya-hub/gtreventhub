@@ -34,9 +34,23 @@ class InstrumentIn(BaseModel):
     detail: str = Field(default="", max_length=300)
 
 
+class ConditionsIn(BaseModel):
+    """Условия работы терминала. Чего терминал не знает, того не присылает."""
+
+    ambient_c: float | None = Field(default=None, ge=-60, le=100)
+    humidity_pct: float | None = Field(default=None, ge=0, le=100)
+    lux: float | None = Field(default=None, ge=0, le=200_000)
+    case_closed: bool | None = None
+    clock_synced: bool | None = None
+
+
 class HeartbeatIn(BaseModel):
     sw_version: str = Field(default="", max_length=50)
+    sw_checksum: str = Field(default="", max_length=64)
     model: str = Field(default="", max_length=100)
+    conditions: ConditionsIn | None = None
+    # Часы терминала в момент отправки — сервер сверяет их со своими.
+    device_time: datetime | None = None
     instruments: list[InstrumentIn] = Field(default_factory=list, max_length=16)
     current_exam_id: str | None = None
     # Терминал потерял код для QR (например, перезапустился) и просит новый.
@@ -45,6 +59,8 @@ class HeartbeatIn(BaseModel):
 
 @router.post("/heartbeat")
 async def heartbeat(body: HeartbeatIn, request: Request, device: DeviceIdentity = Depends(require_device)) -> dict:
+    if body.device_time is not None and body.device_time.tzinfo is None:
+        raise DomainError("bad_time", "Время терминала должно быть с часовым поясом", 422)
     async with runtime(request).uow() as ctx:
         return await exams.heartbeat(
             ctx,
@@ -54,6 +70,9 @@ async def heartbeat(body: HeartbeatIn, request: Request, device: DeviceIdentity 
             instruments=[i.model_dump(mode="json") for i in body.instruments],
             current_exam_id=body.current_exam_id,
             need_pairing=body.need_pairing,
+            sw_checksum=body.sw_checksum,
+            conditions=body.conditions.model_dump() if body.conditions else None,
+            device_time=body.device_time,
         )
 
 

@@ -51,6 +51,7 @@ class Signer:
     not_before: datetime | None = None
     not_after: datetime | None = None
     subject: str = ""
+    issuer: str = ""
 
     def as_dict(self) -> dict[str, str | None]:
         return {
@@ -59,6 +60,7 @@ class Signer:
             "not_before": self.not_before.isoformat() if self.not_before else None,
             "not_after": self.not_after.isoformat() if self.not_after else None,
             "subject": self.subject,
+            "issuer": self.issuer,
         }
 
 
@@ -145,13 +147,14 @@ class OpensslCmsVerifier:
             not_before=_parse_date(details.get("notBefore", "")),
             not_after=_parse_date(details.get("notAfter", "")),
             subject=details.get("subject", ""),
+            issuer=details.get("issuer", ""),
         )
 
     def _describe(self, cert_path: Path, env: dict[str, str]) -> dict[str, str]:
-        """Номер, срок действия и владелец сертификата. Сбой здесь подпись недействительной не делает."""
+        """Номер, срок действия, владелец и издатель сертификата. Сбой здесь подпись недействительной не делает."""
         command = [
             self.openssl_bin, "x509", "-in", str(cert_path), "-noout",
-            "-serial", "-startdate", "-enddate", "-subject",
+            "-serial", "-startdate", "-enddate", "-subject", "-issuer",
             "-nameopt", "RFC2253,utf8,-esc_msb", "-dateopt", "iso_8601",
         ]  # fmt: skip
         try:

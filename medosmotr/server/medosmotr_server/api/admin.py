@@ -18,7 +18,7 @@ from .. import conclusion, exams
 from ..auth import StaffIdentity, require_admin, runtime
 from ..errors import DomainError, not_found
 from ..models import Device, Employee, Exam, Organization, StaffUser, utcnow
-from ..security import hash_password, hash_token, new_token, normalize_phone, sign_media_url
+from ..security import hash_password, hash_token, new_token, normalize_phone, normalize_snils, sign_media_url
 from ..storage import MediaTooLarge
 from ..views import iso
 
@@ -317,6 +317,8 @@ def _employee_row(employee: Employee, org_name: str, rt: Any) -> dict[str, Any]:
         "sex": employee.sex,
         "personnel_no": employee.personnel_no,
         "position": employee.position,
+        "snils": employee.snils,
+        "license_no": employee.license_no,
         "phone": employee.phone,
         "is_active": employee.is_active,
         "consent_given": employee.consent_at is not None,
@@ -348,6 +350,17 @@ class EmployeeIn(BaseModel):
     sex: str | None = Field(default=None, pattern="^[мж]$")
     personnel_no: str | None = Field(default=None, max_length=64)
     position: str | None = Field(default=None, max_length=200)
+    snils: str | None = Field(default=None, max_length=20)
+    license_no: str | None = Field(default=None, max_length=20)
+
+
+def _snils(raw: str | None) -> str | None:
+    if raw is None or not raw.strip():
+        return None
+    snils = normalize_snils(raw)
+    if snils is None:
+        raise DomainError("bad_snils", "Проверьте СНИЛС: в номере 11 цифр, последние две — контрольные", 422)
+    return snils
 
 
 @router.post("/employees")
@@ -356,6 +369,7 @@ async def create_employee(body: EmployeeIn, request: Request, admin: StaffIdenti
     phone = normalize_phone(body.phone)
     if phone is None:
         raise DomainError("bad_phone", "Проверьте номер телефона", 422)
+    snils = _snils(body.snils)
     try:
         async with rt.uow() as ctx:
             org = (
@@ -371,6 +385,8 @@ async def create_employee(body: EmployeeIn, request: Request, admin: StaffIdenti
                 sex=body.sex,
                 personnel_no=body.personnel_no,
                 position=body.position,
+                snils=snils,
+                license_no=" ".join(body.license_no.split()) if body.license_no else None,
             )
             ctx.session.add(employee)
             await ctx.session.flush()
@@ -385,6 +401,8 @@ class EmployeePatch(BaseModel):
     full_name: str | None = Field(default=None, min_length=3, max_length=300)
     personnel_no: str | None = Field(default=None, max_length=64)
     position: str | None = Field(default=None, max_length=200)
+    snils: str | None = Field(default=None, max_length=20)
+    license_no: str | None = Field(default=None, max_length=20)
 
 
 @router.patch("/employees/{employee_id}")
@@ -405,6 +423,8 @@ async def patch_employee(
             raise not_found("Сотрудник не найден")
         employee, org_name = row
         changes = body.model_dump(exclude_none=True)
+        if "snils" in changes:
+            changes["snils"] = _snils(changes["snils"])
         for key, value in changes.items():
             setattr(employee, key, value)
         await exams.audit(ctx, "staff", admin.id, "employee_changed", employee=employee.id, fields=sorted(changes))
@@ -456,6 +476,8 @@ def _device_row(device: Device, org_name: str, rt: Any) -> dict[str, Any]:
         "location": device.location,
         "model": device.model,
         "sw_version": device.sw_version,
+        "sw_checksum": device.sw_checksum,
+        "conditions": device.conditions or {},
         "instruments": device.instruments or [],
         "last_seen_at": iso(device.last_seen_at),
         "online": online,
@@ -551,6 +573,7 @@ async def list_staff(request: Request, _: StaffIdentity = Depends(require_admin)
                 "full_name": u.full_name,
                 "role": u.role,
                 "is_active": u.is_active,
+                "snils": u.snils,
                 "cert_thumbprint": u.cert_thumbprint,
             }
             for u in rows
@@ -563,11 +586,13 @@ class StaffIn(BaseModel):
     password: str = Field(min_length=8, max_length=200)
     full_name: str = Field(min_length=3, max_length=300)
     role: str = Field(pattern="^(medic|admin)$")
+    snils: str | None = Field(default=None, max_length=20)
     cert_thumbprint: str | None = Field(default=None, max_length=100)
 
 
 @router.post("/staff")
 async def create_staff(body: StaffIn, request: Request, admin: StaffIdentity = Depends(require_admin)) -> dict:
+    snils = _snils(body.snils)
     try:
         async with runtime(request).uow() as ctx:
             user = StaffUser(
@@ -575,6 +600,7 @@ async def create_staff(body: StaffIn, request: Request, admin: StaffIdentity = D
                 password_hash=hash_password(body.password),
                 full_name=" ".join(body.full_name.split()),
                 role=body.role,
+                snils=snils,
                 cert_thumbprint=body.cert_thumbprint,
             )
             ctx.session.add(user)

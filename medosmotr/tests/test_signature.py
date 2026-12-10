@@ -195,3 +195,11 @@ def test_outside_dev_mode_nothing_is_signed_by_a_stub(server_factory) -> None:  
             "signature_required",
         )
         assert http.get("/api/docs").status_code == 404
+
+
+def test_server_starts_without_the_trusted_certificates_file(server_factory, tmp_path: Path) -> None:  # noqa: ANN001
+    """Первый запуск: в настройках файл сертификатов указан, но его ещё не положили на сервер."""
+    server = server_factory(dev_mode=False, signature_ca_file=tmp_path / "trust" / "ca.pem")
+    with httpx.Client(base_url=server.url, timeout=30) as http:
+        assert ok(http.get("/api/health"))["ok"] is True
+        assert ok(StaffClient(http).get("/api/staff/me"))["signing"] == "unavailable"

@@ -159,7 +159,14 @@ async def medic_view(session: AsyncSession, exam: Exam, settings: Settings) -> d
             "photo_url": media_url(f"emp-{employee.id}") if employee.photo_key else None,
             "individual_norms": employee.norms or {},
         },
-        "device": {"serial": device.serial, "location": device.location, "model": device.model},
+        "device": {
+            "serial": device.serial,
+            "location": device.location,
+            "model": (exam.device_state or {}).get("model") or device.model,
+            "sw_version": (exam.device_state or {}).get("sw_version") or device.sw_version,
+            # Условия в помещении и состояние терминала на момент осмотра.
+            "conditions": (exam.device_state or {}).get("conditions") or {},
+        },
         "norms": rules.norms_for(employee.norms, settings).as_dict(),
         "complaints": exam.complaints,
         "steps": _steps_view(steps, exam.results or {}),

@@ -56,6 +56,20 @@ def normalize_phone(raw: str) -> str | None:
     return "+" + digits
 
 
+def normalize_snils(raw: str) -> str | None:
+    """Привести СНИЛС к 11 цифрам и проверить контрольное число. None — номер неверный."""
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if len(digits) != 11:
+        return None
+    number, control = digits[:9], int(digits[9:])
+    if int(number) > 1_001_998:  # у более ранних номеров контрольное число не проверяется
+        total = sum(int(d) * weight for d, weight in zip(number, range(9, 0, -1), strict=True))
+        expected = total if total < 100 else (0 if total in (100, 101) else total % 101 % 100)
+        if expected != control:
+            return None
+    return digits
+
+
 def sign_media_url(secret: str, media_id: str, ttl_s: int, now: float | None = None) -> str:
     """Короткоживущая ссылка на файл: тег <video> не умеет слать заголовок Authorization."""
     exp = int((now if now is not None else time.time()) + ttl_s)

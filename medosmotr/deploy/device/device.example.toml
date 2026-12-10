@@ -1,0 +1,72 @@
+# Настройки терминала. Файл кладётся в /etc/medosmotr/device.toml (права 0640,
+# владелец root:medosmotr) — в нём лежит ключ терминала.
+#
+# Проверить приборы после сборки:   medosmotr-device check
+# Одно измерение без сервера:       medosmotr-device measure blood_pressure
+
+[server]
+url = "https://medosmotr.example.ru"
+serial = "T-0001"                 # номер терминала из кабинета администратора
+key = "ключ-из-кабинета-администратора"
+
+[kiosk]
+listen = "127.0.0.1:8090"         # страница экрана терминала (её открывает браузер-киоск)
+
+[agent]
+model = "прототип 1"
+spool_dir = "/var/lib/medosmotr/spool"   # видео и фото, которые ещё не ушли на сервер
+
+# ---------------------------------------------------------------- приборы
+# У каждого прибора: driver — чем с ним разговаривать; model и serial — что увидит
+# медработник и что попадёт в журнал; verified_until — до какой даты действует поверка.
+# Прибор с driver = "sim" — эмулятор: боевой сервер такой терминал к осмотрам не допустит.
+
+[instruments.alcohol]
+driver = "sim"                    # драйвера алкотестера пока нет (см. docs/hardware.md)
+model = "Эмулятор"
+
+[instruments.blood_pressure]
+driver = "ble_bp"                 # тонометр с Bluetooth LE, профиль Blood Pressure
+address = "AA:BB:CC:DD:EE:FF"     # узнать: bluetoothctl scan on
+model = "A&D UA-651BLE"
+serial = "5210500123"
+# verified_until = "2027-11-30"
+
+[instruments.temperature]
+driver = "mlx90614"               # ИК-датчик Melexis на шине I2C
+bus = 1                           # /dev/i2c-1 — узнать: i2cdetect -l
+address = 0x5A
+offset_c = 0.0                    # поправка «кожа лба → температура тела», подбирается калибровкой
+model = "MLX90614ESF-DCI"
+
+# ----------------------------------------------------------------- камера
+
+[camera]
+driver = "ffmpeg"
+source = "/dev/video0"
+size = "1280x720"
+fps = 15
+input_format = "mjpeg"
+# Кодирование H.264. Программное (libx264) работает везде, но грузит процессор;
+# аппаратное: "h264_rkmpp" на Rockchip (нужен ffmpeg с поддержкой rkmpp),
+# "h264_v4l2m2m" на Raspberry Pi 4.
+encoder = "libx264"
+# encoder_args = ["-b:v", "1M"]
+
+# ------------------------------------------- датчики помещения и корпуса
+# Постановление Правительства № 866 требует, чтобы изделие само следило за условиями
+# эксплуатации и своей целостностью. Без этого раздела терминал об условиях не сообщает.
+
+[environment]
+driver = "i2c"
+bus = 1
+sht31 = 0x44                      # температура и влажность воздуха; 0 — датчика нет
+bh1750 = 0x23                     # освещённость; 0 — датчика нет
+# Концевик корпуса: команда должна печатать 0 или 1 (пример для утилит пакета gpiod 1.x).
+# case_switch_cmd = ["gpioget", "-B", "pull-up", "gpiochip0", "17"]
+# case_closed_value = "0"
+
+# -------------------------------------------------- эмуляторы (для стенда)
+# [sim]
+# scenario = "normal"             # normal | alcohol | hypertension | after_rest | fever | fail_once
+# speed = 1.0

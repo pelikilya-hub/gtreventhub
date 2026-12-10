@@ -93,6 +93,10 @@ class Employee(Base):
     sex: Mapped[str | None] = mapped_column(String(1))  # 'м' / 'ж'
     personnel_no: Mapped[str | None] = mapped_column(String(64))
     position: Mapped[str | None] = mapped_column(String(200))
+    # СНИЛС (11 цифр) и номер водительского удостоверения: по ним сведения об осмотре
+    # сопоставляются с путевым листом при передаче в систему Минтранса.
+    snils: Mapped[str | None] = mapped_column(String(11))
+    license_no: Mapped[str | None] = mapped_column(String(20))
     phone: Mapped[str] = mapped_column(String(20), unique=True)
     # Эталонное фото для сверки личности медработником.
     photo_key: Mapped[str | None] = mapped_column(String(300))
@@ -114,6 +118,7 @@ class StaffUser(Base):
     password_hash: Mapped[str] = mapped_column(String(300))
     full_name: Mapped[str] = mapped_column(String(300))
     role: Mapped[str] = mapped_column(String(20))  # 'medic' | 'admin'
+    snils: Mapped[str | None] = mapped_column(String(11))
     # Отпечаток сертификата УКЭП медработника.
     cert_thumbprint: Mapped[str | None] = mapped_column(String(100))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -132,8 +137,14 @@ class Device(Base):
     key_hash: Mapped[str] = mapped_column(String(64))
     model: Mapped[str] = mapped_column(String(100), default="")
     sw_version: Mapped[str] = mapped_column(String(50), default="")
+    # Контрольная сумма программы терминала — сверяется со списком выпущенных версий.
+    sw_checksum: Mapped[str] = mapped_column(String(64), default="")
     # Что терминал сообщил о своих приборах: модель, заводской номер, срок поверки.
     instruments: Mapped[list[Any]] = mapped_column(JsonType, default=list)
+    # Условия работы по последнему сообщению терминала: воздух, свет, корпус, часы.
+    # {"ambient_c": 22.5, "humidity_pct": 45, "lux": 420, "case_closed": true,
+    #  "clock_synced": true, "clock_skew_s": 0.2, "at": "..."}
+    conditions: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
     last_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # Действующий код из QR на экране терминала и предыдущий, который ещё доживает
     # свой срок. Код одноразовый и доказывает, что человек стоит у прибора.
@@ -187,6 +198,9 @@ class Exam(Base):
     org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"))
     device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
     employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
+    # Каким был терминал в момент осмотра: модель, версия и контрольная сумма программы,
+    # условия в помещении. Терминал потом могут обновить или перенести — осмотр это помнит.
+    device_state: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
     # in_progress → finishing → awaiting_medic → in_review → completed; либо cancelled / expired
     state: Mapped[str] = mapped_column(String(20), default="in_progress")
     # Растёт при каждом изменении: по нему клиенты понимают, что пора перерисоваться.

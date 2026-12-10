@@ -340,6 +340,10 @@ async function toJpeg(file, maxSide = 900) {
   }
 }
 
+function fmtSnils(snils) {
+  return snils.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1-$2-$3 $4");
+}
+
 async function viewEmployees() {
   const shown = state.shown;
   const query = state.employeesOrg ? `?org_id=${state.employeesOrg}` : "";
@@ -360,6 +364,8 @@ async function viewEmployees() {
     sex: h("select", null, h("option", { value: "" }, "—"), h("option", { value: "м" }, "мужской"), h("option", { value: "ж" }, "женский")),
     personnel_no: h("input", { type: "text" }),
     position: h("input", { type: "text", placeholder: "Водитель автобуса" }),
+    snils: h("input", { type: "text", inputMode: "numeric", placeholder: "123-456-789 00" }),
+    license_no: h("input", { type: "text", placeholder: "99 99 123456" }),
   };
   const add = form(
     [
@@ -370,6 +376,8 @@ async function viewEmployees() {
       field("Пол", inputs.sex),
       field("Табельный номер", inputs.personnel_no),
       field("Должность", inputs.position),
+      field("СНИЛС", inputs.snils),
+      field("Водительское удостоверение", inputs.license_no),
     ],
     "Добавить сотрудника",
     async () => {
@@ -383,6 +391,8 @@ async function viewEmployees() {
           sex: inputs.sex.value || null,
           personnel_no: inputs.personnel_no.value.trim() || null,
           position: inputs.position.value.trim() || null,
+          snils: inputs.snils.value.trim() || null,
+          license_no: inputs.license_no.value.trim() || null,
         },
       });
       toast("Сотрудник добавлен");
@@ -405,7 +415,8 @@ async function viewEmployees() {
       h("td", null, person.photo_url ? h("img", { class: "avatar", src: person.photo_url, alt: "" }) : h("div", { class: "avatar none" }, "нет")),
       h("td", null, person.full_name, h("span", { class: "sub" }, [person.position, person.birth_date && new Date(person.birth_date).toLocaleDateString("ru-RU")].filter(Boolean).join(" · "))),
       h("td", { class: "nowrap" }, person.phone),
-      h("td", null, person.personnel_no || "—"),
+      h("td", null, person.personnel_no || "—",
+        (person.snils || person.license_no) && h("span", { class: "sub" }, [person.snils && `СНИЛС ${fmtSnils(person.snils)}`, person.license_no && `ВУ ${person.license_no}`].filter(Boolean).join(" · "))),
       h("td", null, person.org_name),
       h("td", null, person.consent_given ? h("span", { class: "badge ok" }, "Есть") : h("span", { class: "badge" }, "Ещё не давал")),
       h("td", { class: "nowrap" },
@@ -430,7 +441,20 @@ async function viewEmployees() {
 
 // ---------------------------------------------------------------- терминалы
 
-const INSTRUMENT_TITLES = { alcohol: "Алкотестер", blood_pressure: "Тонометр", temperature: "Термометр", camera: "Камера" };
+const INSTRUMENT_TITLES = { alcohol: "Алкотестер", blood_pressure: "Тонометр", temperature: "Термометр", camera: "Камера", environment: "Датчики помещения" };
+
+// Условия, в которых работает терминал: воздух, свет, корпус, часы.
+function conditionsText(c) {
+  const num = (value, digits = 0) => Number(value).toFixed(digits).replace(".", ",");
+  return [
+    c.ambient_c != null && `${num(c.ambient_c, 1)} °C`,
+    c.humidity_pct != null && `влажность ${num(c.humidity_pct)} %`,
+    c.lux != null && `свет ${num(c.lux)} лк`,
+    c.case_closed === true && "корпус закрыт",
+    c.case_closed === false && "КОРПУС ВСКРЫТ",
+    c.clock_synced === false && "часы не сверены по сети",
+  ].filter(Boolean).join(", ");
+}
 
 async function viewDevices(created) {
   const shown = state.shown;
@@ -463,6 +487,7 @@ async function viewDevices(created) {
         h("span", { class: "nowrap" }, h("span", { class: `dot ${device.online ? "on" : ""}` }), device.online ? "На связи" : "Нет связи"),
         !device.online && h("span", { class: "sub" }, seen),
         device.blocked && h("span", { class: "sub" }, h("span", { class: "badge warn" }, device.blocked.message)),
+        device.online && conditionsText(device.conditions) && h("span", { class: "sub" }, conditionsText(device.conditions)),
       ),
       h("td", null,
         device.instruments.length
@@ -508,6 +533,7 @@ async function viewStaff() {
     login: h("input", { type: "text", required: true, pattern: "[a-z0-9_.\\-]{3,}", autocomplete: "off" }),
     password: h("input", { type: "password", required: true, minLength: 8, autocomplete: "new-password" }),
     cert: h("input", { type: "text", placeholder: "для медработника, 40 знаков" }),
+    snils: h("input", { type: "text", inputMode: "numeric", placeholder: "для медработника" }),
   };
   const add = form(
     [
@@ -516,6 +542,7 @@ async function viewStaff() {
       field("Логин (латиницей)", inputs.login),
       field("Пароль (не короче 8 знаков)", inputs.password),
       field("Отпечаток сертификата УКЭП", inputs.cert),
+      field("СНИЛС", inputs.snils),
     ],
     "Добавить пользователя",
     async () => {
@@ -527,6 +554,7 @@ async function viewStaff() {
           login: inputs.login.value.trim(),
           password: inputs.password.value,
           cert_thumbprint: inputs.cert.value.trim() || null,
+          snils: inputs.snils.value.trim() || null,
         },
       });
       toast("Пользователь добавлен");

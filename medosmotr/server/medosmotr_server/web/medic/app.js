@@ -427,6 +427,16 @@ function infoPanel(view) {
   ];
 }
 
+function conditionsText(c) {
+  return [
+    c.ambient_c != null && `${num(c.ambient_c, 1)} °C`,
+    c.humidity_pct != null && `влажность ${num(c.humidity_pct, 0)} %`,
+    c.lux != null && `свет ${num(c.lux, 0)} лк`,
+    c.case_closed === true && "корпус закрыт",
+    c.clock_synced === false && "часы терминала не сверены по сети",
+  ].filter(Boolean).join(", ");
+}
+
 function valuesTable(view) {
   const norms = view.norms;
   const own = view.employee.individual_norms || {};
@@ -482,6 +492,16 @@ function valuesTable(view) {
       h("td", { colspan: 2 }, !complaints ? "Не опрошен" : complaints.has_complaints ? complaints.text || "Есть, без описания" : "Нет"),
     ),
   );
+  // Условия, в которых шли измерения: терминал сам следит за воздухом, светом и своим корпусом.
+  const conditions = conditionsText(view.device.conditions || {});
+  if (conditions) {
+    rows.push(
+      h("tr", { dataset: { row: "conditions" } },
+        h("td", null, "Условия в помещении", h("span", { class: "sub" }, "по датчикам терминала")),
+        h("td", { colspan: 2 }, conditions),
+      ),
+    );
+  }
   return h("table", { class: "values" },
     h("thead", null, h("tr", null, h("th", null, "Показатель"), h("th", null, "Результат"), h("th", { style: "text-align:right" }, "Норма"))),
     h("tbody", null, rows),

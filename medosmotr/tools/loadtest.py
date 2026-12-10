@@ -279,7 +279,7 @@ class Lane:
         if kind == "blood_pressure":
             high = roll < 0.07
             systolic = self.rng.randint(150, 175) if high else self.rng.randint(108, 136)
-            return {"systolic": systolic, "diastolic": self.rng.randint(66, 86), "pulse": self.rng.randint(58, 88)}
+            return {"systolic": systolic, "diastolic": self.rng.randint(66, 86), "pulse": self.rng.randint(62, 88)}
         return {"celsius": round(self.rng.uniform(36.2, 36.9), 1)}
 
     async def exam(self) -> None:

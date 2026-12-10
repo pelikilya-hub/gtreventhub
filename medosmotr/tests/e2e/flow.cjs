@@ -164,6 +164,10 @@ async function main() {
   check(await medic.locator("#admit").isDisabled(), "первые полторы секунды кнопка решения не нажимается");
   await medic.locator("#admit:not([disabled])").waitFor();
   check((await medic.locator(".notice.ok").count()) === 1, "при нормальных показателях отклонений нет");
+  // Терминал сам сообщил, в каких условиях шли измерения.
+  const room = await medic.locator('tr[data-row="conditions"]').innerText();
+  check(/22,5 °C/.test(room) && /влажность 45 %/.test(room) && /свет 420 лк/.test(room) && /корпус закрыт/.test(room),
+    `в карточке видны условия в помещении: ${room}`);
   await shot(medic, "medic-2-card-normal");
   await medic.locator("#admit").click();
   await medic.getByText("Иванов Иван Иванович: допущен").waitFor();
@@ -242,6 +246,9 @@ async function main() {
   await admin.locator("#new-key .secret").waitFor();
   check((await admin.locator("#new-key .secret").innerText()).length >= 32, "ключ нового терминала показан");
   check((await admin.locator("tbody tr").count()) === 4, "в списке четыре терминала");
+  const online = await admin.locator("tbody tr", { hasText: "T-0001" }).innerText();
+  check(/На связи/.test(online) && /корпус закрыт/.test(online) && /Датчики помещения/.test(online),
+    `у терминала на связи видны условия работы: ${online}`);
   await shot(admin, "admin-4-devices");
 
   // --- медработнику нельзя в кабинет администратора, и наоборот

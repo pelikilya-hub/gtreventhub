@@ -9,7 +9,7 @@
 
 Нужны: node c пакетом playwright и его Chromium, ffmpeg.
 В сборке Chromium от Playwright нет кодека H.264, поэтому здесь терминалы пишут
-видео в VP9. На настоящем терминале — H.264 (см. deploy/device.example.toml).
+видео в VP9. На настоящем терминале — H.264 (см. deploy/device/device.example.toml).
 """
 
 from __future__ import annotations
@@ -69,6 +69,9 @@ source = "test"
 size = "640x480"
 encoder = "libvpx-vp9"
 encoder_args = ["-b:v", "500k", "-deadline", "realtime", "-cpu-used", "8"]
+
+[environment]
+driver = "sim"
 
 [sim]
 scenario = "{scenario}"

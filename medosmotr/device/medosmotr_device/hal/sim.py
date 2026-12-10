@@ -14,7 +14,7 @@ import random
 import time
 from typing import Any
 
-from .base import Instrument, MeasureError, Progress
+from .base import Environment, Instrument, MeasureError, Progress
 
 
 class _Sim(Instrument):
@@ -95,3 +95,27 @@ class SimThermometer(_Sim):
         await self._pause(1.0)
         low, high = (37.6, 38.4) if self.scenario == "fever" else (36.3, 36.8)
         return {"celsius": round(self._rng.uniform(low, high), 1)}
+
+
+class SimEnvironment(Environment):
+    """Обычная комната. Значения можно подменить в настройках — например, проверить отказ при вскрытом корпусе.
+
+    [environment]
+    driver = "sim"
+    ambient_c = 22.5
+    humidity_pct = 45
+    lux = 420
+    case_closed = true
+    """
+
+    def __init__(self, cfg: dict[str, Any]) -> None:
+        super().__init__(cfg)
+        self.model = self.model or "Эмулятор"
+
+    async def read(self) -> dict[str, Any]:
+        return {
+            "ambient_c": float(self.cfg.get("ambient_c", 22.5)),
+            "humidity_pct": float(self.cfg.get("humidity_pct", 45.0)),
+            "lux": float(self.cfg.get("lux", 420.0)),
+            "case_closed": bool(self.cfg.get("case_closed", True)),
+        }

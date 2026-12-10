@@ -1,0 +1,25 @@
+# Агент терминала: приборы, камера, связь с сервером, страница для экрана.
+# Кладётся в /etc/systemd/system/medosmotr-device.service
+[Unit]
+Description=Терминал медосмотров — агент
+After=network-online.target bluetooth.target time-sync.target
+Wants=network-online.target
+
+[Service]
+User=medosmotr
+Group=medosmotr
+# video — камера, i2c — датчики, dialout — приборы на последовательном порту,
+# bluetooth — тонометр, gpio — концевик корпуса (группы есть не на всех сборках).
+SupplementaryGroups=video i2c dialout bluetooth
+ExecStart=/opt/medosmotr/venv/bin/medosmotr-device -c /etc/medosmotr/device.toml run
+Restart=always
+RestartSec=3
+StateDirectory=medosmotr
+# Запись видео идёт во временные файлы очереди отправки — они должны пережить перезапуск.
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

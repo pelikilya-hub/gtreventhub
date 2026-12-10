@@ -30,6 +30,7 @@ class Config:
     exam_idle_timeout_s: float = 900.0
     instruments: dict[str, dict[str, Any]] = field(default_factory=dict)
     camera: dict[str, Any] = field(default_factory=dict)
+    environment: dict[str, Any] = field(default_factory=dict)
     sim: dict[str, Any] = field(default_factory=dict)
 
 
@@ -59,5 +60,6 @@ def from_dict(raw: dict[str, Any]) -> Config:
         exam_idle_timeout_s=float(agent.get("exam_idle_timeout_s", 900.0)),
         instruments=dict(raw.get("instruments", {})),
         camera=dict(raw.get("camera", {})),
+        environment=dict(raw.get("environment", {})),
         sim=dict(raw.get("sim", {})),
     )

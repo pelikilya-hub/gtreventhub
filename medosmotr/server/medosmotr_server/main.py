@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -88,6 +89,38 @@ async def _watchdog(rt: Runtime) -> None:
             log.exception("сбой фонового надзора")
 
 
+async def _purger(rt: Runtime) -> None:
+    """Время от времени удаляет видео и фото, у которых вышел срок хранения."""
+    # Процессов сервера несколько — пусть начинают не одновременно.
+    await asyncio.sleep(random.uniform(30, 300))
+    while True:
+        try:
+            removed = 1
+            while removed:
+                async with rt.uow() as ctx:
+                    removed = await exams.purge_expired_media(ctx)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 — уборка не должна умирать из-за одной ошибки
+            log.exception("сбой уборки файлов")
+        await asyncio.sleep(rt.settings.media_purge_every_s)
+
+
+def _verifier(settings: Settings) -> OpensslCmsVerifier | None:
+    """Проверка подписи заключений. Без файла доверенных сертификатов подписи не принимаются вовсе.
+
+    Сервер при этом запускается: кабинет администратора должен работать и до того,
+    как на сервер положили сертификаты удостоверяющих центров.
+    """
+    if not settings.signature_ca_file:
+        return None
+    try:
+        return OpensslCmsVerifier(settings.signature_ca_file, settings.openssl_bin, settings.openssl_conf)
+    except FileNotFoundError:
+        log.error("Файл доверенных сертификатов %s не найден: заключения оформить нельзя", settings.signature_ca_file)
+        return None
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     engine = make_engine(settings.database_url)
@@ -99,11 +132,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         hub=hub,
         storage=LocalStorage(settings.media_dir),
         fanout=PgFanout(settings.database_url, hub) if is_postgres(settings.database_url) else None,
-        verifier=(
-            OpensslCmsVerifier(settings.signature_ca_file, settings.openssl_bin, settings.openssl_conf)
-            if settings.signature_ca_file
-            else None
-        ),
+        verifier=_verifier(settings),
     )
 
     @asynccontextmanager
@@ -113,11 +142,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await conn.run_sync(Base.metadata.create_all)
         if settings.dev_mode:
             log.warning("РЕЖИМ РАЗРАБОТКИ: коды входа видны в ответах API, подпись заключений — заглушка")
-        elif rt.verifier is None:
+        elif not settings.signature_ca_file:
             log.warning(
                 "Проверка электронной подписи не настроена (MEDOSMOTR_SIGNATURE_CA_FILE): заключения оформить нельзя"
             )
         tasks = [asyncio.create_task(_watchdog(rt))]
+        if settings.media_purge_every_s > 0:
+            tasks.append(asyncio.create_task(_purger(rt)))
         if rt.fanout is not None:
             tasks.append(asyncio.create_task(rt.fanout.run()))
         try:

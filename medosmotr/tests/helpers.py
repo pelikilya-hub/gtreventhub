@@ -36,9 +36,18 @@ class DeviceClient:
         self.headers = {"Authorization": f"Device {serial}:{key}"}
         self.cursor: int | None = None
         self.exam_id: str | None = None
+        # Что терминал сообщает о себе при каждом выходе на связь (условия, версия программы…).
+        self.state: dict[str, Any] = {}
 
     def heartbeat(self, **extra: Any) -> dict[str, Any]:
-        body = {"sw_version": "test", "model": "sim", "instruments": [], "current_exam_id": self.exam_id, **extra}
+        body = {
+            "sw_version": "test",
+            "model": "sim",
+            "instruments": [],
+            "current_exam_id": self.exam_id,
+            **self.state,
+            **extra,
+        }
         return ok(self.http.post("/api/device/heartbeat", json=body, headers=self.headers))
 
     def pairing_token(self) -> str:

@@ -13,9 +13,19 @@
 //                        служебные чаты GTR.
 //   STONE_TG_THREAD_ID — необязательно: тема в группе-форуме
 import type { KvNs } from "./kv-ns";
+import { catalogPrice } from "./stone-prices";
 
 export type StoneLang = "ru" | "en";
-export type StoneItem = { name: string; qty: number; price: number; sub?: string };
+export type StoneItem = {
+  name: string;
+  qty: number;
+  price: number;
+  sub?: string;
+  /** цена штуки по прайсу меню, если клиентская от неё отличается */
+  list?: number;
+  /** позицию не удалось сверить с прайсом (нет id/вида или такого нет в меню) */
+  unlisted?: true;
+};
 export type StoneOrder = {
   type: "order" | "call";
   /** ключ идемпотентности от клиента: повтор из очереди не дублирует сообщение */
@@ -28,6 +38,10 @@ export type StoneOrder = {
   /** итог, который показал клиент — только для сверки */
   clientTotal: number;
   lang: StoneLang;
+  /** позиций сверх STONE_MAX.items — в сообщение не попали, бармену об этом пишем */
+  dropped?: number;
+  /** позиций, у которых количество урезано до STONE_MAX.qty */
+  clamped?: number;
 };
 
 export type StoneReason =
@@ -35,7 +49,9 @@ export type StoneReason =
   | "rate-limited"
   | "not-configured"
   | "telegram"
-  | "network";
+  | "network"
+  | "origin"
+  | "in-flight";
 
 export type StoneResult = {
   ok: boolean;
@@ -43,6 +59,8 @@ export type StoneResult = {
   reason?: StoneReason;
   detail?: string;
   dup?: boolean;
+  /** дошло не всё: позиции отрезаны лимитом — гостю показать номер на баре */
+  partial?: boolean;
 };
 
 /** Пределы входа. Живой заказ в них помещается с запасом, мусор — нет. */
@@ -120,13 +138,18 @@ export function parseStoneOrder(raw: unknown): ParseResult {
   const lang: StoneLang = r.lang === "en" ? "en" : "ru";
 
   const items: StoneItem[] = [];
+  let dropped = 0, clamped = 0;
   if (type === "order") {
     const list = Array.isArray(r.items) ? r.items : [];
-    for (const it of list.slice(0, STONE_MAX.items)) {
+    for (const it of list) {
       if (!it || typeof it !== "object") continue;
       const o = it as Record<string, unknown>;
       const name = cleanLine(o.name, STONE_MAX.name);
       if (!name) continue;
+      // лишние позиции не молча выкидываем: считаем, бармен увидит «ещё N поз.»
+      if (items.length >= STONE_MAX.items) { dropped++; continue; }
+      const rawQty = Math.round(Number(o.qty));
+      if (Number.isFinite(rawQty) && rawQty > STONE_MAX.qty) clamped++;
       const item: StoneItem = {
         name,
         qty: clampInt(o.qty, 1, STONE_MAX.qty, 1),
@@ -134,6 +157,10 @@ export function parseStoneOrder(raw: unknown): ParseResult {
       };
       const sub = o.sub == null ? "" : cleanSub(o.sub);
       if (sub) item.sub = sub;
+      // цена клиента — с его устройства; сверяем с прайсом меню
+      const listed = catalogPrice(o);
+      if (listed == null) item.unlisted = true;
+      else if (listed !== item.price) item.list = listed;
       items.push(item);
     }
     if (!items.length) return { ok: false, error: "items" };
@@ -142,7 +169,10 @@ export function parseStoneOrder(raw: unknown): ParseResult {
 
   const total = items.reduce((a, it) => a + it.qty * it.price, 0);
   const clientTotal = clampInt(r.total, 0, STONE_MAX.price * STONE_MAX.items, total);
-  return { ok: true, order: { type, id, no, table, items, total, clientTotal, lang } };
+  return {
+    ok: true,
+    order: { type, id, no, table, items, total, clientTotal, lang, ...(dropped ? { dropped } : {}), ...(clamped ? { clamped } : {}) },
+  };
 }
 
 // ——— текст для бармена ———
@@ -162,7 +192,8 @@ export const bkkTime = (now: number) => bkk(now).slice(11, 16);
 const itemBlock = (it: StoneItem, withSub: boolean): string => {
   const sum = it.qty * it.price;
   const price = it.qty > 1 ? `${thb(it.price)} × ${it.qty} = <b>${thb(sum)}</b>` : `<b>${thb(sum)}</b>`;
-  const head = `▪️ <b>${it.qty}×</b> ${escHtml(it.name)} — ${price}`;
+  const warn = it.list != null ? ` ⚠️ <i>в прайсе ${thb(it.list)}</i>` : it.unlisted ? " ⚠️ <i>нет в прайсе</i>" : "";
+  const head = `▪️ <b>${it.qty}×</b> ${escHtml(it.name)} — ${price}${warn}`;
   if (!withSub || !it.sub) return head;
   const subs = it.sub.split("\n").map((l) => `      ↳ <i>${escHtml(l)}</i>`);
   return [head, ...subs].join("\n");
@@ -170,18 +201,23 @@ const itemBlock = (it: StoneItem, withSub: boolean): string => {
 
 /** Сообщение в чат бара: русский для персонала, эмодзи для взгляда издалека. */
 export function buildStoneMessage(o: StoneOrder, now = Date.now()): string {
+  return composeStoneMessage(o, now).text;
+}
+
+/** То же + cut: часть позиций в текст не вошла (лимит позиций или длины). */
+export function composeStoneMessage(o: StoneOrder, now = Date.now()): { text: string; cut: boolean } {
   const table = o.table ? `<b>${escHtml(o.table)}</b>` : "<i>не указан</i>";
   const when = `🕐 ${bkkTime(now)}` + (o.lang === "en" ? " · 🇬🇧 гость говорит по-английски" : "");
 
   if (o.type === "call") {
-    return [
+    return { text: [
       "🙋 <b>STONE SHOP · ЗОВУТ БАРМЕНА</b>",
       "",
       `🪑 Столик: ${table}`,
       when,
       "",
       "<i>Гость нажал «Позвать бармена» в меню.</i>",
-    ].join("\n");
+    ].join("\n"), cut: false };
   }
 
   const head = [
@@ -194,20 +230,26 @@ export function buildStoneMessage(o: StoneOrder, now = Date.now()): string {
   const tail = ["━━━━━━━━━━━━━━", `💰 <b>ИТОГО: ${thb(o.total)}</b>`];
   if (Math.abs(o.clientTotal - o.total) >= 1)
     tail.push(`⚠️ <i>В меню гость видел ${thb(o.clientTotal)} — сверьте чек</i>`);
+  const off = o.items.filter((it) => it.list != null || it.unlisted).length;
+  if (off) tail.push(`⚠️ <i>Цена не по прайсу у ${off} поз. — проверьте перед оплатой</i>`);
+  if (o.clamped) tail.push(`⚠️ <i>У ${o.clamped} поз. количество больше ${STONE_MAX.qty} — уточните у гостя</i>`);
 
-  // длинный заказ: сначала прячем состав джойнтов, потом хвост позиций
+  // длинный заказ: сначала прячем состав джойнтов, потом хвост позиций;
+  // позиции сверх лимита (dropped) в «ещё N» входят всегда
+  const extra = o.dropped ?? 0;
   const fit = (withSub: boolean, take: number) => {
     const lines = o.items.slice(0, take).map((it) => itemBlock(it, withSub));
-    const rest = o.items.length - take;
+    const rest = o.items.length - take + extra;
     if (rest > 0) lines.push(`<i>…и ещё ${rest} поз. — покажет гость</i>`);
     return [...head, ...lines, ...tail].join("\n");
   };
-  let msg = fit(true, o.items.length);
-  if (msg.length <= STONE_MAX.message) return msg;
-  msg = fit(false, o.items.length);
-  for (let take = o.items.length - 1; msg.length > STONE_MAX.message && take > 0; take--)
-    msg = fit(false, take);
-  return msg;
+  let used = o.items.length;
+  let msg = fit(true, used);
+  if (msg.length > STONE_MAX.message) {
+    msg = fit(false, used);
+    while (msg.length > STONE_MAX.message && used > 1) msg = fit(false, --used);
+  }
+  return { text: msg, cut: extra > 0 || used < o.items.length };
 }
 
 // ——— Telegram ———
@@ -314,8 +356,42 @@ async function remember(kv: KvNs, o: StoneOrder, now: number, delivered: boolean
   await kv.put(key, JSON.stringify(list.slice(-STONE_MAX.keep)), { expirationTtl: 60 * 60 * 24 * 60 });
 }
 
+/** Заказ — только со своей страницы и только JSON. Иначе любой сайт слал бы «простые»
+ *  POST (text/plain, без preflight) из браузеров своих посетителей — каждый со своим
+ *  IP, мимо лимитов. Проверка здесь, а не в обёртках: обе проводки (gtrevent.com и
+ *  stone-воркер) получают одно и то же. */
+function guard(request: Request): Response | null {
+  const h = request.headers;
+  const own = new Set([new URL(request.url).host, h.get("x-forwarded-host"), h.get("host")].filter(Boolean));
+  const origin = h.get("origin");
+  let oh = "";
+  if (origin) {
+    try { oh = new URL(origin).host; } catch { oh = ""; }
+  }
+  if (h.get("sec-fetch-site") === "cross-site" || (origin && !own.has(oh)))
+    return json({ ok: false, delivered: false, reason: "origin", detail: "origin" }, 403);
+  if (!/^application\/json\b/i.test(h.get("content-type") ?? ""))
+    return json({ ok: false, delivered: false, reason: "invalid", detail: "content-type" }, 415);
+  // тело больше предела отбиваем по заголовку, не читая в память
+  if (Number(h.get("content-length") ?? "0") > STONE_MAX.body)
+    return json({ ok: false, delivered: false, reason: "invalid", detail: "body" }, 413);
+  return null;
+}
+
+/** KV — вспомогательное: его сбой (429 на частую запись ключа и т.п.) не должен ронять доставку. */
+async function soft<T>(what: string, fn: () => Promise<T>, dflt: T): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    console.error(`stone-order: ${what}:`, e instanceof Error ? e.message : e);
+    return dflt;
+  }
+}
+
 export async function handleStoneOrder(request: Request, deps: StoneDeps): Promise<Response> {
   const now = (deps.now ?? Date.now)();
+  const bad = guard(request);
+  if (bad) return bad;
   const raw = await request.text().catch(() => "");
   if (!raw || raw.length > STONE_MAX.body)
     return json({ ok: false, delivered: false, reason: "invalid", detail: "body" }, raw ? 413 : 400);
@@ -330,27 +406,40 @@ export async function handleStoneOrder(request: Request, deps: StoneDeps): Promi
   const o = parsed.order;
   const kv = deps.kv;
 
+  // сбой счётчика в KV — не повод не доставить заказ: считаем, что лимит не исчерпан
   const limited =
-    (await deps.tooMany(`stone-${o.type}`, deps.ip, STONE_LIMITS[o.type])) ||
+    (await soft("limit", () => deps.tooMany(`stone-${o.type}`, deps.ip, STONE_LIMITS[o.type]), false)) ||
     (o.type === "call" && !!o.table &&
-      (await deps.tooMany("stone-call-tbl", o.table.toLowerCase(), STONE_LIMITS.callTable)));
+      (await soft("limit", () => deps.tooMany("stone-call-tbl", o.table.toLowerCase(), STONE_LIMITS.callTable), false)));
   if (limited) return json({ ok: false, delivered: false, reason: "rate-limited" }, 429);
 
-  // повтор из очереди клиента: сообщение уже у бармена — второй раз не шлём
+  // повтор из очереди клиента: сообщение уже у бармена — второй раз не шлём.
+  // "pending" — тот же заказ прямо сейчас отправляет другой запрос (две вкладки):
+  // ждём, клиент повторит и получит dup. KV согласован не мгновенно, поэтому
+  // главная защита — замок очереди на клиенте (order.js), это — вторая линия.
   const sentKey = o.id ? `stone:sent:${o.type}:${o.id}` : "";
-  if (kv && sentKey && (await kv.get(sentKey))) return json({ ok: true, delivered: true, dup: true });
+  const seen = kv && sentKey ? await soft("dup-check", () => kv.get(sentKey), null) : null;
+  if (seen === "pending") return json({ ok: false, delivered: false, reason: "in-flight" }, 409);
+  if (seen) return json({ ok: true, delivered: true, dup: true });
 
   const cfg = stoneTgConfig(deps.env);
   if (!cfg) {
-    if (kv && o.type === "order") await remember(kv, o, now, false, "not-configured");
+    if (kv && o.type === "order") await soft("journal", () => remember(kv, o, now, false, "not-configured"), undefined);
     return json({ ok: true, delivered: false, reason: "not-configured" });
   }
 
-  const sent = await sendStoneTelegram(cfg, buildStoneMessage(o, now), deps.fetch ?? fetch);
+  if (kv && sentKey) await soft("claim", () => kv.put(sentKey, "pending", { expirationTtl: 60 }), undefined);
+  const msg = composeStoneMessage(o, now);
+  const sent = await sendStoneTelegram(cfg, msg.text, deps.fetch ?? fetch);
   if (kv) {
-    if (o.type === "order") await remember(kv, o, now, sent.ok, sent.ok ? undefined : sent.reason);
-    if (sent.ok && sentKey) await kv.put(sentKey, "1", { expirationTtl: 60 * 60 * 24 });
+    // сначала отметка «доставлено»: без неё повтор клиента отправит заказ второй раз
+    if (sentKey) {
+      if (sent.ok) await soft("sent-mark", () => kv.put(sentKey, "1", { expirationTtl: 60 * 60 * 24 }), undefined);
+      else await soft("claim-release", () => kv.delete(sentKey), undefined);
+    }
+    if (o.type === "order") await soft("journal", () => remember(kv, o, now, sent.ok, sent.ok ? undefined : sent.reason), undefined);
   }
   if (!sent.ok) return json({ ok: false, delivered: false, reason: sent.reason, detail: sent.detail }, 502);
-  return json({ ok: true, delivered: true });
+  const partial = msg.cut || !!o.clamped;
+  return json({ ok: true, delivered: true, ...(partial ? { partial: true } : {}) });
 }

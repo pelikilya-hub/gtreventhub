@@ -18,14 +18,14 @@ export default defineConfig({
     // HTML без cache-control iOS кэширует эвристически: телефон неделями
     // держит старый бандл и не видит новых фич. Хэшированные ассеты
     // кэшируются вечно (_headers), а сам HTML — никогда.
+    // Ключи — на верхнем уровне: так их знает тип NitroPluginConfig
+    // (рантайм сливает и старую обёртку config, но tsc на неё ругался).
     nitro({
-      config: {
-        // Периметр (боты, заголовки) и обработчик кронов — внутри
-        // приложения: любой путь деплоя несёт их с собой.
-        plugins: ["./src/server/perimeter.ts"],
-        routeRules: {
-          "/**": { headers: { "cache-control": "no-cache" } },
-        },
+      // Периметр (боты, заголовки) и обработчик кронов — внутри
+      // приложения: любой путь деплоя несёт их с собой.
+      plugins: ["./src/server/perimeter.ts"],
+      routeRules: {
+        "/**": { headers: { "cache-control": "no-cache" } },
       },
     }),
     viteReact(),

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildStoneMessage,
+  composeStoneMessage,
   bkkDay,
   handleStoneOrder,
   parseStoneOrder,
@@ -42,12 +43,15 @@ const order = (o: Partial<StoneOrder> = {}): StoneOrder => ({
   ...o,
 });
 
-const req = (body: unknown) =>
+const req = (body: unknown, headers: Record<string, string> = {}) =>
   new Request("https://x.test/api/stone-order", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
+
+// рецепт джойнта: 50 сбор + Gelato 0.6 г × 650 + King Size 20 = 460 ฿ по прайсу
+const SPEC = { method: "cone", size: "ks", paper: "rice", filter: "crutch", strains: [{ id: "gelato-41", g: 0.6 }], addons: [], toppings: [] };
 
 const payload = {
   type: "order",
@@ -55,11 +59,11 @@ const payload = {
   no: "482",
   table: "7 у бассейна",
   lang: "ru",
-  total: 1630,
+  total: 1150,
   items: [
-    { name: "Blue Dream · 1 г", qty: 1, price: 450 },
-    { name: "Mango Lassi", qty: 2, price: 180 },
-    { name: "Джойнт «Луна»", qty: 1, price: 820, sub: "Сорта: Gelato 0.6 г\nБумага: Рисовая" },
+    { name: "Blue Dream · 1 г", qty: 1, price: 450, kind: "s", id: "blue-dream", g: 1 },
+    { name: "Mango Smoothie", qty: 2, price: 120, kind: "p", id: "d-mango" },
+    { name: "Джойнт «Луна»", qty: 1, price: 460, sub: "Сорта: Gelato 0.6 г\nБумага: Рисовая", kind: "j", spec: SPEC },
   ],
 };
 
@@ -125,7 +129,7 @@ describe("разбор заказа", () => {
       table: "  7‮  \n\tу бара\u0000 ",
       items: [{ name: "   " }, null, "x", { name: "Run​tz\u0007", qty: 1, price: 10 }],
     });
-    expect(r.ok && r.order.items).toEqual([{ name: "Runtz", qty: 1, price: 10 }]);
+    expect(r.ok && r.order.items).toEqual([{ name: "Runtz", qty: 1, price: 10, unlisted: true }]);
     expect(r.ok && r.order.table).toBe("7 у бара");
   });
 
@@ -135,6 +139,37 @@ describe("разбор заказа", () => {
     const r = parseStoneOrder({ type: "order", no: "1", items: [{ name: "J", sub }, ...items] });
     expect(r.ok && r.order.items).toHaveLength(STONE_MAX.items);
     expect(r.ok && r.order.items[0].sub?.split("\n")).toHaveLength(STONE_MAX.subLines);
+    // отрезанное не теряется молча: 61 позиция − 40 = 21 в счётчике
+    expect(r.ok && r.order.dropped).toBe(61 - STONE_MAX.items);
+  });
+
+  it("сверяет цены с прайсом меню: шишка × вес, товар, гаш × вес, джойнт по рецепту", () => {
+    const r = parseStoneOrder({
+      type: "order",
+      no: "1",
+      items: [
+        { name: "OG Kush · 7 г", qty: 1, price: 7, kind: "s", id: "og-kush", g: 7 },
+        { name: "Blue Dream · 1 г", qty: 1, price: 450, kind: "s", id: "blue-dream", g: 1 },
+        { name: "Kief · 2 г", qty: 1, price: 700, kind: "p", id: "h-kief", g: 2 },
+        { name: "Джойнт", qty: 1, price: 1, kind: "j", spec: SPEC },
+        { name: "Подделка", qty: 1, price: 5, kind: "s", id: "no-such" },
+        { name: "Без вида", qty: 1, price: 5 },
+      ],
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const [og, bd, kief, j, fake, bare] = r.order.items;
+    expect(og.list).toBeGreaterThan(7);
+    expect(bd.list).toBeUndefined();
+    expect(bd.unlisted).toBeUndefined();
+    expect(kief.list).toBeUndefined();
+    expect(j.list).toBe(460);
+    expect(fake.unlisted).toBe(true);
+    expect(bare.unlisted).toBe(true);
+    const msg = buildStoneMessage(r.order, NOW);
+    expect(msg).toContain(`OG Kush · 7 г — <b>${thb(7)}</b> ⚠️ <i>в прайсе ${thb(og.list ?? 0)}</i>`);
+    expect(msg).toContain(`Подделка — <b>${thb(5)}</b> ⚠️ <i>нет в прайсе</i>`);
+    expect(msg).toContain("Цена не по прайсу у 4 поз.");
   });
 
   it("состав без переносов делится по « · »", () => {
@@ -183,14 +218,15 @@ describe("сообщение бармену", () => {
     expect(msg).toContain("ЗАКАЗ #482");
     expect(msg).toContain("🪑 Столик: <b>7 у бассейна</b>");
     expect(msg).toContain("🕐 23:41");
-    expect(msg).toContain(`<b>2×</b> Mango Lassi — ${thb(180)} × 2 = <b>${thb(360)}</b>`);
+    expect(msg).toContain(`<b>2×</b> Mango Smoothie — ${thb(120)} × 2 = <b>${thb(240)}</b>`);
     expect(msg).toContain(`<b>1×</b> Blue Dream · 1 г — <b>${thb(450)}</b>`);
     expect(msg).toContain("↳ <i>Сорта: Gelato 0.6 г</i>");
     expect(msg).toContain("↳ <i>Бумага: Рисовая</i>");
-    expect(msg).toContain(`ИТОГО: ${thb(1630)}`);
+    expect(msg).toContain(`ИТОГО: ${thb(1150)}`);
     expect(thb(1630)).toBe("1 630 ฿");
-    // сумма совпала — сверка не нужна
+    // сумма совпала и цены по прайсу — сверка не нужна
     expect(msg).not.toContain("сверьте");
+    expect(msg).not.toContain("⚠️");
   });
 
   it("гость на английском и расхождение суммы подсвечены", () => {
@@ -218,6 +254,18 @@ describe("сообщение бармену", () => {
     expect(msg.length).toBeLessThanOrEqual(STONE_MAX.message);
     expect(msg).toContain("ИТОГО");
     expect(msg).toMatch(/и ещё \d+ поз\./);
+  });
+
+  it("позиции сверх лимита и урезанное количество видны бармену", () => {
+    const items = Array.from({ length: 50 }, (_, i) => ({ name: `#${i}`, qty: i === 0 ? 80 : 1, price: 10 }));
+    const r = parseStoneOrder({ type: "order", no: "5", items });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.order).toMatchObject({ dropped: 10, clamped: 1 });
+    const { text, cut } = composeStoneMessage(r.order, NOW);
+    expect(cut).toBe(true);
+    expect(text).toContain("…и ещё 10 поз. — покажет гость");
+    expect(text).toContain(`У 1 поз. количество больше ${STONE_MAX.qty}`);
   });
 });
 
@@ -252,7 +300,7 @@ describe("ручка /api/stone-order", () => {
     const log = JSON.parse(d.store[`stone:orders:${bkkDay(NOW)}`]) as StoneRecord[];
     expect(bkkDay(NOW)).toBe("2026-12-10");
     expect(log).toHaveLength(1);
-    expect(log[0]).toMatchObject({ no: "482", table: "7 у бассейна", total: 1630, delivered: true });
+    expect(log[0]).toMatchObject({ no: "482", table: "7 у бассейна", total: 1150, delivered: true });
   });
 
   it("повтор из очереди с тем же id не дублирует сообщение", async () => {
@@ -359,5 +407,81 @@ describe("ручка /api/stone-order", () => {
     expect((await handleStoneOrder(req({ type: "order", no: "1", items: [] }), d)).status).toBe(400);
     expect((await handleStoneOrder(req("x".repeat(STONE_MAX.body + 1)), d)).status).toBe(413);
     expect(f).not.toHaveBeenCalled();
+  });
+
+  it("чужой сайт и не-JSON отбиваются до разбора; тело больше предела — по заголовку", async () => {
+    const f = vi.fn();
+    const d = deps({ fetch: f as unknown as typeof fetch });
+    expect((await handleStoneOrder(req(payload, { origin: "https://evil.example" }), d)).status).toBe(403);
+    expect((await handleStoneOrder(req(payload, { "sec-fetch-site": "cross-site" }), d)).status).toBe(403);
+    expect((await handleStoneOrder(req(payload, { origin: "null" }), d)).status).toBe(403);
+    expect((await handleStoneOrder(req(payload, { "content-type": "text/plain" }), d)).status).toBe(415);
+    expect((await handleStoneOrder(req(payload, { "content-length": String(STONE_MAX.body + 1) }), d)).status).toBe(413);
+    expect(f).not.toHaveBeenCalled();
+    // своя страница (тот же хост, в том числе за прокси) — проходит
+    const ok = await handleStoneOrder(req(payload, { origin: "https://x.test", "sec-fetch-site": "same-origin" }), { ...d, fetch: tgOk() as unknown as typeof fetch });
+    expect(ok.status).toBe(200);
+    const proxied = await handleStoneOrder(
+      req({ ...payload, id: "o2" }, { origin: "https://bar.example", "x-forwarded-host": "bar.example" }),
+      { ...d, fetch: tgOk() as unknown as typeof fetch },
+    );
+    expect(proxied.status).toBe(200);
+  });
+
+  it("сбой записи в KV после отправки не даёт 500 и не дублирует заказ при повторе", async () => {
+    const f = tgOk();
+    const store: Record<string, string> = {};
+    const flaky = {
+      ...kv(store),
+      put: async (k: string, v: string) => {
+        if (k.startsWith("stone:orders:")) throw new Error("KV PUT failed: 429");
+        store[k] = v;
+      },
+    };
+    const d = deps({ kv: flaky as StoneDeps["kv"], fetch: f as unknown as typeof fetch });
+    const first = await handleStoneOrder(req(payload), d);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ ok: true, delivered: true });
+    const again = await handleStoneOrder(req(payload), d);
+    expect(await again.json()).toEqual({ ok: true, delivered: true, dup: true });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("сбой счётчика лимитов в KV не мешает доставке", async () => {
+    const f = tgOk();
+    const res = await handleStoneOrder(
+      req(payload),
+      deps({
+        fetch: f as unknown as typeof fetch,
+        tooMany: async () => {
+          throw new Error("KV 429");
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("тот же заказ уже в пути (две вкладки) — 409, в Telegram не идёт; неудача снимает метку", async () => {
+    const f = tgOk();
+    const d = deps({ fetch: f as unknown as typeof fetch });
+    d.store[`stone:sent:order:${payload.id}`] = "pending";
+    const res = await handleStoneOrder(req(payload), d);
+    expect(res.status).toBe(409);
+    expect(f).not.toHaveBeenCalled();
+
+    const bad = vi.fn(async () => new Response(JSON.stringify({ ok: false, description: "x" }), { status: 400 }));
+    const d2 = deps({ fetch: bad as unknown as typeof fetch });
+    await handleStoneOrder(req(payload), d2);
+    expect(d2.store[`stone:sent:order:${payload.id}`]).toBeUndefined();
+  });
+
+  it("длинный заказ: доставлено, но partial — гостю показать номер", async () => {
+    const items = Array.from({ length: 45 }, (_, i) => ({ name: `#${i}`, qty: 1, price: 10 }));
+    const res = await handleStoneOrder(
+      req({ ...payload, id: "o-long", items, total: 450 }),
+      deps({ fetch: tgOk() as unknown as typeof fetch }),
+    );
+    expect(await res.json()).toEqual({ ok: true, delivered: true, partial: true });
   });
 });

@@ -13,7 +13,8 @@
 // корня (шрифты /fonts/g/…). Сборка падает, если ссылка от корня ведёт
 // в никуда: 10.12.2026 первая выкатка уехала без шрифтов именно так.
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, rmSync, writeFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, rmSync, writeFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -89,8 +90,30 @@ writeFileSync(
     "/fonts/*",
     "  Cache-Control: public, max-age=2592000, immutable",
     "",
+    // меню открывается с корня (QR → /?t=N): воркеру нужна область «/», иначе
+    // вход по QR не работает без сети (shell.js регистрирует его с scope "/")
+    "/stone/sw.js",
+    "  Service-Worker-Allowed: /",
+    "  Cache-Control: no-cache",
+    "",
   ].join("\n"),
 );
+
+// Версия сервис-воркера — хеш файлов сборки: каждая выкатка меняет sw.js, браузер
+// ставит новый воркер, он заново кладёт ядро в кэш и чистит кэши прошлой версии.
+{
+  const h = createHash("sha256");
+  for (const f of readdirSync(stoneDir, { recursive: true }).map(String).sort()) {
+    const p = join(stoneDir, f);
+    if (f === "sw.js" || statSync(p).isDirectory()) continue;
+    h.update(f).update(readFileSync(p));
+  }
+  const swPath = join(stoneDir, "sw.js");
+  const sw = readFileSync(swPath, "utf8");
+  const next = sw.replace(/const V = "stone-sw-[^"]*";/, `const V = "stone-sw-${h.digest("hex").slice(0, 10)}";`);
+  if (next === sw) throw new Error("sw.js: не нашли строку const V = \"stone-sw-…\"");
+  writeFileSync(swPath, next);
+}
 
 const count = readdirSync(out, { recursive: true }).length;
 console.log(

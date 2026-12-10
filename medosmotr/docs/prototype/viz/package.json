@@ -1,0 +1,15 @@
+{
+  "name": "medosmotr-viz",
+  "private": true,
+  "description": "Трёхмерная модель компактного корпуса терминала (лист 16 альбома)",
+  "scripts": {
+    "build": "node build.mjs",
+    "render": "node build.mjs && node render.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

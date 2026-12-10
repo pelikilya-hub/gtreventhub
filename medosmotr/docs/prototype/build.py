@@ -7,6 +7,7 @@
 Нужны: Python 3 с Pillow, curl, node с пакетом playwright и его Chromium
 (те же, что для tests/e2e). Фотографии принадлежат производителям — в репозиторий
 не попадают ни они, ни готовый PDF: скачиваются по списку photos.json при сборке.
+Картинки для листов с визуализацией лежат в viz/renders; как их пересобрать — в README.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PHOTOS = HERE / "photos"
 OUT = HERE / "out"
+VIZ = HERE / "viz" / "renders"  # картинки модели, их снимает viz/render.mjs
 PDF_NAME = "medosmotr-prototype.pdf"
 DATE = "10.12.2026"
 
@@ -1950,11 +1952,11 @@ def sheet_b_compact(photos: dict[str, str]) -> None:
     ring(cxr, y_alco, 3.6, 1.6)
     for yy in (122, 127):  # прорези
         s.line(fx + 14 * k, top + yy * k, fx + 70 * k, top + yy * k, sw=0.45)
-    s.rect(fx + 84 * k, top + hk, 8, 3, fill="#16894a", sw=0, rx=0.3)  # датчик воздуха под корпусом
+    s.rect(fx + 20 * k, top + hk, 8, 3, fill="#16894a", sw=0, rx=0.3)  # датчик воздуха под корпусом
     s.line(sx + 8, top + 7.5, sx + 8, sy, sw=0.2)
     s.callout(sx + 8, top + 5, 4, r=2.5)
-    s.line(fx + 84 * k + 8, top + hk + 1.5, fx + 57, top + hk + 3.2, sw=0.2)
-    s.callout(fx + 59.5, top + hk + 3.2, 10, r=2.5)
+    s.line(fx + 20 * k + 8, top + hk + 1.5, fx + 22.5, top + hk + 3.2, sw=0.2)
+    s.callout(fx + 25, top + hk + 3.2, 10, r=2.5)
     s.line(fx - 5, top, fx - 5, top + hk, sw=0.2)
     for yy in (top, top + hk):
         s.line(fx - 6.2, yy, fx - 3.8, yy, sw=0.2)
@@ -2198,6 +2200,106 @@ def sheet_certified(photos: dict[str, str], manifest: dict) -> None:
     )
 
 
+VIZ_PARTS = [
+    ("4", "Экран", "Elecrow 5″, 121×95×13 мм"),
+    ("5", "Камера", "объектив в лицевой панели"),
+    ("6", "Тонометр", "стоит отдельно, связь по Bluetooth"),
+    ("7", "Алкотестер", "модуль и гнездо мундштука"),
+    ("8", "Переходник USB–UART", "линия к модулю алкотестера"),
+    ("9", "Термометр", "датчик за тубусом 30 мм"),
+    ("10", "Датчик воздуха", "снаружи, под нижней стенкой"),
+    ("11", "Датчик освещённости", "за окном в панели"),
+    ("12", "Датчик вскрытия", "концевик у задней крышки"),
+    ("13", "USB-хаб", "лежит под модемом"),
+    ("14", "Модем 4G", "88×28×11,5 мм"),
+    ("15", "Приставка", "около 105×105×28 мм"),
+    ("16", "Мост USB – I2C", "термометр и датчики"),
+    ("17", "Адаптер Bluetooth", "в порту хаба"),
+]
+
+
+def viz_ready() -> bool:
+    return all((VIZ / f"{name}.jpg").exists() for name in ("hero", "set", "size", "parts", "inside"))
+
+
+def fig(name: str, caption: str) -> str:
+    return (
+        f'<figure class="viz"><img src="../viz/renders/{name}.jpg" alt=""><figcaption>{caption}</figcaption></figure>'
+    )
+
+
+def sheet_viz_look() -> None:
+    sheet(
+        "Визуализация: общий вид",
+        f"""
+<h2>Визуализация компактного корпуса: общий вид, рабочее место, размеры</h2>
+<div class="viz2">
+  <div>
+    {fig("hero", "<b>Общий вид.</b> Корпус 180×135×60 мм на стойке. Слева экран 5″, справа сверху вниз: камера, тубус термометра, окно датчика света, гнездо мундштука. Под корпусом слева — датчик воздуха.")}
+    <div class="two vizt">
+      <div><h3>По чему построено</h3><ul>
+        <li>корпус и раскладка — по листу 16;</li>
+        <li>экран 121×95×13, приставка около 105×105×28, модем 88×28×11,5 мм — размеры производителей и продавцов;</li>
+        <li>тонометр — по габаритам из описания типа, не более 147×64×110 мм;</li>
+        <li>стойка, телефон и форма тонометра — условные, для масштаба.</li>
+      </ul></div>
+      <div><h3>Чего на модели нет</h3><ul>
+        <li>проводов, крепежа и блоков питания — блоки стоят снаружи;</li>
+        <li>точных размеров хаба, плат и датчиков: они не измерялись;</li>
+        <li>проверки на железе: раскладка расчётная.</li>
+      </ul>
+      <p class="vizp">Надписи на экране и панели — пример; код на экране не настоящий.</p></div>
+    </div>
+  </div>
+  <div>
+    {fig("set", "<b>Рабочее место.</b> Терминал на стойке, тонометр стоит отдельно и связан по Bluetooth, осмотр водитель ведёт со своего телефона.")}
+    {fig("size", "<b>Размеры в одном масштабе.</b> Серым — габариты зарегистрированного терминала «Медикон» М5 и прежнего эскиза с листа 8.")}
+    <div class="note"><b>Модель можно вращать.</b> Исходник — <code>docs/prototype/viz</code>. Команда
+    <code>npm install &amp;&amp; npm run render</code> собирает страницу <code>out/viz/index.html</code>
+    и картинки для листов 18 и 19.</div>
+  </div>
+</div>""",
+    )
+
+
+def sheet_viz_parts() -> None:
+    rows = "".join(
+        f'<tr><td class="pos"><span>{pos}</span></td><td><b>{esc(name)}</b></td><td>{esc(spec)}</td></tr>'
+        for pos, name, spec in VIZ_PARTS
+    )
+    sheet(
+        "Визуализация: по деталям",
+        f"""
+<h2>Визуализация компактного корпуса: по деталям и вид внутрь</h2>
+<div class="viz2">
+  <div>
+    {fig("parts", "<b>По деталям.</b> Слева направо: корпус с лицевой панелью и тубусом; экран и модули панели; приставка со штекерами, хаб и платы; модем; задняя крышка. Мундштук вынут вперёд.")}
+    <div class="two vizt">
+      <div><h3>Как уложено</h3><ul>
+        <li>экран и модули панели крепятся к лицевой стенке изнутри;</li>
+        <li>приставка стоит плашмя сразу за экраном, угловые штекеры — над ней;</li>
+        <li>в отсеке справа: хаб, на нём модем, под ними мост и переходник;</li>
+        <li>задняя крышка снимается, её положение сторожит концевик.</li>
+      </ul></div>
+      <div><h3>Глубина 60 мм</h3><ul>
+        <li>стенка 3 + экран 13 + зазор 4;</li>
+        <li>приставка 28;</li>
+        <li>провода и крепёж 9 + крышка 3.</li>
+      </ul>
+      <p class="vizp">Номера — позиции альбома, листы 2 и 11. Корпус и крышка номера не имеют.</p></div>
+    </div>
+  </div>
+  <div>
+    {fig("inside", "<b>Вид сзади, крышка снята, корпус прозрачный.</b> Позиции 9 и 11 отсюда закрыты хабом, 10 — под нижней стенкой.")}
+    <table class="bom shop vizl">
+      <thead><tr><th style="width:9mm">Поз.</th><th style="width:37mm">Деталь</th><th>На модели</th></tr></thead>
+      <tbody>{rows}</tbody>
+    </table>
+  </div>
+</div>""",
+    )
+
+
 # ---------------------------------------------------------------------- сборка
 
 CSS = """
@@ -2324,6 +2426,17 @@ pre.toml { font-size: 7.7pt; line-height: 1.44; margin-top: 0; white-space: pre;
 .tight { font-size: 7.8pt; margin-top: 1mm; }
 .cert { margin-top: 3mm; }
 .cert td { padding: 1.3mm 1.6mm; }
+.viz2 { display: grid; grid-template-columns: 166mm 1fr; gap: 0 5mm; align-items: start; }
+figure.viz { margin: 0 0 2.4mm; }
+figure.viz img { display: block; width: 100%; border: 0.2mm solid #9aa3aa; }
+figure.viz figcaption { font-size: 7.5pt; line-height: 1.3; color: #222; margin-top: 1mm; }
+.vizt { font-size: 8pt; margin-top: 1mm; gap: 6mm; }
+.vizt li { margin-bottom: 0.6mm; }
+.vizp { margin-top: 1.4mm; color: #444; }
+.viz2 .note { font-size: 7.8pt; margin-top: 1mm; }
+.vizl { font-size: 7.4pt; }
+.vizl td { padding: 0.55mm 1.2mm; }
+.vizl td.pos span { width: 4.3mm; height: 4.3mm; font-size: 6.8pt; }
 svg { display: block; }
 """
 
@@ -2339,7 +2452,7 @@ def build_html() -> str:
   <div class="stamp">
     <div><b>Прототип терминала медосмотра</b><span>стенд для отладки, не медицинское изделие</span></div>
     <div><b>{esc(title)}</b><span>эскизный проект · на железе не проверено</span></div>
-    <div><span>редакция 4 от {DATE}</span><span>источник: medosmotr/docs/prototype</span></div>
+    <div><span>редакция 5 от {DATE}</span><span>источник: medosmotr/docs/prototype</span></div>
     <div class="n"><span>лист</span><b>{n} / {total}</b></div>
   </div>
 </div></section>""")
@@ -2390,6 +2503,11 @@ def main() -> int:
     sheet_b_swap(photos, manifest)
     sheet_b_compact(photos)
     sheet_certified(photos, manifest)
+    if viz_ready():
+        sheet_viz_look()
+        sheet_viz_parts()
+    else:
+        print("листы с визуализацией пропущены: нет картинок в viz/renders (см. README)", file=sys.stderr)
 
     OUT.mkdir(exist_ok=True)
     src = OUT / "prototype.html"

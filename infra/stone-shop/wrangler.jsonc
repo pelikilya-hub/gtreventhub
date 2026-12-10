@@ -12,12 +12,14 @@
   "main": "worker.ts",
   "compatibility_date": "2026-08-01",
 
-  // Статику собирает scripts/build-stone-site.mjs: public/stone → stone/.
-  // Файлы Cloudflare отдаёт сам, воркер просыпается только для того, чего
-  // среди файлов нет: корня сайта и /api/stone-order.
+  // Статику собирает scripts/build-stone-site.mjs: public/stone → stone/,
+  // плюс шрифты из public/fonts. Файлы Cloudflare отдаёт сам; воркер
+  // просыпается для HTML-входов (переадресация http→https, корень сайта)
+  // и для API. Картинки и скрипты вызовов воркера не тратят.
   "assets": {
     "directory": "../../.output/stone-site",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/index.html", "/stone", "/stone/", "/stone/index.html", "/api/*"]
   },
 
   // Журнал заказов за день, защита от дублей при повторе из очереди и

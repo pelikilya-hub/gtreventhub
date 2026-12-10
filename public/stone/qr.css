@@ -91,3 +91,9 @@
   .qc-sheet { width: 210mm; height: 297mm; aspect-ratio: auto; border-radius: 0; box-shadow: none; break-after: page; page-break-after: always; }
   .qc-sheet:last-child { break-after: auto; page-break-after: auto; }
 }
+
+/* кодировщик не загрузился (офлайн): плашка с повтором */
+.qrp-off { max-width: 460px; margin: 48px auto; padding: 28px 24px; text-align: center; border-radius: 26px; border: 1px dashed rgba(255,178,46,0.45); background: rgba(255,178,46,0.06); color: #ffd28a; }
+.qrp-off b { display: block; font-size: 40px; line-height: 1; margin-bottom: 10px; }
+.qrp-off p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; }
+@media print { .qrp-off { display: none; } }

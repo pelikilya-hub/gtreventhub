@@ -105,13 +105,17 @@ function open() {
   if (!root) {
     root = el("div", { class: "sf", id: "staff", role: "dialog", "aria-modal": "true" });
     document.body.appendChild(root);
-    root.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$(".sf-modal", root)) leave(); });
   }
+  // Esc закрывает пульт, где бы ни был фокус (клик по фону уводит его на body); открытое окно пульта закрывается первым
+  document.removeEventListener("keydown", escKey);
+  document.addEventListener("keydown", escKey);
   document.body.classList.add("sf-on", "lock");
   sesOk() ? renderApp() : renderGate();
 }
+function escKey(e) { if (e.key === "Escape" && root && !e.defaultPrevented && !$(".sf-modal", root)) leave(); }
 function close() {
   if (!root) return;
+  document.removeEventListener("keydown", escKey);
   hdObs?.disconnect(); hdObs = null;
   root.remove(); root = null;
   clearTimeout(waitT);

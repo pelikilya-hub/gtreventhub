@@ -7,7 +7,7 @@
 import { STRAINS } from "./data.js";
 import { budThumb, hasThumb, primeThumb, thumbHooks, THUMB_MASTER } from "./bud.js";
 import { productArt } from "./art.js";
-import { api, idle } from "./core.js";
+import { api, idle, layers } from "./core.js";
 
 const RV = 1; // версия рендера: поднять, если поменялась отрисовка в bud.js / art.js
 const CN = "stone-render-v" + RV;
@@ -125,7 +125,9 @@ function pump() {
       paint(j, srcOf(j));
     }
     // фоновый догон: видимое готово, экран не трогают — дорисуем ближайший невидимый
-    if (!queue.size && pend.size && !document.hidden && performance.now() - lastInput > 1500) {
+    // поверх открыт слой (ролл, макро, карточка) или ТВ — сетку не видно, не отнимаем у них кадры
+    const busy = layers.length > 0 || document.body.classList.contains("tv-on");
+    if (!queue.size && pend.size && !busy && !document.hidden && performance.now() - lastInput > 1500) {
       let best = null, bd = Infinity;
       for (const j of pend) {
         if (!j.c.isConnected) { pend.delete(j); io && io.unobserve(j.c); continue; }
@@ -135,7 +137,7 @@ function pump() {
       if (best) { pend.delete(best); queue.add(best); }
     }
     if (queue.size > waiting) setTimeout(pump, 0);
-    else if (pend.size) setTimeout(pump, 700);
+    else if (pend.size) setTimeout(pump, busy ? 2000 : 700);
   }, 800);
 }
 function watch(j) {

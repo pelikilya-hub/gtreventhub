@@ -8,7 +8,20 @@ import { lazyArt, cachedRender, whenNear } from "./thumbs.js";
 
 // canvas миниатюры товара (до 360 px — лениво: заглушка, рендер у экрана в простое, thumbs.js)
 function artCanvas(item, size) {
-  if (item.photo) { const i = el("img", { src: item.photo, alt: item.name, loading: "lazy" }); return i; }
+  if (item.photo) {
+    const i = el("img", { src: item.photo, alt: item.name, loading: "lazy" });
+    // фото не пришло (офлайн, 404) — рисованная миниатюра вместо битой картинки
+    i.onerror = () => {
+      i.onerror = null;
+      const card = i.closest(".card");
+      if (card) { card.classList.remove("has-ph"); card.querySelector(".ph-live")?.remove(); }
+      (i.closest(".ph-frame") || i).replaceWith(drawnArt(item, size));
+    };
+    return i;
+  }
+  return drawnArt(item, size);
+}
+function drawnArt(item, size) {
   if (size <= 360) return lazyArt(item, size);
   const src = item.bud ? budThumb(item, size) : productArt(item, size);
   const c = el("canvas"); c.width = src.width; c.height = src.height;
@@ -117,9 +130,11 @@ function palmsSVG() {
   };
   return `<svg class="palms" viewBox="0 0 100 100" preserveAspectRatio="none">${palm(6, 62, 8, 1.1)}${palm(18, 44, -5, 0.8)}${palm(88, 70, -10, 1.2)}${palm(76, 40, 4, 0.7)}<path d="M0,96 Q25,90 50,95 T100,93 V100 H0Z" fill="#05030a"/></svg>`;
 }
+// витринный джойнт: непрозрачная неотбеленная бумага, картонный «W», золотая пыль — без «пробирки»
+const SHOWCASE_SPEC = { method: "cone", size: "ks", paper: "brown", filter: "crutch", strains: [{ id: "gelato-41", g: 0.5 }, { id: "super-lemon-haze", g: 0.5 }], addons: [], toppings: ["gold"] };
 function startTeaser(cv) {
-  const smoke = new Smoke();
-  const spec = { method: "cone", size: "ks", paper: "glass", filter: "glass", strains: [{ id: "gelato-41", g: 0.5 }, { id: "super-lemon-haze", g: 0.5 }], addons: ["rose"], toppings: ["twax", "gold"] };
+  const smoke = new Smoke(120);
+  const spec = SHOWCASE_SPEC;
   let last = 0, running = false;
   const loop = (now) => {
     // цикл живёт, только пока виден слайд 3: иначе гасим и ждём teaserKick (goDeck, возврат к деку, вкладка)
@@ -136,9 +151,12 @@ function startTeaser(cv) {
       const k = Math.min(r.width * 0.75 / 125, r.height * 0.3 / 12);
       const t = now / 1000;
       const ang = -0.35 + Math.sin(t * 0.6) * 0.06;
-      const G = drawJoint(g, spec, { x: r.width / 2, y: r.height * 0.58, k, angle: ang, appear: 1, time: t, burn: 0.12 });
+      const G = drawJoint(g, spec, { x: r.width / 2, y: r.height * 0.58, k, angle: ang, appear: 1, time: t, burn: 0.12, ash: 0.7 });
       const tipL = G.len / 2 - G.len * 0.0864 + G.r1 * 0.5;
-      smoke.emit(r.width / 2 + Math.cos(ang) * tipL, r.height * 0.58 + Math.sin(ang) * tipL, 1, 0.7);
+      // тонкая нить дыма от кончика + редкие мягкие клубы по масштабу джойнта
+      const tx = r.width / 2 + Math.cos(ang) * tipL, ty = r.height * 0.58 + Math.sin(ang) * tipL;
+      smoke.wisp(tx + (Math.random() - 0.5) * 0.6, ty);
+      if (Math.random() < 0.12) smoke.emit(tx, ty, 1, Math.min(0.6, k * 0.22));
       smoke.step(dt); smoke.draw(g);
     }
     if (reducedMotion) { running = false; return; } // «уменьшить движение» — один статичный кадр
@@ -189,10 +207,11 @@ function card(it) {
     art.insertAdjacentHTML("beforeend", `<span class="badge tag ${it.type}">${T(it.type)}</span><span class="thc">${T("thc")} ${it.thc}%</span>`);
   }
   b.appendChild(art);
-  const price = it.bud ? `${it.price}<small>${T("perG")}</small>` : it.unit ? `${it.price}<small>${T("perG")}</small>` : it.price;
+  // «450 ฿/г» — валюта перед единицей, как в конструкторе и хитах
+  const price = it.bud || it.unit ? `${baht(it.price)}<small>${T("perG")}</small>` : baht(it.price);
   const sub = it.bud ? tr(it.flavor).split(",")[0] : tr(it.desc).split(/[.,](?!\d)/)[0]; // «0.7 г» не рвём по точке
   const cm = it.bud && COMMUNITY[it.id];
-  b.insertAdjacentHTML("beforeend", `<div class="meta"><div class="nm">${it.name}</div>${cm ? `<div class="rate">★ ${cm.rating.toFixed(1)} <small>(${cm.reviews >= 1000 ? (cm.reviews / 1000).toFixed(1) + "k" : cm.reviews})</small></div>` : ""}<div class="tag" style="background:none;padding:0;text-transform:none;letter-spacing:0">${sub}</div><div class="row"><span class="pr">${price} ฿</span><span class="add">+</span></div></div>`);
+  b.insertAdjacentHTML("beforeend", `<div class="meta"><div class="nm">${it.name}</div>${cm ? `<div class="rate">★ ${cm.rating.toFixed(1)} <small>(${cm.reviews >= 1000 ? (cm.reviews / 1000).toFixed(1) + "k" : cm.reviews})</small></div>` : ""}<div class="tag" style="background:none;padding:0;text-transform:none;letter-spacing:0">${sub}</div><div class="row"><span class="pr">${price}</span><span class="add">+</span></div></div>`);
   b.addEventListener("click", (e) => {
     if (e.target.classList.contains("add") && !it.bud && !it.unit) {
       addToCart({ key: it.id, kind: "p", id: it.id, name: it.name, price: it.price });
@@ -264,7 +283,9 @@ function openSheet(it) {
     $("#shP").textContent = baht(it.price * w);
     buzz();
   }));
-  $("#shAdd").onclick = () => {
+  $("#shAdd").onclick = (e) => {
+    // шторка закрывается анимацией — второй тап по той же кнопке не должен добавить ещё одну
+    e.currentTarget.disabled = true;
     addToCart({ key: it.id + (w ? "@" + w : ""), kind: isBud ? "s" : "p", id: it.id, name: it.name + (w ? ` · ${w} ${T("grams")}` : ""), price: w ? it.price * w : it.price });
     toast(`${T("added")}: ${it.name}`);
     closeSheet();
@@ -329,7 +350,7 @@ function openMacro(it, opts = {}) {
   M.w = innerWidth; M.h = innerHeight;
   cv.width = Math.round(M.w * dpr); cv.height = Math.round(M.h * dpr);
   M.S0 = Math.min(M.w, M.h) * 0.82;
-  M.minS = M.S0 * 0.8; M.maxS = M.S0 * 16;
+  M.minS = M.S0 * 0.8; M.maxS = M.S0 * 9; // дальше процедурная модель не прибавляет деталей
   M.S = M.S0; M.cx = M.w / 2; M.cy = M.h * 0.48;
   $("#mTitle").textContent = it.name;
   $("#mLamps").innerHTML = ["studio", "uv", "sun"].map((l) => `<button class="chip${l === M.lamp ? " on" : ""}" data-l="${l}">${T("lamps")[l]}</button>`).join("");
@@ -349,9 +370,16 @@ function openMacro(it, opts = {}) {
       M.S = M.S0; M.cx = M.w / 2; M.cy = M.h / 2;
       fullRender();
       emit("macro:ready", { item: it, mode: M.mode });
+      // наезд на саму шишку (photos.js знает, где она на кадре)
       const tS = Math.min(M.maxS, Math.max(M.S0 * 1.3, Math.max(M.h, M.w / M.ar) * 0.86));
-      M.introT = setTimeout(() => animateTo({ S: tS, cx: M.w / 2, cy: M.h * 0.47 }, 1400), 250);
-    }, () => { if (M.it === it) openMacro(it, { mode: "proc" }); });
+      const tv = api.photoView ? api.photoView(img, { w: M.w, h: M.h, S0: M.S0, maxS: M.maxS }) : { S: tS, cx: M.w / 2, cy: M.h * 0.47 };
+      M.introT = setTimeout(() => animateTo(tv, 1400), 250);
+    }, () => {
+      // 2K-снимок не загрузился (офлайн/обрыв): уже закрытое макро не открываем; открытое — в 3D с подсказкой
+      if (M.it !== it || M.mode !== "photo" || !box.classList.contains("on")) return;
+      // у шишки есть процедурное 3D, у гаша — нет: тогда просто закрываем
+      if (it.bud) { toast(T("phOff")); openMacro(it, { mode: "proc" }); } else { toast(T("phOffX")); closeMacro(); }
+    });
     return;
   }
   fullRender();
@@ -375,14 +403,14 @@ function refitMacro() {
     M.minS = M.S0 * 0.9; M.maxS = Math.max(M.S0 * 3, (M.img.naturalHeight / M.dpr) * 1.6);
   } else {
     M.S0 = Math.min(M.w, M.h) * 0.82;
-    M.minS = M.S0 * 0.8; M.maxS = M.S0 * 16;
+    M.minS = M.S0 * 0.8; M.maxS = M.S0 * 9; // дальше процедурная модель не прибавляет деталей
   }
   M.S = Math.max(M.minS, Math.min(M.maxS, M.S0 * z));
   M.cx = M.w / 2 - u * M.S; M.cy = M.h / 2 - v * M.S;
   M.snap = null;
   fullRender();
 }
-function closeMacro() { $("#macro").classList.remove("on"); cancelAnimationFrame(M.anim); clearTimeout(M.introT); if (!$("#sheet").classList.contains("on")) document.body.classList.remove("lock"); emit("macro:close"); }
+function closeMacro() { $("#macro").classList.remove("on"); cancelAnimationFrame(M.anim); clearTimeout(M.introT); clearTimeout(M.timer); if (!$("#sheet").classList.contains("on")) document.body.classList.remove("lock"); emit("macro:close"); }
 // фото не уезжает за край экрана
 function clampPhoto() {
   const hw = (M.S * M.ar) / 2, hh = M.S / 2;
@@ -556,6 +584,17 @@ function weedG() { return spec.strains.reduce((a, s) => a + (strainById(s.id) ? 
 function extraG() { return spec.addons.reduce((a, id) => a + (ADDONS.find((x) => x.id === id)?.g || 0), 0); }
 function tobaccoG() { return spec.method === "spliff" ? (weedG() * spec.tobacco) / (100 - spec.tobacco) : 0; }
 function fillG() { return weedG() + extraG() + tobaccoG(); }
+// переполнение: сообщение и куда вести (0 — сорта/граммы, 1 — способ/размер); null — всё влезает
+const BOWL_CAP = 1; // г в чаше бонга
+function capIssue() {
+  const f = fillG(), up = (x) => fmtG(Math.ceil(x * 10 - 1e-6) / 10);
+  if (isBong()) return f > BOWL_CAP + 0.05 ? { msg: T("overBowl").replace("{cap}", BOWL_CAP).replace("{x}", up(f - BOWL_CAP)), step: 0 } : null;
+  const sz = SIZES.find((x) => x.id === spec.size), max = SIZES[SIZES.length - 1];
+  if (!sz || f <= sz.cap + 0.05) return null;
+  // больше самого большого размера — просим убрать граммы, а не «взять размер больше»
+  if (f > max.cap + 0.05) return { msg: T("overMax").replace("{size}", max.name).replace("{cap}", max.cap).replace("{x}", up(f - max.cap)), step: 0 };
+  return { msg: T("over").replace("{size}", sz.name), step: 1 };
+}
 function autoSize() {
   if (!spec.sizeAuto || isBong()) return;
   const f = fillG();
@@ -635,7 +674,9 @@ function updateSummary() {
   $("#bGrams").textContent = spec.strains.length ? `${fmtG(fillG())} ${T("grams")} · ${isBong() ? "bong" : sz.name}` : T("needStrain");
   const lv = level();
   $("#bMeter").innerHTML = spec.strains.length ? `<span>${["🌍", "🌙", "🔴", "🪐", "🌌"][lv]} ${T("lvl")[lv]}</span><span>THC ≈ ${Math.round(thcMg())} mg</span>` : "";
-  $("#bWarn").textContent = !isBong() && fillG() > sz.cap + 0.05 ? T("over").replace("{size}", sz.name) : "";
+  const cap = spec.strains.length ? capIssue() : null;
+  $("#bWarn").textContent = cap ? cap.msg : "";
+  $("#bNext").classList.toggle("blocked", !!cap && step === 6);
 }
 const head = (B, t, h) => B.insertAdjacentHTML("beforeend", `<h4>${T(t)}</h4><p class="hint">${T(h)}</p>`);
 
@@ -663,6 +704,8 @@ function stepStrains(B) {
 }
 function optGrid(B, list, isOn, onPick, extra) {
   const grid = el("div", { class: "opts" });
+  // колонок на десктопе: все в ряд (до 7), иначе — два ровных ряда без «висящей» карточки
+  grid.style.setProperty("--c", list.length <= 7 ? list.length : Math.ceil(list.length / 2));
   for (const o of list) {
     const b = el("button", { class: "opt" + (isOn(o) ? " on" : "") });
     if (extra) extra(b, o);
@@ -764,7 +807,21 @@ function bindBuilder() {
 
 // ——— сцена скрутки ———
 let scene = null;
+// подписи фаз: у бонга своя история (чаша, а не бумага); после поджига — подсказка про затяжку
+function capHTML(p, sp) {
+  const b = sp.method === "bong";
+  return `${(b && T("phB")[p]) || T("ph")[p]}<small>${(b && T("phsB")[p]) || T("phs")[p]}</small>`;
+}
+function litCap(sp) { $("#sCap").innerHTML = `${T("phLit")}<small>${T(sp.method === "bong" ? "phsLitB" : "phsLit")}</small>`; }
 function startRoll() {
+  // невозможный рецепт (8 г в Cannon, 3 г в чашу) не крутим и не продаём — ведём туда, где поправить
+  const cap = capIssue();
+  if (cap) {
+    toast(cap.msg); buzz(30);
+    if (!$("#builder").classList.contains("on")) openBuilder();
+    step = cap.step; renderBuilder();
+    return;
+  }
   const st = $("#stage");
   st.classList.add("on");
   $("#sRes").classList.remove("on");
@@ -773,8 +830,10 @@ function startRoll() {
   requestAnimationFrame(() => {
     scene && scene.destroy();
     scene = new RollScene($("#sCv"), snapshot, {
-      onPhase: (p) => { $("#sCap").innerHTML = `${T("ph")[p]}<small>${T("phs")[p]}</small>`; buzz(p === "done" ? 40 : 10); emit("roll:phase", { phase: p, spec: snapshot, scene }); },
+      onPhase: (p) => { $("#sCap").innerHTML = capHTML(p, snapshot); buzz(p === "done" ? 40 : 10); emit("roll:phase", { phase: p, spec: snapshot, scene }); },
       onDone: () => { showResult(snapshot); emit("roll:done", { spec: snapshot, scene, el: $("#sRes") }); },
+      // сцена — под полосой подписи (по её min-height, чтобы не прыгать от длины текста)
+      inset: () => { const c = $("#sCap"); return c.offsetTop + (parseFloat(getComputedStyle(c).minHeight) || 0); },
     });
   });
 }
@@ -789,21 +848,30 @@ function showResult(sp) {
    <div class="r-actions">
      <button class="btn pink" id="rLight">${T("light")}</button>
      <button class="btn lime" id="rCart">${T("add")} · ${baht(p)}</button>
-     <button class="btn" id="rEdit">${T("edit")}</button>
-     <button class="btn" id="rAgain">${T("again")}</button>
    </div>
-   <button class="btn wide" id="rShare">📋 ${T("share")}</button>`;
+   <div class="r-tools">
+     <button class="btn" id="rEdit">${ico(T("edit"))}</button>
+     <button class="btn" id="rAgain">${ico(T("again"))}</button>
+     <button class="btn" id="rShare">${ico("📋 " + T("share"))}</button>
+   </div>`;
   R.classList.add("on");
   requestAnimationFrame(() => scene && scene.resize());
   $("#rLight").onclick = () => {
     if (!scene) return;
-    if (!scene.lit) { scene.light(); $("#rLight").textContent = T("puff"); buzz(30); }
+    if (!scene.lit) { scene.light(); $("#rLight").textContent = T("puff"); litCap(sp); buzz(30); }
     else { scene.doPuff(); buzz(60); }
   };
   $("#sCv").onclick = () => $("#rLight")?.click();
+  let addedAt = 0;
   $("#rCart").onclick = () => {
-    addToCart({ key: "j" + Date.now(), kind: "j", name: `${T("jointNm")} «${name}»`, price: p, spec: sp, sub: recapRows().map((r) => r[1]).join(" · ") });
-    toast(T("cartAddJ"));
+    // двойной тап — одна позиция; тот же рецепт ещё раз — +1 к количеству, а не новая строка
+    if (performance.now() - addedAt < 700) return;
+    addedAt = performance.now();
+    const cap = capIssue();
+    if (cap) return toast(cap.msg);
+    const noun = T("jointNms")[sp.method] || T("jointNm");
+    addToCart({ key: "j:" + recipeKey(sp), kind: "j", name: `${noun} «${name}»`, price: p, spec: sp, sub: recapRows().map((r) => r[1]).filter((v) => v && v !== "—").join(" · ") });  // пустые «—» в корзине не нужны
+    toast(T("cartAddJ").replace("{n}", noun));
   };
   $("#rEdit").onclick = () => { closeStage(); step = 0; renderBuilder(); };
   $("#rAgain").onclick = () => startRoll();
@@ -814,13 +882,21 @@ function showResult(sp) {
   };
 }
 
+// «иконка + подпись» для компактных кнопок результата: первый токен строки — значок
+function ico(txt) { const m = String(txt).match(/^(\S+)\s+(.+)$/); return m ? `<i aria-hidden="true">${m[1]}</i><span>${m[2]}</span>` : `<span>${txt}</span>`; }
+// подпись рецепта для ключа корзины: одинаковые джойнты складываются в количество
+function recipeKey(sp) {
+  const o = { m: sp.method, z: sp.size, p: sp.paper, f: sp.filter, t: sp.method === "spliff" ? sp.tobacco : 0, s: sp.strains.map((x) => x.id + ":" + x.g).sort(), a: [...sp.addons].sort(), o: [...sp.toppings].sort() };
+  return [...JSON.stringify(o)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+}
+
 // ——— корзина UI ———
 function openCart() {
   const D = $("#drawer");
   const total = cart.reduce((a, c) => a + c.price * c.qty, 0);
   D.innerHTML = `<div class="hd"><h3>${T("cart")}</h3><button class="pill" id="dX">✕</button></div>
     <div class="items">${cart.length ? "" : `<div class="empty"><b>🌙</b>${T("empty")}<br><small>${T("emptyS")}</small></div>`}</div>
-    ${cart.length ? `<div class="ft"><div class="tot"><span>${T("total")}</span><b>${baht(total)}</b></div><input class="field" id="tbl" placeholder="${esc(T("table"))}"><button class="btn lime wide" id="dOrder">${T("order")}</button></div>` : ""}`;
+    ${cart.length ? `<div class="ft"><div class="tot"><span>${T("total")}</span><b>${baht(total)}</b></div><input class="field" id="tbl" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="${esc(T("table"))}"><button class="btn lime wide" id="dOrder">${T("order")}</button></div>` : ""}`;
   const tblIn = $("#tbl", D);
   if (tblIn) tblIn.value = readStr("stone.table"); // свойством, не в разметку: имя столика — свободный текст
   const list = $(".items", D);
@@ -861,7 +937,7 @@ function closeCart() { $("#drawer").classList.remove("on"); if (!$("#sheet").cla
 function showTicket(o) {
   const { no, tbl, total } = o;
   const K = $("#ticket");
-  K.innerHTML = `<div class="tk"><div class="mono" style="font-size:11px;letter-spacing:.2em">STONE SHOP · ${T("tkTitle").toUpperCase()}</div><div class="no">#${esc(no)}</div><div style="font-weight:700">${esc(tbl)}</div><hr>${o.cart.map((c) => `<div class="ln"><span>${c.qty}× ${esc(c.name)}</span><span>${baht(c.price * c.qty)}</span></div>`).join("")}<hr><div class="ln" style="font-weight:800;font-size:16px"><span>${T("total")}</span><span>${baht(total)}</span></div><p style="font-size:13px">${T("tkShow")}</p><button class="btn wide" style="background:#140f1c;color:#fff" id="tkX">${T("tkClose")}</button></div>`;
+  K.innerHTML = `<div class="tk"><div class="mono" style="font-size:11px;letter-spacing:.2em">STONE SHOP · ${T("tkTitle").toUpperCase()}</div><div class="no">#${esc(no)}</div><div style="font-weight:700;overflow-wrap:anywhere">${esc(tbl)}</div><hr>${o.cart.map((c) => `<div class="ln"><span>${c.qty}× ${esc(c.name)}</span><span>${baht(c.price * c.qty)}</span></div>`).join("")}<hr><div class="ln" style="font-weight:800;font-size:16px"><span>${T("total")}</span><span>${baht(total)}</span></div><p style="font-size:13px">${T("tkShow")}</p><button class="btn wide" style="background:#140f1c;color:#fff" id="tkX">${T("tkClose")}</button></div>`;
   K.classList.add("on");
   K.scrollTop = 0;
   $("#tkX").onclick = () => K.classList.remove("on");
@@ -920,7 +996,13 @@ function init() {
   });
   Object.assign(api, { openSheet, closeSheet, openMacro, closeMacro, openBuilder, closeBuilder, closeStage, addToCart, openCart, closeCart, getSpec: () => spec, jointName, price, thcMg, level, blend, recapRows, startRoll, buildMenu, applyLang, getCart: () => cart });
   markReady();
-  const route = () => { if (location.hash === "#roll") openBuilder(); emit("route", location.hash); };
+  // ярлык PWA /stone/#roll: открыли конструктор — хэш убираем сразу (и на холодном старте, до подписки shell.js),
+  // иначе перезагрузка снова откроет конструктор
+  const route = () => {
+    const h = location.hash;
+    if (h === "#roll") { openBuilder(); history.replaceState(history.state, "", location.pathname + location.search); }
+    emit("route", h);
+  };
   addEventListener("hashchange", route);
   route();
 }

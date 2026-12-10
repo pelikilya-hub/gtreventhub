@@ -17,7 +17,7 @@ extendLang({
     dFound: ["находка", "находки", "находок"], dLayout: "Показали по «{q}» — раскладка", dSoldT: "Sold out",
     dNone: ["Пусто, как Хаад Рин в 7 утра после Full Moon.", "Ничего. Даже под макро-объективом.", "Такого нет даже в заначке у бармена.", "Мимо. Попробуй другой вайб."],
     dNoneS: "Попробуй: манго, сон, лимонен, коктейль", dHint: "Ищем по названию, вкусу, эффекту, терпенам и описанию — на русском и английском.",
-    dIn: { name: "Название", alias: "Название", type: "Тип", cat: "Раздел", fx: "Эффект", terp: "Терпен", flavor: "Вкус", comm: "Смокеры", origin: "Генетика", desc: "Описание" },
+    dIn: { name: "Название", alias: "Название", type: "Тип", cat: "Раздел", fx: "Эффект", terp: "Терпен", terpn: "Терпен", flavor: "Вкус", comm: "Смокеры", origin: "Генетика", desc: "Описание" },
     dQ: [["🍋", "лимон"], ["🥭", "манго"], ["😴", "сон"], ["🎨", "креатив"], ["🟣", "индика"], ["🌲", "пинен"], ["🍹", "коктейль"], ["🍫", "шоколад"], ["🌊", "расслабон"], ["🔥", "розин"]],
     dAll: "Все", dFilters: "ТГК · цена", dSortL: "Сорт.", dSort: { rating: "★ Рейтинг", thc: "ТГК", price: "Цена", az: "А–Я" },
     dShown: "{n} из {t}", dReset: "Сбросить", dPrice: "Цена за грамм",
@@ -56,7 +56,7 @@ extendLang({
     dFound: ["result", "results", "results"], dLayout: "Showing «{q}» — keyboard layout fixed", dSoldT: "Sold out",
     dNone: ["Emptier than Haad Rin at 7am after Full Moon.", "Nothing. Not even under the macro lens.", "Not even in the bartender’s stash.", "Missed. Try another vibe."],
     dNoneS: "Try: mango, sleep, limonene, cocktail", dHint: "We search names, flavors, effects, terpenes and descriptions — in English and Russian.",
-    dIn: { name: "Name", alias: "Name", type: "Type", cat: "Section", fx: "Effect", terp: "Terpene", flavor: "Flavor", comm: "Smokers", origin: "Genetics", desc: "Description" },
+    dIn: { name: "Name", alias: "Name", type: "Type", cat: "Section", fx: "Effect", terp: "Terpene", terpn: "Terpene", flavor: "Flavor", comm: "Smokers", origin: "Genetics", desc: "Description" },
     dQ: [["🍋", "lemon"], ["🥭", "mango"], ["😴", "sleep"], ["🎨", "creative"], ["🟣", "indica"], ["🌲", "pinene"], ["🍹", "cocktail"], ["🍫", "chocolate"], ["🌊", "relaxed"], ["🔥", "rosin"]],
     dAll: "All", dFilters: "THC · price", dSortL: "Sort", dSort: { rating: "★ Rating", thc: "THC", price: "Price", az: "A–Z" },
     dShown: "{n} of {t}", dReset: "Reset", dPrice: "Price per gram",
@@ -183,7 +183,10 @@ function fieldsOf(it) {
     F.push(["type", 62, [P(`${it.type} ${L_TYPE[it.type]}`, { ru: L_TYPE[it.type], en: it.type })]]);
     // сила эффекта/терпена влияет на место в выдаче
     F.push(["fx", 52, Object.entries(fxWeights(it)).map(([e, w]) => P(`${EFFECTS[e].ru} ${EFFECTS[e].en}`, { ru: `${EFFECTS[e].e} ${EFFECTS[e].ru}`, en: `${EFFECTS[e].e} ${EFFECTS[e].en}` }, 0.55 + 0.45 * Math.min(1, w)))]);
-    F.push(["terp", 44, Object.entries(it.terps).map(([k, v]) => P(`${TERPS[k].ru} ${TERPS[k].en} ${TERPS[k].note.ru} ${TERPS[k].note.en}`, { ru: `${TERPS[k].ru} ${Math.round(v * 100)}% — ${TERPS[k].note.ru}`, en: `${TERPS[k].en} ${Math.round(v * 100)}% — ${TERPS[k].note.en}` }, 0.5 + 0.5 * v))]);
+    // терпен по имени — весомо; по его общей заметке («манго» у мирцена) — слабо: вкус сорта важнее
+    const tShow = (k, v) => ({ ru: `${TERPS[k].ru} ${Math.round(v * 100)}% — ${TERPS[k].note.ru}`, en: `${TERPS[k].en} ${Math.round(v * 100)}% — ${TERPS[k].note.en}` });
+    F.push(["terp", 44, Object.entries(it.terps).map(([k, v]) => P(`${TERPS[k].ru} ${TERPS[k].en}`, tShow(k, v), 0.5 + 0.5 * v))]);
+    F.push(["terpn", 10, Object.entries(it.terps).map(([k, v]) => P(`${TERPS[k].note.ru} ${TERPS[k].note.en}`, tShow(k, v), 0.5 + 0.5 * v))]);
     F.push(["flavor", 46, [P(it.flavor.ru), P(it.flavor.en)]]);
     if (c) F.push(["comm", 30, [P(c.flav.ru), P(c.flav.en), ...c.feel.concat(c.neg).map((k) => P(FEEL[k].join(" "), { ru: FEEL[k][0], en: FEEL[k][1] }))]]);
     F.push(["origin", 26, [P(it.origin.ru), ...(c ? [P(c.lineage.en, c.lineage)] : [])]]);
@@ -227,18 +230,21 @@ function search(q) {
   if (!toks.length) return [];
   const out = [];
   for (const row of index()) {
-    let score = 0, best = null;
+    let score = 0, best = null, weak = true;
     for (const tok of toks) {
       let top = null;
       for (const f of row.f) { const h = hit(tok, f); if (h && (!top || h.s > top.s)) top = h; }
       if (!top) { score = -1; break; }
       score += top.s;
+      if (top.f.k !== "terpn") weak = false;
       // для подписи: совпадение в названии важнее, иначе — самое весомое
       if (!best || (best.f.k !== "name" && (top.f.k === "name" || top.s > best.s))) best = top;
     }
-    if (score > 0) out.push({ it: row.it, score: score + (sold(row.it) ? -40 : 0) + rating(row.it) * 2, best });
+    if (score > 0) out.push({ it: row.it, score: score + (sold(row.it) ? -40 : 0) + rating(row.it) * 2, best, weak });
   }
-  return out.sort((a, b) => b.score - a.score);
+  // нашлось по вкусу/имени/описанию — совпадения только по заметке терпена не показываем (иначе «манго» = 15 сортов)
+  const strong = out.filter((r) => !r.weak);
+  return (strong.length ? strong : out).sort((a, b) => b.score - a.score);
 }
 // раскладка: «vfyuj» → «манго», «ьфтпщ» → «mango»
 const EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`", RU = "йцукенгшщзхъфывапролджэячсмитьбюё";
@@ -314,7 +320,7 @@ function resultRow(r, toks) {
     const show = tr(b.p.show);
     sub = `<em>${T("dIn")[b.f.k]}</em> ${mark(show, [b.tok], 90)}${b.f.k === "cat" || b.f.k === "type" ? " · " + def : ""}`;
   }
-  const price = `${it.price}${it.bud || it.unit ? `<small>${T("perG")}</small>` : ""} ฿`;
+  const price = `${it.price} ฿${it.bud || it.unit ? `<small>${T("perG")}</small>` : ""}`;
   const row = el("button", { class: "d-res" + (sold(it) ? " d-sold" : ""), "data-id": it.id });
   row.style.setProperty("--glow", glowOf(it));
   const th = el("span", { class: "d-res-th" }); th.appendChild(thumb(it, 56));
@@ -444,6 +450,8 @@ function injectFilters(sec) {
   grid.classList.add("d-grid");
   const empty = el("div", { class: "d-empty" });
   grid.after(empty);
+  // пустой результат на экране — прячем FAB (класс на body, CSS в discover.css)
+  if (window.IntersectionObserver) new IntersectionObserver(([e]) => document.body.classList.toggle("d-empty-in", e.isIntersecting && empty.classList.contains("on"))).observe(empty);
   bar.addEventListener("click", (e) => {
     const t = e.target.closest("button");
     if (!t) return;
@@ -554,6 +562,7 @@ function applyFilters(animate = true) {
   if (empty) {
     const was = empty.classList.contains("on");
     empty.classList.toggle("on", !list.length);
+    if (list.length) document.body.classList.remove("d-empty-in");
     if (!list.length && !was) empty.innerHTML = `<div class="d-empty-ufo"><span>🛸</span><i></i></div><b>${pick(T("dEmptyT"))}</b><p>${T("dEmptyS")}</p><button class="btn lime">✕ ${T("dEmptyB")}</button>`;
   }
 }
@@ -1148,13 +1157,10 @@ on("lang", () => {
   if ($(".d-cs.on")) renderCompare();
   syncCmp();
 });
-// «/» — поиск, Esc — закрыть свой верхний оверлей (захват: раньше, чем app.js закроет шторку)
+// «/» — поиск. Esc закрывает поиск, квиз и сравнение через слои core.js (registerLayer в shell.js)
 addEventListener("keydown", (e) => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName);
   if (e.key === "/" && !typing && !document.body.classList.contains("lock") && !$(".dq.on") && !$("#dSearch.on")) { e.preventDefault(); openSearch(); }
-  if (e.key === "Escape" && !$("#sheet.on") && !$("#macro.on") && !$("#builder.on") && !$("#stage.on") && !$("#drawer.on")) {
-    if ($(".d-cs.on")) closeCompare(); else if ($(".dq.on")) closeQuiz(); else if ($("#dSearch.on")) closeSearch();
-  }
 }, true);
 // открыть шторку из оверлея: шторка (z 51) ляжет поверх, после закрытия вернёмся сюда
 Object.assign(api, { openSearch, closeSearch, openQuiz, closeQuiz, openCompare, closeCompare, toggleCompare: toggleCmp, applyFilters, isSoldOut: (id) => sold(byId(id)) });

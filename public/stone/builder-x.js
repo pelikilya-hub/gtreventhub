@@ -178,13 +178,13 @@ function paintSave() {
   if (!b || !curSpec) return;
   const saved = !!findSaved(curSpec);
   b.classList.toggle("saved", saved);
-  b.innerHTML = saved ? `💖 ${T("bxSaved")}` : `❤️ ${T("bxSave")}`;
+  b.innerHTML = `<i aria-hidden="true">${saved ? "💖" : "❤️"}</i><span>${saved ? T("bxSaved") : T("bxSave")}</span>`;
   b.setAttribute("aria-pressed", String(saved));
 }
 function mountResult(R) {
   if (!R || R.querySelector(".bx-res")) return;
   const row = el("div", { class: "bx-res" });
-  row.innerHTML = `<button class="btn" id="bxCard" type="button">📸 <span>${T("bxCard")}</span></button><button class="btn" id="bxSave" type="button"></button>`;
+  row.innerHTML = `<button class="btn" id="bxCard" type="button"><i aria-hidden="true">📸</i><span>${T("bxCard")}</span></button><button class="btn" id="bxSave" type="button"></button>`;
   const share = R.querySelector("#rShare");
   if (share) share.before(row); else R.append(row);
   row.querySelector("#bxCard").onclick = (e) => { e.stopPropagation(); openPoster(); };
@@ -216,10 +216,14 @@ function mountStage() {
   st.append(ashBtn);
   const R = $("#sRes");
   if (R && window.ResizeObserver) new ResizeObserver(() => st.style.setProperty("--resH", R.offsetHeight + "px")).observe(R);
-  setInterval(() => {
-    const show = st.classList.contains("on") && cur && !cur.dead && typeof cur.canFlick === "function" && cur.canFlick();
-    ashBtn.classList.toggle("on", !!show);
-  }, 220);
+  // опрос «можно стряхнуть» — только пока открыта сцена: стартует с первой фазой скрутки, сам гаснет после закрытия
+  let ashT = 0;
+  const tick = () => {
+    const live = st.classList.contains("on") && cur && !cur.dead;
+    ashBtn.classList.toggle("on", !!(live && typeof cur.canFlick === "function" && cur.canFlick()));
+    if (!live) { clearInterval(ashT); ashT = 0; }
+  };
+  on("roll:phase", () => { if (!ashT) ashT = setInterval(tick, 220); });
 }
 
 // ——— постер 1080×1350 ———

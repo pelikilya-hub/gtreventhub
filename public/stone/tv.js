@@ -327,12 +327,15 @@ async function prepare(o) {
   fitName(node);
   if (s.kind === "strain") {
     const vis = $(".tv-vis", node);
+    let img = null;
     if (s.it.photo) {
-      const img = el("img", { src: s.it.photoFull || s.it.photo, alt: "", decoding: "async" });
+      img = el("img", { src: s.it.photoFull || s.it.photo, alt: "", decoding: "async" });
       vis.prepend(img);
-      o.img = img;
       try { await img.decode(); } catch {}
-    } else {
+      // снимок не доехал (офлайн, обрыв) — вместо битой картинки процедурная камера
+      if (!img.naturalWidth) { img.remove(); img = null; } else o.img = img;
+    }
+    if (!img) {
       const cam = new BudCam(vis, s.it, s.dur, o.color);
       const z = $(".tv-zoom", node);
       cam.onZoom = (k) => (z.textContent = `${T("tvMacro")} ×${k.toFixed(1)}`);
@@ -350,7 +353,10 @@ async function prepare(o) {
     await Promise.all([...node.querySelectorAll("img")].map((i) => i.decode().catch(() => {})));
   }
   if (s.kind === "qr") {
-    $(".tv-qrbox", node).innerHTML = await qrSvg(rollUrl(), { ecl: "M", margin: 2, fg: "#07050b", bg: "#fff7d6" });
+    const box = $(".tv-qrbox", node);
+    // кодировщик не загрузился (сеть) — слайд остаётся, вместо кода крупная ссылка; следующий круг попробует снова
+    try { box.innerHTML = await qrSvg(rollUrl(), { ecl: "M", margin: 2, fg: "#07050b", bg: "#fff7d6" }); }
+    catch (e) { console.warn(e); box.classList.add("off"); box.innerHTML = `<span>📡</span><b class="mono">${esc(rollUrl().replace(/^https?:\/\//, ""))}</b>`; }
   }
   return o;
 }
@@ -383,8 +389,9 @@ function start(o) {
 }
 
 function jointLoop(cv) {
-  const smoke = new Smoke();
-  const spec = { method: "cone", size: "ks", paper: "glass", filter: "glass", strains: [{ id: "gelato-41", g: 0.5 }, { id: "super-lemon-haze", g: 0.5 }], addons: ["rose"], toppings: ["twax", "gold"] };
+  const smoke = new Smoke(120);
+  // как витрина сайта: непрозрачная бумага и картонный «W» (не «пробирка»)
+  const spec = { method: "cone", size: "ks", paper: "brown", filter: "crutch", strains: [{ id: "gelato-41", g: 0.5 }, { id: "super-lemon-haze", g: 0.5 }], addons: [], toppings: ["gold"] };
   let last = performance.now(), raf = 0, dead = false;
   const loop = (now) => {
     if (dead || !cv.isConnected) return;
@@ -398,9 +405,13 @@ function jointLoop(cv) {
     const k = Math.min((r.width * 0.8) / 125, (r.height * 0.34) / 12);
     const t = now / 1000, ang = -0.42 + Math.sin(t * 0.5) * 0.05;
     const x = r.width * 0.5, y = r.height * 0.56 + Math.sin(t * 0.8) * 6;
-    const G = drawJoint(g, spec, { x, y, k, angle: ang, appear: 1, time: t, burn: 0.14 });
+    const G = drawJoint(g, spec, { x, y, k, angle: ang, appear: 1, time: t, burn: 0.14, ash: 0.7 });
     const tip = G.len / 2 - G.len * 0.0864 + G.r1 * 0.5;
-    if (!paused) smoke.emit(x + Math.cos(ang) * tip, y + Math.sin(ang) * tip, 1, 0.8);
+    if (!paused) {
+      const tx = x + Math.cos(ang) * tip, ty = y + Math.sin(ang) * tip;
+      smoke.wisp(tx + (Math.random() - 0.5) * 0.6, ty);
+      if (Math.random() < 0.12) smoke.emit(tx, ty, 1, Math.min(0.7, k * 0.22));
+    }
     smoke.step(paused ? 0 : dt); smoke.draw(g);
     raf = requestAnimationFrame(loop);
   };
@@ -461,7 +472,8 @@ async function preloadNext(o) {
   const s = list[i];
   nxt = { s, pending: true };
   adapt();
-  const p = await prepare(buildSlide(s));
+  let p;
+  try { p = await prepare(buildSlide(s)); } catch (e) { console.warn(e); if (nxt?.s === s) nxt = null; return; }
   if (!root || cur !== o || nxt?.s !== s) return destroy(p);
   nxt = p;
 }
@@ -484,7 +496,7 @@ function loop() {
   if (!root || !cur || busy) return;
   const now = slideNow();
   cur.cam && !paused && cur.cam.tick(now);
-  if (!paused && now >= cur.s.dur) go(idx + 1);
+  if (!paused && now >= cur.s.dur) go(idx + 1).catch((e) => console.warn(e));
 }
 
 function paintBars() {
@@ -621,7 +633,8 @@ async function open() {
   if (!root) return;
   timer = setInterval(loop, 120);
   idx = 0;
-  await go(0);
+  warmPhotos();
+  await go(0).catch((e) => console.warn(e));
   wakeUi();
 }
 function close() {
@@ -643,6 +656,11 @@ function close() {
   if (langAtOpen && langAtOpen !== lang) { setLang(langAtOpen); api.applyLang && api.applyLang(); }
 }
 function leave() { history.replaceState(history.state, "", location.pathname + location.search); close(); }
+// ТВ стоит на Wi-Fi бара: просим сервис-воркер заранее положить в кэш 2K-снимки — обрыв сети не оставит слайды без фото
+function warmPhotos() {
+  const urls = [...STRAINS, ...PRODUCTS].map((it) => it.photoFull).filter(Boolean);
+  try { navigator.serviceWorker?.controller?.postMessage({ type: "warm", urls }); } catch {}
+}
 
 function route(h = location.hash) { if (h === "#tv") open(); else close(); }
 onReady(() => route());

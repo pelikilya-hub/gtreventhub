@@ -100,7 +100,7 @@ export function buildBud(p) {
   }
 
   // сахарные листья
-  const nLeaf = 7 + Math.floor(R() * 6);
+  const nLeaf = 12 + Math.floor(R() * 7);
   for (let k = 0; k < nLeaf; k++) {
     const t = 0.25 + 0.7 * R();
     const side = R() < 0.5 ? -1 : 1;
@@ -130,7 +130,7 @@ function buildPistils(R, p, t, front) {
   for (let k = 0; k < n; k++) {
     const len = 0.035 + 0.06 * R();
     const a0 = (R() - 0.5) * 1.6;
-    const curl = (R() - 0.5) * 3.2;
+    const curl = (R() - 0.5) * 1.7; // волос, а не пружинка
     const tone = R();
     out.push({ len, a0, curl, tone });
   }
@@ -139,11 +139,12 @@ function buildPistils(R, p, t, front) {
 
 // ——— рисование ———
 
+// прицветник: налитое основание и заострённый кончик (капля, а не лист салата)
 function calyxPath(ctx, L, W) {
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.bezierCurveTo(W * 0.95, -L * 0.04, W * 0.72, -L * 0.78, 0, -L);
-  ctx.bezierCurveTo(-W * 0.72, -L * 0.78, -W * 0.95, -L * 0.04, 0, 0);
+  ctx.bezierCurveTo(W * 1.02, -L * 0.1, W * 0.5, -L * 0.74, 0, -L);
+  ctx.bezierCurveTo(-W * 0.5, -L * 0.74, -W * 1.02, -L * 0.1, 0, 0);
   ctx.closePath();
 }
 
@@ -220,7 +221,7 @@ export function renderBud(ctx, model, o) {
 
   const trich = [];
   const zoom = S / 520;
-  const densMul = clamp(zoom * zoom * 0.5, 1, 7);
+  const densMul = clamp(zoom * zoom * 0.5, 1, 3.2);
 
   for (const it of items) {
     const X = cx + it.x * S, Y = cy + it.y * S;
@@ -231,18 +232,45 @@ export function renderBud(ctx, model, o) {
       g.translate(X, Y);
       g.rotate(it.ang);
       g.translate(0, L * 0.35);
-      calyxPath(g, L, W);
       const c = it.col;
       const lit = it.lit;
-      const grd = g.createRadialGradient(-W * 0.22, -L * 0.62, L * 0.05, 0, -L * 0.45, L * 0.75);
-      grd.addColorStop(0, hsl(c.h, c.s * 0.9, clamp(c.l + 17 * lit, 0, 80)));
-      grd.addColorStop(0.5, hsl(c.h, c.s * 1.05, c.l + 3 * lit));
-      grd.addColorStop(1, hsl(c.h, c.s * 1.1, c.l * 0.4));
-      g.fillStyle = grd;
+      // свет сверху-слева в локальных осях чашечки
+      const ca = Math.cos(it.ang), sa = Math.sin(it.ang);
+      const lx = -0.6 * ca - 0.8 * sa, ly = 0.6 * sa - 0.8 * ca;
+      // контактная тень на соседей позади: глубина между чашечками
+      if (L > 2.5) {
+        g.save(); g.translate(-lx * W * 0.16, -ly * L * 0.08 + L * 0.04); g.scale(1.16, 1.08);
+        calyxPath(g, L, W);
+        g.fillStyle = "rgba(4,6,2,0.3)"; g.fill();
+        g.restore();
+      }
+      calyxPath(g, L, W);
+      // тело — матовое и непрозрачное: основание в тени соседей, к кончику светлее
+      const body = g.createLinearGradient(0, 0, 0, -L);
+      body.addColorStop(0, hsl(c.h, c.s * 0.8, c.l * 0.34));
+      body.addColorStop(0.42, hsl(c.h, c.s * 0.84, c.l * (0.78 + 0.2 * lit)));
+      body.addColorStop(1, hsl(c.h, c.s * 0.74, clamp(c.l * (0.92 + 0.22 * lit), 0, 72)));
+      g.fillStyle = body;
       g.fill();
-      // сахарный налёт
-      g.fillStyle = `rgba(255,255,255,${0.03 + 0.07 * p.frost * lit})`;
+      // объём: освещённый бок и затенённый
+      const vol = g.createLinearGradient(lx * W * 0.55, -L * 0.5 + ly * L * 0.45, -lx * W * 0.55, -L * 0.5 - ly * L * 0.45);
+      vol.addColorStop(0, `rgba(255,248,230,${0.08 + 0.12 * lit})`);
+      vol.addColorStop(0.5, "rgba(0,0,0,0)");
+      vol.addColorStop(1, "rgba(0,0,0,0.34)");
+      g.fillStyle = vol;
       g.fill();
+      // сахарный налёт: лёгкая матовость, сильнее на свету
+      g.fillStyle = `rgba(232,240,226,${0.02 + 0.06 * p.frost * lit})`;
+      g.fill();
+      // контровая кромка со стороны света
+      if (L > 6) {
+        const rim = g.createLinearGradient(lx * W * 0.5, -L * 0.5 + ly * L * 0.5, 0, -L * 0.5);
+        rim.addColorStop(0, `rgba(240,246,225,${0.3 * lit})`);
+        rim.addColorStop(1, "rgba(240,246,225,0)");
+        g.strokeStyle = rim;
+        g.lineWidth = Math.max(0.6, L * 0.03);
+        g.stroke();
+      }
       // клеточная фактура на крупном зуме
       if (L > 110) {
         const Rc = rng(it.tseed + 5);
@@ -261,26 +289,29 @@ export function renderBud(ctx, model, o) {
       }
       // прожилка
       if (L > 14) {
-        g.strokeStyle = hsl(c.h, c.s, c.l * 0.6, 0.35);
+        g.strokeStyle = hsl(c.h, c.s, c.l * 0.55, 0.28);
         g.lineWidth = Math.max(0.6, L * 0.02);
         g.beginPath(); g.moveTo(0, -L * 0.1); g.quadraticCurveTo(W * 0.08, -L * 0.5, 0, -L * 0.9); g.stroke();
       }
       // рыльца
+      // рыльца: тонкий волос, сужается к кончику, светлая сторона к свету
       for (const ps of it.pistils) {
-        const len = ps.len * S;
+        const len = ps.len * S, cu = ps.curl;
         const pc = pistilColor(p.pistil, ps.tone);
         g.save();
         g.translate(0, -L * 0.92);
         g.rotate(ps.a0);
-        g.beginPath();
-        g.moveTo(0, 0);
-        g.bezierCurveTo(len * 0.35 * ps.curl, -len * 0.4, len * 0.6 * ps.curl, -len * 0.75, len * 0.2 * ps.curl, -len);
-        g.strokeStyle = pc.dark;
-        g.lineWidth = Math.max(0.8, 0.0042 * S);
-        g.stroke();
-        g.strokeStyle = pc.light;
-        g.lineWidth = Math.max(0.5, 0.0022 * S);
-        g.stroke();
+        const w0 = Math.max(0.55, 0.0026 * S);
+        const bx = (t) => { const u = 1 - t; return [3 * u * t * (u * 0.35 + t * 0.6) * len * cu + t * t * t * 0.2 * len * cu, -(3 * u * u * t * 0.4 + 3 * u * t * t * 0.75 + t * t * t) * len]; };
+        let [qx, qy] = [0, 0];
+        for (let sI = 1; sI <= 6; sI++) {
+          const [nx, ny] = bx(sI / 6), wq = w0 * (1 - sI * 0.11);
+          g.strokeStyle = pc.dark; g.lineWidth = wq;
+          g.beginPath(); g.moveTo(qx, qy); g.lineTo(nx, ny); g.stroke();
+          g.strokeStyle = pc.light; g.lineWidth = wq * 0.45;
+          g.beginPath(); g.moveTo(qx - wq * 0.15, qy); g.lineTo(nx - wq * 0.15, ny); g.stroke();
+          qx = nx; qy = ny;
+        }
         g.restore();
       }
       g.restore();
@@ -342,8 +373,9 @@ function pistilColor(base, tone) {
   // tone: 0 — светлые молодые, 1 — тёмные зрелые
   const c = hexToRgb(base);
   const k = tone < 0.25 ? 1.25 : tone > 0.8 ? 0.62 : 1;
-  const L = c.map((v) => clamp(Math.round(v * k + (tone < 0.25 ? 30 : 0)), 0, 255));
-  const D = L.map((v) => Math.round(v * 0.55));
+  const straw = [196, 168, 128]; // чуть приглушаем к соломенному — без «мармеладного» оранжа
+  const L = c.map((v, i) => clamp(Math.round((v * 0.82 + straw[i] * 0.18) * k + (tone < 0.25 ? 22 : 0)), 0, 255));
+  const D = L.map((v) => Math.round(v * 0.5));
   return { light: `rgb(${L.join(",")})`, dark: `rgb(${D.join(",")})` };
 }
 
@@ -383,76 +415,81 @@ function drawTrichomes(g, t, S, lamp, cx, cy, uv) {
   if (!n) return;
   const headPx = 0.0015 * S;
   const tri = lamp.tri, am = lamp.amber;
+  // свет сверху-слева: головки на освещённой стороне дают блик, в тени — почти не видны
+  // + у каждой головки свой разброс (тень соседей, расфокус) — без ровного «снега»
+  const shadeAt = (x, y, f, i = 0) => clamp(1 - ((x - cx) / S * 0.6 + (y - cy) / S * 0.9) * 0.8, 0.35, 1.1) * f * (0.5 + 0.62 * (((i * 2654435761) >>> 0) / 4294967296));
   if (headPx < 1.1) {
-    // мелкий масштаб — иней из точек
-    g.fillStyle = `rgba(${tri.join(",")},0.55)`;
-    g.beginPath();
-    for (let i = 0; i < t.length; i += 7) {
-      const s = Math.max(0.7, t[i + 4] * 1.6);
-      g.rect(t[i] - s / 2, t[i + 1] - s / 2, s, s);
-    }
-    g.fill();
-    g.fillStyle = `rgba(${am.join(",")},0.55)`;
+    // мелкий масштаб — матовый иней, плотнее на свету (без «снега»)
+    const B = [[], [], []];
+    for (let i = 0; i < t.length; i += 7) { const sh = shadeAt(t[i], t[i + 1], t[i + 6], i); B[sh > 0.85 ? 2 : sh > 0.6 ? 1 : 0].push(i); }
+    B.forEach((list, b) => {
+      g.fillStyle = `rgba(${tri.join(",")},${[0.16, 0.3, 0.46][b]})`;
+      g.beginPath();
+      for (const i of list) { const sz = Math.max(0.6, t[i + 4] * 1.4); g.rect(t[i] - sz / 2, t[i + 1] - sz / 2, sz, sz); }
+      g.fill();
+    });
+    g.fillStyle = `rgba(${am.join(",")},0.5)`;
     g.beginPath();
     for (let i = 0; i < t.length; i += 7) if (t[i + 5] === 2) g.rect(t[i] - 0.5, t[i + 1] - 0.5, 1, 1);
     g.fill();
     return;
   }
-  // ножки
+  // ножки: тонкое стекло
   g.lineCap = "round";
-  g.strokeStyle = uv ? "rgba(170,255,255,0.3)" : "rgba(236,242,230,0.32)";
+  g.strokeStyle = uv ? "rgba(150,230,255,0.22)" : "rgba(226,236,220,0.26)";
   g.beginPath();
   for (let i = 0; i < t.length; i += 7) {
     const x = t[i], y = t[i + 1], a = t[i + 2], l = t[i + 3];
-    const hx = x + Math.sin(a) * l, hy = y - Math.cos(a) * l;
-    g.moveTo(x, y); g.lineTo(hx, hy);
+    g.moveTo(x, y); g.lineTo(x + Math.sin(a) * l, y - Math.cos(a) * l);
   }
-  g.lineWidth = Math.max(0.5, headPx * 0.42);
+  g.lineWidth = Math.max(0.5, headPx * 0.4);
   g.stroke();
-  // головки
   const big = headPx > 5;
-  if (uv) g.globalCompositeOperation = "lighter";
-  for (let i = 0; i < t.length; i += 7) {
-    const x = t[i], y = t[i + 1], a = t[i + 2], l = t[i + 3], r = t[i + 4], m = t[i + 5], f = t[i + 6];
-    const hx = x + Math.sin(a) * l, hy = y - Math.cos(a) * l;
-    // тень от света сверху-слева
-    const shade = clamp(1 - ((hx - cx) / S * 0.6 + (hy - cy) / S * 0.9) * 0.8, 0.45, 1.15) * f;
-    if (big) {
-      const gr = g.createRadialGradient(hx - r * 0.35, hy - r * 0.4, r * 0.08, hx, hy, r);
-      if (m === 0) {
-        gr.addColorStop(0, "rgba(255,255,255,0.95)");
-        gr.addColorStop(0.35, `rgba(${tri.join(",")},${0.25 * shade})`);
-        gr.addColorStop(0.85, `rgba(${tri.join(",")},${0.18 * shade})`);
-        gr.addColorStop(1, `rgba(255,255,255,${0.55 * shade})`);
-      } else if (m === 1) {
-        gr.addColorStop(0, "rgba(255,255,255,1)");
-        gr.addColorStop(0.18, `rgba(${tri.join(",")},${0.75 * shade})`);
-        gr.addColorStop(0.7, `rgba(${tri.join(",")},${0.42 * shade})`);
-        gr.addColorStop(0.92, `rgba(255,255,255,${0.8 * shade})`);
-        gr.addColorStop(1, `rgba(${Math.round(tri[0] * 0.6)},${Math.round(tri[1] * 0.62)},${Math.round(tri[2] * 0.6)},${0.6 * shade})`);
-      } else {
-        gr.addColorStop(0, "rgba(255,245,220,1)");
-        gr.addColorStop(0.2, `rgba(${am.join(",")},${0.8 * shade})`);
-        gr.addColorStop(0.75, `rgba(${am.join(",")},${0.55 * shade})`);
-        gr.addColorStop(0.93, `rgba(255,230,190,${0.7 * shade})`);
-        gr.addColorStop(1, `rgba(${Math.round(am[0] * 0.5)},${Math.round(am[1] * 0.45)},${Math.round(am[2] * 0.35)},${0.7 * shade})`);
-      }
-      g.fillStyle = gr;
-    } else {
-      const c = m === 2 ? am : tri;
-      g.fillStyle = `rgba(${c.join(",")},${(m === 0 ? 0.45 : 0.9) * clamp(shade, 0, 1)})`;
+  if (!big) {
+    // головки пачками (тип × свет): полупрозрачные шарики + точечный блик
+    const A = { 0: [0.08, 0.13, 0.19], 1: [0.18, 0.3, 0.42], 2: [0.14, 0.24, 0.32] };
+    const P = new Map(), HL = [[], [], []];
+    for (let i = 0; i < t.length; i += 7) {
+      const x = t[i], y = t[i + 1], a = t[i + 2], l = t[i + 3], m = t[i + 5];
+      const hx = x + Math.sin(a) * l, hy = y - Math.cos(a) * l;
+      const sh = shadeAt(hx, hy, t[i + 6], i), b = sh > 0.85 ? 2 : sh > 0.6 ? 1 : 0;
+      const k = m * 3 + b;
+      (P.get(k) || P.set(k, []).get(k)).push(hx, hy, t[i + 4]);
+      if (b > 0 && t[i + 4] > 0.9) HL[b].push(hx, hy, t[i + 4]);
     }
+    for (const [k, L] of P) {
+      const m = Math.floor(k / 3), b = k % 3, c = m === 2 ? am : tri;
+      g.fillStyle = `rgba(${c.join(",")},${A[m][b]})`;
+      g.beginPath();
+      for (let j = 0; j < L.length; j += 3) { g.moveTo(L[j] + L[j + 2], L[j + 1]); g.arc(L[j], L[j + 1], L[j + 2], 0, Math.PI * 2); }
+      g.fill();
+    }
+    HL.forEach((L, b) => {
+      if (!L.length) return;
+      g.fillStyle = `rgba(255,255,255,${b === 2 ? 0.62 : 0.3})`;
+      g.beginPath();
+      for (let j = 0; j < L.length; j += 3) { const r = L[j + 2] * 0.3; g.moveTo(L[j] - L[j + 2] * 0.35 + r, L[j + 1] - L[j + 2] * 0.38); g.arc(L[j] - L[j + 2] * 0.35, L[j + 1] - L[j + 2] * 0.38, r, 0, Math.PI * 2); }
+      g.fill();
+    });
+    return;
+  }
+  // крупный план: стеклянные бусины — прозрачное тело, светлая кромка, маленький блик
+  for (let i = 0; i < t.length; i += 7) {
+    const x = t[i], y = t[i + 1], a = t[i + 2], l = t[i + 3], r = t[i + 4], m = t[i + 5];
+    const hx = x + Math.sin(a) * l, hy = y - Math.cos(a) * l;
+    const shade = clamp(shadeAt(hx, hy, t[i + 6], i), 0, 1);
+    const c = m === 2 ? am : tri, body = [0.08, 0.28, 0.4][m];
+    const gr = g.createRadialGradient(hx - r * 0.35, hy - r * 0.4, r * 0.03, hx, hy, r);
+    gr.addColorStop(0, `rgba(255,255,255,${0.75 * shade})`);
+    gr.addColorStop(0.12, `rgba(${c.join(",")},${(body + 0.1) * shade})`);
+    gr.addColorStop(0.7, `rgba(${c.join(",")},${body * shade})`);
+    gr.addColorStop(0.9, `rgba(255,255,255,${0.22 * shade})`);
+    gr.addColorStop(1, `rgba(${Math.round(c[0] * 0.4)},${Math.round(c[1] * 0.42)},${Math.round(c[2] * 0.36)},${0.4 * shade})`);
+    g.fillStyle = gr;
     g.beginPath();
     g.arc(hx, hy, r, 0, Math.PI * 2);
     g.fill();
-    if (!big && r > 1.6) {
-      g.fillStyle = "rgba(255,255,255,0.9)";
-      g.beginPath();
-      g.arc(hx - r * 0.35, hy - r * 0.38, r * 0.28, 0, Math.PI * 2);
-      g.fill();
-    }
   }
-  g.globalCompositeOperation = "source-over";
 }
 
 // кэш миниатюр

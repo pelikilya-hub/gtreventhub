@@ -4,6 +4,10 @@
 // photoSimilar: true — на фото похожий сорт, в шторке будет пометка.
 // Без фото шишка рисуется процедурно (bud.js), остальное — art.js.
 const ph = (n) => ({ photo: `/stone/img/${n}-card.webp`, photoFull: `/stone/img/${n}-full.webp` });
+// двуязычное имя товара: геттер name по текущему языку (core.js зовёт setDataLang; на сервере — ru)
+let dataLang = "ru";
+export const setDataLang = (l) => { dataLang = l === "en" ? "en" : "ru"; };
+const nm2 = (ru, en) => (dataLang === "en" ? en : ru);
 
 export const TERPS = {
   myrcene: { ru: "Мирцен", en: "Myrcene", color: "#7bd88f", note: { ru: "манго, земля, расслабление", en: "mango, earthy, body melt" } },
@@ -256,11 +260,11 @@ export const PRODUCTS = [
     desc: { ru: "Самокруточный табак, мягкий.", en: "Rolling tobacco, smooth." } },
   { id: "t-drum", cat: "tobacco", name: "Drum Original 30g", price: 430, art: { k: "pouch", c: "#2f5fae" },
     desc: { ru: "Самокруточный табак, классика для спливов.", en: "Rolling tobacco, a spliff classic." } },
-  { id: "t-cigs", cat: "tobacco", name: "Сигареты / Cigarettes", price: 160, art: { k: "pack" },
+  { id: "t-cigs", cat: "tobacco", get name() { return nm2("Сигареты", "Cigarettes"); }, price: 160, art: { k: "pack" },
     desc: { ru: "Пачка, уточните марку у бармена.", en: "Pack, ask for brands at the bar." } },
   { id: "t-cigar", cat: "tobacco", name: "Cuban Short Robusto", price: 650, art: { k: "cigar" },
     desc: { ru: "Короткая сигара на 30 минут.", en: "Short cigar, 30 minutes." } },
-  { id: "t-shisha", cat: "tobacco", name: "Кальян / Shisha", price: 550, art: { k: "shisha" },
+  { id: "t-shisha", cat: "tobacco", get name() { return nm2("Кальян", "Shisha"); }, price: 550, art: { k: "shisha" },
     desc: { ru: "Кальян на чаше, вкус на выбор.", en: "Hookah, flavor of choice." } },
 
   // Аксессуары

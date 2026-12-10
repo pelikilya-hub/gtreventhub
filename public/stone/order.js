@@ -25,6 +25,7 @@ extendLang({
     osOffline: "Нет сети — отправим сами, как только появится", osRetry: "Бар не ответил — повторим сами…",
     osToast: "Заказ #{no} у бармена ✓", osStripDone: "у бармена ✓", osStripWait: "ждёт отправки", osStripNc: "покажите номер на баре",
     osOrder: "Заказ", osRetryBtn: "Повторить",
+    osPart: "Бармен получил заказ — но не весь", osPartS: "Слишком длинный — покажите номер на баре, сверим остальное",
     callBtn: "Позвать бармена", callHint: "Лёд, зажигалка, вопрос по меню — позовём к столику",
     callSending: "Зовём…", callDone: "Бармен уже идёт ✓", callWait: "Ещё раз — через {s} с",
     callFail: "Не дозвались — помашите бару 👋", callNoTable: "Напишите номер столика или имя",
@@ -37,6 +38,7 @@ extendLang({
     osOffline: "Offline — we’ll send it as soon as you’re back", osRetry: "No answer from the bar — retrying…",
     osToast: "Order #{no} reached the bar ✓", osStripDone: "at the bar ✓", osStripWait: "waiting to send", osStripNc: "show the number at the bar",
     osOrder: "Order", osRetryBtn: "Retry",
+    osPart: "The bar got your order — not all of it", osPartS: "It’s a long one — show the number at the bar so we check the rest",
     callBtn: "Call the bartender", callHint: "Ice, a lighter, a menu question — we’ll come over",
     callSending: "Calling…", callDone: "The bartender is on the way ✓", callWait: "Again in {s}s",
     callFail: "Couldn’t reach the bar — give us a wave 👋", callNoTable: "Enter your table number or name",
@@ -46,7 +48,16 @@ extendLang({
 
 const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => o[k] ?? "");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") ?? d; } catch { return d; } };
+// битое или чужого типа значение → значение по умолчанию (тип сверяем с d)
+const load = (k, d) => {
+  try {
+    const v = JSON.parse(localStorage.getItem(k) || "null");
+    if (v == null) return d;
+    if (Array.isArray(d)) return Array.isArray(v) ? v : d;
+    if (d === null) return typeof v === "object" && !Array.isArray(v) ? v : d;
+    return typeof v === typeof d ? v : d;
+  } catch { return d; }
+};
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
 // ——— состав для бармена: всегда по-русски, с подписями ———
@@ -74,7 +85,12 @@ function payloadOf(o) {
     table: o.tbl || "",
     lang,
     total: o.total,
-    items: (o.cart || []).map((c) => ({ name: nameRu(c), qty: c.qty, price: c.price, sub: c.kind === "j" ? recipeRu(c.spec) || c.sub || "" : "" })),
+    // id/kind/вес/рецепт — чтобы сервер сверил цену с прайсом, а не верил нашей цифре
+    items: (o.cart || []).map((c) => ({
+      name: nameRu(c), qty: c.qty, price: c.price, sub: c.kind === "j" ? recipeRu(c.spec) || c.sub || "" : "",
+      kind: c.kind, id: c.id, ...(String(c.key).includes("@") ? { g: Number(String(c.key).split("@")[1]) || 1 } : {}),
+      ...(c.kind === "j" && c.spec ? { spec: c.spec } : {}),
+    })),
   };
 }
 
@@ -88,9 +104,10 @@ async function post(body) {
   try {
     const res = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal, keepalive: true });
     const j = await res.json().catch(() => ({}));
-    if (res.ok && j.delivered) return { kind: "done" };
+    if (res.ok && j.delivered) return { kind: "done", partial: !!j.partial };
     if (j.reason === "not-configured") return { kind: "final", reason: "nc" };
     if (res.status === 429) return { kind: "retry", reason: "limit" };
+    if (res.status === 409) return { kind: "retry" }; // этот заказ прямо сейчас шлёт другая вкладка — повторим и получим dup
     // прочие 4xx — кривой заказ или ручки нет (статика без сервера), 501 — то же: ждать нечего
     if ((res.status >= 400 && res.status < 500 && res.status !== 408) || res.status === 501) return { kind: "final", reason: "nc" };
     return { kind: "retry" };
@@ -102,7 +119,7 @@ async function post(body) {
 }
 
 // ——— статусы ———
-// st: sending | done | nc | offline | retry
+// st: sending | done | part (дошёл не целиком) | nc | offline | retry
 const ST = new Map(); // id → st (в этой вкладке)
 function setStatus(id, no, st) {
   const prev = ST.get(id);
@@ -111,12 +128,13 @@ function setStatus(id, no, st) {
   if (!last || last.id === id) save(LKEY, { id, no, st, at: last?.at || Date.now() });
   paintTicket(id);
   paintStrip();
-  if (st === "done" && prev !== "done" && !ticketShows(id)) toast(fmt(T("osToast"), { no }));
+  if ((st === "done" || st === "part") && prev !== st && !ticketShows(id)) toast(fmt(T("osToast"), { no }));
 }
 
 const ICON = {
   sending: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="trk"/><path d="M12 3a9 9 0 0 1 9 9" class="arc"/></svg>`,
   done: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" class="ring"/><path d="M7 12.5l3.2 3.2L17.5 8.5" class="chk"/></svg>`,
+  part: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" class="ring"/><path d="M12 7v6"/><circle cx="12" cy="16.6" r="1.2" class="dot"/></svg>`,
   nc: `<svg viewBox="0 0 24 24"><path d="M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/><path d="M3 20h18"/></svg>`,
   offline: `<svg viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5.5 12.4a10 10 0 0 1 13 0"/><path d="M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1.2" class="dot"/><path d="M3 3l18 18" class="cut"/></svg>`,
   retry: `<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>`,
@@ -124,6 +142,7 @@ const ICON = {
 const TEXT = {
   sending: ["osSending", "osSendingS"],
   done: ["osDone", "osDoneS"],
+  part: ["osPart", "osPartS"],
   nc: ["osShow", "osNc"],
   offline: ["osShow", "osOffline"],
   retry: ["osShow", "osRetry"],
@@ -157,7 +176,7 @@ function paintTicket(id) {
 let flushing = false;
 let rerun = false; // просили отправить, пока шла прошлая отправка
 let timer = 0;
-const queue = () => load(QKEY, []);
+const queue = () => load(QKEY, []).filter((e) => e && typeof e === "object" && typeof e.id === "string" && e.body && typeof e.body === "object");
 const putQueue = (q) => save(QKEY, q);
 function enqueue(body) {
   const q = queue().filter((e) => e.id !== body.id);
@@ -172,26 +191,38 @@ function settle(id, patch) {
   else { Object.assign(e, patch); putQueue(q); }
 }
 
+// Очередь общая для всех вкладок (localStorage): две открытые вкладки по событию online
+// отправили бы один заказ дважды. Отправляет одна — под Web Lock; без Web Locks —
+// аренда записи (lease) на время запроса. Запись перечитываем уже под замком.
+const TAB = Math.random().toString(36).slice(2, 10);
+const LEASE = 20_000;
+const withLock = (fn) => (navigator.locks?.request ? navigator.locks.request("stone-outbox", fn) : fn());
 async function flush(force = false) {
   if (flushing) { rerun ||= force; return; }
   flushing = true;
   clearTimeout(timer);
-  try {
-    for (const e of queue()) {
-      if (Date.now() - e.first > MAX_AGE || e.tries >= MAX_TRIES) { settle(e.id, null); setStatus(e.id, e.no, "nc"); continue; }
-      if (!force && e.next > Date.now()) continue;
-      if (!ST.has(e.id)) ST.set(e.id, "sending");
-      const r = await post(e.body);
-      if (r.kind === "done") { settle(e.id, null); setStatus(e.id, e.no, "done"); continue; }
-      if (r.kind === "final") { settle(e.id, null); setStatus(e.id, e.no, "nc"); continue; }
-      const tries = e.tries + 1;
-      settle(e.id, { tries, next: Date.now() + BACKOFF[Math.min(tries - 1, BACKOFF.length - 1)] * 1000 });
-      setStatus(e.id, e.no, r.kind === "offline" ? "offline" : "retry");
-    }
-  } finally {
+  try { await withLock(() => flushLocked(force)); }
+  finally {
     flushing = false;
     if (rerun) { rerun = false; setTimeout(() => flush(true), 0); } else schedule();
   }
+}
+async function flushLocked(force) {
+    for (const snap of queue()) {
+      const e = queue().find((x) => x.id === snap.id); // другая вкладка могла уже отправить
+      if (!e) continue;
+      if (Date.now() - e.first > MAX_AGE || e.tries >= MAX_TRIES) { settle(e.id, null); setStatus(e.id, e.no, "nc"); continue; }
+      if (!force && e.next > Date.now()) continue;
+      if (e.lease && e.lease.tab !== TAB && e.lease.until > Date.now()) continue; // шлёт соседняя вкладка
+      settle(e.id, { lease: { tab: TAB, until: Date.now() + LEASE } });
+      if (!ST.has(e.id)) ST.set(e.id, "sending");
+      const r = await post(e.body);
+      if (r.kind === "done") { settle(e.id, null); setStatus(e.id, e.no, r.partial ? "part" : "done"); continue; }
+      if (r.kind === "final") { settle(e.id, null); setStatus(e.id, e.no, "nc"); continue; }
+      const tries = e.tries + 1;
+      settle(e.id, { tries, lease: null, next: Date.now() + BACKOFF[Math.min(tries - 1, BACKOFF.length - 1)] * 1000 });
+      setStatus(e.id, e.no, r.kind === "offline" ? "offline" : "retry");
+    }
 }
 function schedule() {
   clearTimeout(timer);
@@ -228,7 +259,7 @@ function paintStrip() {
   }
   const st = ST.get(last.id) || last.st;
   const wait = st === "offline" || st === "retry" || st === "sending";
-  const label = st === "done" ? T("osStripDone") : st === "nc" ? T("osStripNc") : T("osStripWait");
+  const label = st === "done" ? T("osStripDone") : st === "nc" || st === "part" ? T("osStripNc") : T("osStripWait");
   s.dataset.st = st;
   s.innerHTML = `<i class="ostrip-dot"></i><span><b>${esc(T("osOrder"))} <em>#${esc(last.no)}</em></b> · ${esc(label)}</span>${wait && queue().some((e) => e.id === last.id) ? `<button class="ostrip-btn" type="button">${esc(T("osRetryBtn"))}</button>` : ""}`;
   const b = $(".ostrip-btn", s);
@@ -333,5 +364,11 @@ onReady(() => {
 on("cart:changed", () => setTimeout(decorateDrawer, 0));
 on("lang", () => { paintTicket(); decorateDrawer(); });
 addEventListener("online", () => flush(true));
+// заказ отправила соседняя вкладка — обновим статус и здесь
+addEventListener("storage", (e) => {
+  if (e.key !== LKEY) return;
+  const last = load(LKEY, null);
+  if (last?.id && ST.has(last.id) && /^(done|part|nc)$/.test(last.st) && ST.get(last.id) !== last.st) { ST.set(last.id, last.st); paintTicket(last.id); paintStrip(); }
+});
 addEventListener("offline", () => { for (const e of queue()) setStatus(e.id, e.no, "offline"); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && queue().length) flush(true); });

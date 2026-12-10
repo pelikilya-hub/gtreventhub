@@ -1,7 +1,7 @@
 /* Конструктор+: рецепты бармена, мои рецепты, звук, пепел, карточка-постер */
 
-/* подпись сцены не наезжает на Skip и кнопку звука */
-.stage .cap { padding: 0 68px; box-sizing: border-box; }
+/* подпись сцены не наезжает на Skip и кнопку звука: отступы задаёт полоса подписи в stone.css */
+.stage .cap { box-sizing: border-box; }
 
 /* 🔊/🔇 */
 .sfx-tg { width: 38px; padding: 0; justify-content: center; font-size: 16px; transition: opacity .2s, border-color .2s; }
@@ -48,6 +48,8 @@
 /* стряхнуть пепел — над панелью результата */
 .bx-ash { position: absolute; right: 14px; bottom: calc(var(--resH, 0px) + 14px); z-index: 3; display: none; background: rgba(7,5,11,0.72); border-color: rgba(255,255,255,0.16); }
 .bx-ash.on { display: inline-flex; animation: bxPop .3s cubic-bezier(.2,.9,.3,1.3); }
+/* широкий экран: панель результата — колонкой справа, кнопка — у края сцены */
+@media (min-width: 1024px) { .stage:has(.result.on) .bx-ash { bottom: 14px; right: 454px; } }
 @keyframes bxPop { from { opacity: 0; transform: translateY(8px) scale(0.92); } }
 
 /* модалка постера */

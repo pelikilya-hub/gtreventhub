@@ -4,18 +4,23 @@
 // Картинки готовит scripts/stone-photos.py (card / full / bg .webp в /stone/img).
 import { STRAINS, PRODUCTS } from "./data.js";
 import { T, $, el, extendLang, on, onReady, api, buzz } from "./core.js";
-import { getModel, renderBud } from "./bud.js";
+import { getModel, renderBud, budThumb, hasThumb } from "./bud.js";
+import { productArt } from "./art.js";
 
 extendLang({
   ru: {
     phPhoto: "Фото", ph3d: "3D-макро", phSimilar: "фото: похожий сорт", phLive: "живое фото", phHud: "фото 2K", phHelp: "Щипок или колёсико — зум · тяни — двигай · двойной тап — ближе",
     phInf: "∞ 3D-макро", phInfS: "бесконечный зум трихом", phToPhoto: "📷 Фото", phToPhotoS: "живой снимок",
     phIntroPh: "МАКРО · ЖИВОЕ ФОТО", phIntro3d: "∞ БЕСКОНЕЧНЫЙ ЗУМ ТРИХОМ", phLoad: "проявляем 2K",
+    phOff: "Фото 2K не загрузилось — показываем 3D-макро",
+    phOffX: "Фото 2K не загрузилось — проверь связь",
   },
   en: {
     phPhoto: "Photo", ph3d: "3D macro", phSimilar: "photo: similar cut", phLive: "real photo", phHud: "photo 2K", phHelp: "Pinch or wheel to zoom · drag to move · double-tap to get closer",
     phInf: "∞ 3D macro", phInfS: "infinite trichome zoom", phToPhoto: "📷 Photo", phToPhotoS: "real shot",
     phIntroPh: "MACRO · REAL PHOTO", phIntro3d: "∞ INFINITE TRICHOME ZOOM", phLoad: "developing 2K",
+    phOff: "2K photo didn’t load — showing the 3D macro",
+    phOffX: "2K photo didn’t load — check your connection",
   },
 });
 
@@ -55,7 +60,41 @@ function tinyOf(img) {
   }
   return c;
 }
-let bloomCv = null;
+// где на кадре сама шишка: маска «насыщенный и не тёмный» по уменьшенной копии.
+// Серый стол и чёрный фон — ненасыщенные, в рамку не попадают. Доли кадра 0..1.
+const focusCache = new WeakMap();
+function focusOf(img) {
+  let f = focusCache.get(img);
+  if (f) return f;
+  f = { x0: 0, x1: 1, y0: 0, y1: 1, cx: 0.5, cy: 0.5 };
+  try {
+    const c = document.createElement("canvas");
+    const k = 96 / Math.max(img.naturalWidth, img.naturalHeight);
+    const w = (c.width = Math.max(4, Math.round(img.naturalWidth * k))), h = (c.height = Math.max(4, Math.round(img.naturalHeight * k)));
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(img, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data, xs = [], ys = [];
+    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+      const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+      if (mx > 46 && (mx - mn) / mx > 0.28) { xs.push(p % w); ys.push((p / w) | 0); }
+    }
+    if (xs.length > w * h * 0.03) {
+      const q = (a, t) => a[Math.min(a.length - 1, Math.floor(a.length * t))];
+      xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
+      f = { x0: q(xs, 0.02) / w, x1: (q(xs, 0.98) + 1) / w, y0: q(ys, 0.02) / h, y1: (q(ys, 0.98) + 1) / h, cx: q(xs, 0.5) / w, cy: q(ys, 0.5) / h };
+    }
+  } catch {}
+  focusCache.set(img, f);
+  return f;
+}
+// первый кадр макро: шишка крупно и по центру, а не стол под ней
+function photoView(img, { w, h, S0, maxS }) {
+  const f = focusOf(img), ar = img.naturalWidth / img.naturalHeight;
+  const S = Math.max(S0 * 1.15, Math.min(maxS, (h * 0.6) / Math.max(0.2, f.y1 - f.y0)));
+  const bx = (f.x0 + f.x1) / 2, by = (f.y0 + f.y1) / 2;
+  return { S, cx: w / 2 - (bx - 0.5) * S * ar, cy: h * 0.47 - (by - 0.5) * S };
+}
+let bloomCv = null, featherCv = null;
 // o: { cx, cy, S — высота фото в css px, dpr, lamp, hq }
 function drawPhoto(g, img, o) {
   const W = g.canvas.width, H = g.canvas.height, d = o.dpr || 1;
@@ -70,13 +109,42 @@ function drawPhoto(g, img, o) {
   g.globalAlpha = 0.42;
   g.drawImage(tinyOf(img), dx - dw * 0.35, dy - dh * 0.35, dw * 1.7, dh * 1.7);
   g.globalAlpha = 1;
-  // только видимая часть исходника — на большом зуме это быстрее и чётче
+  // только видимая часть исходника — на большом зуме это быстрее и чётче.
+  // Края кадра растворяются по альфе в амбиент (размытое продолжение того же фото) — без рамки
   const vx0 = Math.max(0, dx), vy0 = Math.max(0, dy), vx1 = Math.min(W, dx + dw), vy1 = Math.min(H, dy + dh);
   if (vx1 > vx0 && vy1 > vy0) {
-    g.imageSmoothingQuality = o.hq ? "high" : "low";
+    const fc = featherCv || (featherCv = document.createElement("canvas"));
+    if (fc.width !== W || fc.height !== H) { fc.width = W; fc.height = H; }
+    const f2 = fc.getContext("2d");
+    f2.globalCompositeOperation = "copy";
+    f2.imageSmoothingEnabled = true; f2.imageSmoothingQuality = o.hq ? "high" : "low";
     const sx = ((vx0 - dx) / dw) * nw, sy = ((vy0 - dy) / dh) * nh, sw = ((vx1 - vx0) / dw) * nw, sh = ((vy1 - vy0) / dh) * nh;
-    g.drawImage(img, sx, sy, sw, sh, vx0, vy0, vx1 - vx0, vy1 - vy0);
+    f2.drawImage(img, sx, sy, sw, sh, vx0, vy0, vx1 - vx0, vy1 - vy0);
+    f2.globalCompositeOperation = "destination-in";
+    const fe = Math.min(dw, dh) * 0.08;
+    [[dx, 0, dx + dw, 0, fe / dw], [0, dy, 0, dy + dh, fe / dh]].forEach(([x0, y0, x1, y1, k]) => {
+      const eg = f2.createLinearGradient(x0, y0, x1, y1);
+      eg.addColorStop(0, "rgba(0,0,0,0)"); eg.addColorStop(k, "#000"); eg.addColorStop(1 - k, "#000"); eg.addColorStop(1, "rgba(0,0,0,0)");
+      f2.fillStyle = eg; f2.fillRect(0, 0, W, H);
+    });
+    f2.globalCompositeOperation = "source-over";
+    g.drawImage(fc, 0, 0);
   }
+  // студийная темнота вокруг шишки (стол и фон уходят в цвет лампы) —
+  // до света лампы, чтобы её тонировка легла одинаково и прямоугольник фото не читался
+  const bg = LAMP_BG[o.lamp] || LAMP_BG.studio;
+  const rgb = [1, 3, 5].map((i) => parseInt(bg.slice(i, i + 2), 16)).join(",");
+  const f = focusOf(img);
+  const ex = dx + ((f.x0 + f.x1) / 2) * dw, ey = dy + ((f.y0 + f.y1) / 2) * dh;
+  const rx = Math.max(0.2, (f.x1 - f.x0) / 2) * dw * 1.8, ry = Math.max(0.2, (f.y1 - f.y0) / 2) * dh * 2;
+  g.save();
+  g.translate(ex, ey); g.scale(rx, ry);
+  const vg = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+  // прозрачно над шишкой → почти фон у её краёв → ровно фон дальше (амбиент и стол не дают «рамку»)
+  vg.addColorStop(0, `rgba(${rgb},0)`); vg.addColorStop(0.45, `rgba(${rgb},0)`); vg.addColorStop(0.72, `rgba(${rgb},0.86)`); vg.addColorStop(1, `rgba(${rgb},1)`);
+  g.fillStyle = vg;
+  g.fillRect(-(ex + 10) / rx, -(ey + 10) / ry, (W + 20) / rx, (H + 20) / ry);
+  g.restore();
   // свет лампы
   const fill = (op, c) => { g.globalCompositeOperation = op; g.fillStyle = c; g.fillRect(0, 0, W, H); };
   if (o.lamp === "uv") {
@@ -98,13 +166,14 @@ function drawPhoto(g, img, o) {
     b.globalCompositeOperation = "copy"; b.imageSmoothingEnabled = true;
     b.drawImage(g.canvas, 0, 0, bw, bh);
     g.globalCompositeOperation = "screen";
-    g.globalAlpha = o.lamp === "uv" ? 0.5 : o.lamp === "sun" ? 0.34 : 0.22;
+    // UV — сдержанно: иначе белые трихомы складываются в пересвет
+    g.globalAlpha = o.lamp === "uv" ? 0.26 : o.lamp === "sun" ? 0.28 : 0.2;
     g.imageSmoothingQuality = "high";
     g.drawImage(bloomCv, 0, 0, W, H);
   }
   g.restore();
 }
-Object.assign(api, { loadPhoto, drawPhoto });
+Object.assign(api, { loadPhoto, drawPhoto, photoView });
 
 // ——— карточки: кадр в рамке + метка «живое фото» ———
 function decorateCards(root) {
@@ -194,19 +263,22 @@ function upgradeSheet(it, S) {
   const track = art.querySelector(".ph-track");
   const seg = art.querySelector(".ph-seg");
   const cap = art.querySelector(".ph-cap");
-  let idx = 0, drawn = false;
+  let idx = 0, drawn = false, noPhoto = false;
+  const c3 = art.querySelector(".ph-3d canvas");
+  // полный 3D-рендер тяжёлый (~0.2 с на десктопе) — только по запросу, не во время выезда шторки
   const draw3d = () => {
     if (drawn || !isBud) return;
     drawn = true;
-    const c = art.querySelector(".ph-3d canvas");
-    renderBud(c.getContext("2d"), getModel(it), { cx: 360, cy: 340, S: 600, w: 720, h: 720, lamp: "studio", shadow: true });
+    requestAnimationFrame(() => { if (c3.isConnected) renderBud(c3.getContext("2d"), getModel(it), { cx: 360, cy: 340, S: 600, w: 720, h: 720, lamp: "studio", shadow: true }); });
   };
   if (isBud) {
-    setTimeout(() => requestAnimationFrame(draw3d), 420);  // заранее, чтобы свайп был мгновенным
+    // а пока — миниатюра из кэша карточек: свайп не упирается в пустой холст
+    if (hasThumb(it)) { const g = c3.getContext("2d"), t = budThumb(it, 360); g.imageSmoothingQuality = "high"; g.drawImage(t, 60, 40, 600, 600); }
     const ind = seg.querySelector("i");
     track.addEventListener("scroll", () => {
       const u = track.scrollLeft / Math.max(1, track.clientWidth);
       ind.style.transform = `translateX(${Math.min(1, Math.max(0, u)) * 100}%)`;
+      if (u > 0.04) draw3d();  // свайп начался: досвайпывает композитор, рендер успевает к концу
       const n = Math.round(u);
       if (n !== idx) {
         idx = n; buzz(6);
@@ -220,15 +292,26 @@ function upgradeSheet(it, S) {
       if (i === 1) draw3d();
       track.scrollTo({ left: i * track.clientWidth, behavior: still ? "auto" : "smooth" });
     }));
+    // наведение/касание кнопки «3D» — намерение: начинаем рендер чуть раньше клика
+    seg.querySelector('[data-i="1"]').addEventListener("pointerenter", draw3d, { once: true, passive: true });
   }
-  const open = () => api.openMacro(it, { mode: idx === 1 ? "proc" : "photo" });
-  art.querySelector(".macro-btn").onclick = open;
-  art.querySelector(".ph-slide img").addEventListener("click", open);
+  const open = () => api.openMacro(it, { mode: noPhoto || idx === 1 ? "proc" : "photo" });
+  const mb = art.querySelector(".macro-btn"), pimg = art.querySelector(".ph-slide img");
+  mb.onclick = open;
+  pimg.addEventListener("click", open);
+  // 2K-фото (~250 КБ) тянем по намерению — наведение/касание, не на каждое открытие шторки
+  const warm = () => { if (it.photoFull && !noPhoto && !(navigator.connection && navigator.connection.saveData)) loadPhoto(it.photoFull).catch(() => {}); };
+  for (const n of [mb, pimg]) for (const ev of ["pointerenter", "pointerdown", "focus"]) n.addEventListener(ev, warm, { once: true, passive: true });
+  // фото не пришло (офлайн, 404) — без битой рамки: шишке остаётся 3D, товару — рисунок
+  pimg.addEventListener("error", () => {
+    noPhoto = true;
+    art.querySelector(".ph-amb")?.remove();
+    cap.remove();
+    if (isBud) { pimg.parentElement.remove(); seg.remove(); art.classList.add("ph-solo"); idx = 1; draw3d(); }
+    else { const cv = el("canvas"); const src = productArt(it, 600); cv.width = src.width; cv.height = src.height; cv.getContext("2d").drawImage(src, 0, 0); pimg.replaceWith(cv); mb.remove(); }
+  }, { once: true });
 }
-on("sheet:open", ({ item, el: S }) => {
-  if (item.photoFull) loadPhoto(item.photoFull).catch(() => {});  // заранее, к фото-макро
-  if (item.photo) upgradeSheet(item, S);
-});
+on("sheet:open", ({ item, el: S }) => { if (item.photo) upgradeSheet(item, S); });
 
 // ——— макро: переключатель режимов + интро «объектива» ———
 let mx = null;

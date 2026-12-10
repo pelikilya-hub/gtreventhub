@@ -219,6 +219,15 @@ export function drawJoint(g, spec, o) {
     g.fillRect(G.fl, -G.r1 * 2, L + G.r1 * 3, G.r1 * 4);
     g.globalAlpha = o.alpha ?? 1;
   }
+  // сквозь тонкую бумагу виден картонный фильтр: крафт и спиральная кромка (а не «трубка»)
+  if (G.fl > 0 && paper.see > 0.3 && (spec.filter === "crutch" || spec.filter === "spiral")) {
+    g.globalAlpha = (o.alpha ?? 1) * Math.min(0.9, paper.see + 0.1);
+    g.fillStyle = "#d9c69c";
+    g.fillRect(0, -G.r1 * 2, G.fl, G.r1 * 4);
+    g.strokeStyle = "rgba(120,96,58,0.55)"; g.lineWidth = Math.max(0.6, G.k * 0.22);
+    for (let i = -1; i < 4; i++) { g.beginPath(); g.moveTo(i * G.fl * 0.32, G.r0 * 1.1); g.lineTo(i * G.fl * 0.32 + G.fl * 0.38, -G.r0 * 1.1); g.stroke(); }
+    g.globalAlpha = o.alpha ?? 1;
+  }
   // фильтр под бумагой чуть темнее/светлее
   if (G.fl > 0) {
     g.fillStyle = "rgba(255,255,255,0.08)";
@@ -244,16 +253,17 @@ export function drawJoint(g, spec, o) {
     sg.addColorStop(1, "rgba(40,20,0,0.65)");
   } else if (paper.glass) {
     sg.addColorStop(0, "rgba(0,0,0,0.4)");
-    sg.addColorStop(0.2, "rgba(255,255,255,0.65)");
-    sg.addColorStop(0.3, "rgba(255,255,255,0.05)");
+    sg.addColorStop(0.2, "rgba(255,255,255,0.4)");
+    sg.addColorStop(0.3, "rgba(255,255,255,0.04)");
     sg.addColorStop(0.8, "rgba(255,255,255,0.12)");
     sg.addColorStop(1, "rgba(0,0,0,0.45)");
   } else {
-    sg.addColorStop(0, "rgba(0,0,0,0.42)");
-    sg.addColorStop(0.24, "rgba(255,255,255,0.32)");
-    sg.addColorStop(0.45, "rgba(255,255,255,0)");
-    sg.addColorStop(0.8, "rgba(0,0,0,0.14)");
-    sg.addColorStop(1, "rgba(0,0,0,0.5)");
+    // бумага матовая: широкий мягкий свет, без узкого блика
+    sg.addColorStop(0, "rgba(0,0,0,0.34)");
+    sg.addColorStop(0.28, "rgba(255,252,240,0.16)");
+    sg.addColorStop(0.5, "rgba(255,255,255,0)");
+    sg.addColorStop(0.82, "rgba(0,0,0,0.16)");
+    sg.addColorStop(1, "rgba(0,0,0,0.46)");
   }
   g.fillStyle = sg;
   g.fillRect(-10, -G.r1 * 1.4, L + G.r1 * 3, G.r1 * 2.8);
@@ -299,14 +309,23 @@ function drawFilterEnd(g, spec, G, mix) {
   const f = spec.filter;
   if (spec.method === "bong") { g.restore(); return; }
   if (f === "crutch" || f === "spiral") {
-    g.fillStyle = "#e9dcc0";
+    // матовый крафт-картон; торец чуть утоплен — тень по кромке
+    g.fillStyle = "#dcc9a0";
     g.fillRect(-rx, -r, rx * 2, r * 2);
-    g.strokeStyle = "#9c8a66";
-    g.lineWidth = Math.max(0.6, r * 0.09);
+    const ao = g.createRadialGradient(0, 0, r * 0.45, 0, 0, r * 1.02);
+    ao.addColorStop(0, "rgba(60,40,15,0)"); ao.addColorStop(1, "rgba(60,40,15,0.45)");
+    g.save(); g.scale(rx / r, 1); g.fillStyle = ao; g.fillRect(-r, -r, r * 2, r * 2); g.restore();
+    g.strokeStyle = "#8a7550";
+    g.lineWidth = Math.max(0.6, r * 0.1);
     g.beginPath();
     if (f === "crutch") {
-      g.moveTo(-rx * 0.1, -r * 0.8);
-      for (let i = 0; i <= 6; i++) g.lineTo((i % 2 ? rx * 0.55 : -rx * 0.55), -r * 0.8 + (i * r * 1.6) / 6);
+      // «W»: гармошка в середине, концы картонки обвивают её
+      const zz = () => { g.moveTo(-rx * 0.1, -r * 0.62); for (let i = 0; i <= 4; i++) g.lineTo((i % 2 ? rx * 0.5 : -rx * 0.5), -r * 0.62 + (i * r * 1.24) / 4); };
+      zz(); g.stroke();
+      g.strokeStyle = "rgba(255,246,220,0.55)"; g.lineWidth = Math.max(0.4, r * 0.04);
+      g.beginPath(); g.save(); g.translate(-r * 0.03, -r * 0.04); zz(); g.restore(); g.stroke();
+      g.strokeStyle = "#8a7550"; g.lineWidth = Math.max(0.5, r * 0.07);
+      g.beginPath(); g.ellipse(0, 0, rx * 0.86, r * 0.86, 0, Math.PI * 0.15, Math.PI * 1.85);
     } else {
       for (let a = 0; a < 14; a += 0.2) {
         const rr = (a / 14) * 0.9;
@@ -587,8 +606,9 @@ const TAPS = [0.3, 0.52, 0.74]; // моменты тычков ручкой вн
 const CALM = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export class RollScene {
-  constructor(canvas, spec, { onPhase, onDone } = {}) {
+  constructor(canvas, spec, { onPhase, onDone, inset } = {}) {
     this.c = canvas;
+    this.inset = inset; // () => px сверху, занятые подписью: сцена строится ниже неё
     this.g = canvas.getContext("2d");
     this.spec = spec;
     this.onPhase = onPhase || (() => {});
@@ -627,30 +647,56 @@ export class RollScene {
     const dpr = this.dprCap || Math.min(2, window.devicePixelRatio || 1);
     const r = this.c.getBoundingClientRect();
     this.W = r.width; this.H = r.height;
+    // рабочая область — под полосой подписи (не больше 40% высоты)
+    this.top = Math.max(0, Math.min(this.H * 0.4, this.inset ? +this.inset() || 0 : 0));
+    this.Hs = this.H - this.top; this.cy0 = this.top + this.Hs * 0.5;
     this.c.width = Math.round(r.width * dpr); this.c.height = Math.round(r.height * dpr);
     this.g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const sz = sizeOf(this.spec);
-    this.k = Math.min((this.W * 0.72) / (sz.len * 1.12), (this.H * 0.42) / 44);
-    if (this.G) this.G = jointGeom(this.spec, this.k);
+    this.layout();
+  }
+  // раскладка под текущий размер холста: масштаб, бумага, гриндер, полоса горки.
+  // Поворот/ресайз посреди скрутки: уже насыпанное переносится в новые координаты.
+  layout() {
+    const sp = this.spec, sz = sizeOf(sp), blunt = sp.method === "blunt";
+    const old = this.paper && this.grains ? { P: this.paper, bandY: this.bandY, gs: this.gs } : null;
+    const phU = blunt ? 56 : 44;
+    // бумага — ~82% ширины (телефон), но не выше трети рабочей высоты (широкий экран)
+    this.k = Math.min((this.W * 0.82) / (sz.len * (blunt ? 1.05 : 1)), (this.Hs * 0.34) / phU);
+    const G = (this.G = jointGeom(sp, this.k));
+    // зёрна — мелкий помол при любом размере сцены: размер растёт медленнее масштаба, число — по площади
+    this.gs = clamp(this.k / 3.2, 0.8, 1.3);
+    // готовый джойнт при подъёме подрастает, но не шире ~84% сцены
+    this.liftK = clamp((this.W * 0.84) / (G.len + G.r1 * 2.4), 1, 1.25);
+    const pw = G.len, ph = phU * this.k;
+    // блок «гриндер + зазор + бумага» — по центру рабочей области, чуть выше середины
+    const r = Math.min(this.W * 0.15, this.Hs * 0.13);
+    const gap = Math.max(18, this.Hs * 0.07);
+    const yb = this.top + Math.max(8, (this.Hs - (2 * r + gap + ph)) * 0.46);
+    this.grinder = { x: this.W * 0.5, y: yb + r, r };
+    // бумага (вид сверху), клеевая полоска — у верхнего края
+    this.paper = { x: this.W / 2 - pw / 2, y: yb + 2 * r + gap, w: pw, h: ph };
+    this.bandY = this.paper.y + ph * 0.66;
+    this.gumH = ph * 0.1;
+    if (!old) return;
+    const sx = pw / old.P.w, sy = ph / old.P.h, ks = this.gs / old.gs;
+    const mx = (x) => this.paper.x + (x - old.P.x) * sx, my = (y) => this.bandY + (y - old.bandY) * sy;
+    for (const q of this.grains) { q.x = mx(q.x); q.y = my(q.y); q.s *= ks; for (let i = 0; i < q.poly.length; i++) q.poly[i] *= ks; }
+    for (const e of this.extras || []) if (!e.rail) { e.x = mx(e.x); e.y = my(e.y); e.s *= ks; }
+    if (this.rollY != null) this.rollY = this.paper.y + (this.rollY - old.P.y) * sy;
+    this.pileKey = null;
   }
   prep() {
     const sp = this.spec;
     const R = rng(4242);
-    const k = this.k;
-    const G = jointGeom(sp, k);
-    this.G = G;
-    // бумага (вид сверху), клеевая полоска — у верхнего края
-    const pw = G.len, ph = (sp.method === "blunt" ? 56 : 44) * k;
-    this.paper = { x: this.W / 2 - pw / 2, y: this.H * 0.5 - ph / 2, w: pw, h: ph };
-    this.bandY = this.paper.y + ph * 0.66;
-    this.gumH = ph * 0.1;
-    this.grinder = { x: this.W * 0.5, y: this.H * 0.2, r: Math.min(this.W, this.H) * 0.13 };
+    const k = this.k, G = this.G, pw = this.paper.w;
     // зёрна: объём горки запечён в цвет (верх светлее, края и низ темнее)
     const pal = mixPalette(sp);
     const pick = () => { let r = R(), acc = 0; for (const p of pal) { acc += p.w; if (r <= acc) return p; } return pal[pal.length - 1]; };
     const tob = sp.method === "spliff" ? (sp.tobacco || 0) / 100 : 0;
     const totalG = sp.strains.reduce((a, s) => a + s.g, 0);
-    const N = Math.round(clamp(500 + totalG * 380, 500, 1500) * (this.calm ? 0.5 : 1));
+    // мельче и гуще — как помол; на большой сцене зёрен больше, а не крупнее
+    const area = clamp((k / 2.6) ** 2, 1, 4);
+    const N = Math.round(Math.min(5200, clamp(800 + totalG * 600, 800, 2400) * area) * (this.calm ? 0.5 : 1));
     this.grains = [];
     for (let i = 0; i < N; i++) {
       const u = R();
@@ -661,10 +707,19 @@ export class RollScene {
       const p = pick();
       const d = clamp((y - this.bandY) / half, -1, 1);
       const lf = 1.06 - 0.24 * d - 0.3 * d * d;
-      const col = (isTob ? [120 + R() * 40, 72 + R() * 25, 34] : p.c.map((v) => v * (0.6 + R() * 0.75))).map((v) => Math.round(clamp(v * lf, 0, 255)));
+      // яркость — одним множителем на зерно (по-канальный разброс давал «посыпку»), чуть к оливковому
+      const f = 0.62 + R() * 0.6, lum = (p.c[0] + p.c[1] + p.c[2]) / 3;
+      const base = isTob ? [120 + R() * 40, 72 + R() * 25, 34] : p.c.map((v, ci) => (v * 0.72 + lum * 0.18 + [104, 112, 64][ci] * 0.1) * f);
+      const col = base.map((v) => Math.round(clamp(v * lf, 0, 255)));
+      const thread = !isTob && R() < 0.06; // обрывок рыльца
+      const s0 = (isTob ? 1.4 : 0.7 + R() * 1.25) * this.gs;
+      // неровный обломок: 4–6 вершин вокруг центра
+      const nv = 4 + Math.floor(R() * 3), poly = [];
+      for (let v = 0; v < nv; v++) { const an = (v / nv) * Math.PI * 2 + R() * 0.8, rr = s0 * (0.55 + R() * 0.6); poly.push(Math.cos(an) * rr, Math.sin(an) * rr * 0.75); }
       this.grains.push({
-        x, y, s: (isTob ? 1.4 : 1 + R() * 1.6) * Math.max(0.8, k / 3.2), c: `rgb(${col.join(",")})`, tob: isTob, a: R() * 3, o: R(),
-        hl: !isTob && R() < 0.4 ? `rgba(${col.map((v) => Math.min(255, v + 70)).join(",")},0.8)` : null, frost: !isTob && R() < 0.14 * p.frost,
+        x, y, s: s0, c: `rgb(${col.join(",")})`, tob: isTob, a: R() * 3, o: R(), poly,
+        thread: thread ? `rgb(${p.pistil.map((v) => Math.round(v * (0.55 + R() * 0.35))).join(",")})` : null,
+        hl: !isTob && R() < 0.22 ? `rgba(${col.map((v) => Math.min(255, v + 40)).join(",")},0.3)` : null, frost: !isTob && R() < 0.2 * p.frost,
       });
     }
     this.grains.sort((a, b) => a.o - b.o);
@@ -678,7 +733,7 @@ export class RollScene {
       const col = hexToRgb(a.dot.c);
       for (let i = 0; i < a.dot.n * (this.calm ? 0.5 : 1); i++) {
         const gx = this.grains[Math.floor(R() * this.grains.length)];
-        this.extras.push({ x: gx.x + (R() - 0.5) * 6, y: gx.y + (R() - 0.5) * 4, s: a.dot.s * (0.6 + R()) * Math.max(0.8, k / 3.2), c: shade(col, 0.75 + R() * 0.5), o: R(), id });
+        this.extras.push({ x: gx.x + (R() - 0.5) * 6, y: gx.y + (R() - 0.5) * 4, s: a.dot.s * (0.6 + R()) * this.gs, c: shade(col, 0.75 + R() * 0.5), o: R(), id });
       }
     }
     // бутоны для гриндера
@@ -762,7 +817,7 @@ export class RollScene {
   toWorld(lx) {
     const G = this.G, fs = this.finalScale, a = this.finalAngle;
     const d = (lx - G.len / 2) * fs;
-    return { x: this.W / 2 + Math.cos(a) * d, y: this.H * 0.5 + Math.sin(a) * d };
+    return { x: this.W / 2 + Math.cos(a) * d, y: this.cy0 + Math.sin(a) * d };
   }
   tipPos() {
     if (this.bong) { const L = this.bongL; return L ? { x: L.mouth.x, y: L.mouth.y - L.s * 0.35 } : { x: this.W / 2, y: this.H / 2 }; }
@@ -901,7 +956,7 @@ export class RollScene {
     else this.setPhase("toppings");
 
     this.finalAngle = -0.18 * tLift;
-    this.finalScale = 1 + 0.25 * tLift;
+    this.finalScale = 1 + (this.liftK - 1) * tLift;
 
     if (t < J.lift[0]) {
       const px = P.x + (1 - tPaper) * W;
@@ -931,7 +986,7 @@ export class RollScene {
     }
     // готовый джойнт: подъём → твист → трамбовка → топпинги
     const cx = W / 2;
-    const cy = lerp(this.rollY ?? P.y + G.r1, H * 0.5, tLift);
+    const cy = lerp(this.rollY ?? P.y + G.r1, this.cy0, tLift);
     const k = this.k * this.finalScale;
     const G2 = jointGeom(sp, k);
     let pulse = 0, taps = 0;
@@ -987,20 +1042,47 @@ export class RollScene {
   drawTray(g) {
     const W = this.W, H = this.H;
     const m = 10;
-    const gr = g.createLinearGradient(0, 0, W, H);
+    // поднос начинается под полосой подписи (верхний край тонет в её градиенте)
+    const y0 = this.top > 0 ? Math.max(m, this.top - 26) : m, Hs = this.Hs ?? H, ty = this.top || 0;
+    const gr = g.createLinearGradient(0, y0, W, H);
     gr.addColorStop(0, "#1b1424"); gr.addColorStop(0.5, "#241a33"); gr.addColorStop(1, "#140f1c");
     g.fillStyle = gr;
-    g.beginPath(); g.roundRect(m, m, W - m * 2, H - m * 2, 22); g.fill();
+    g.beginPath(); g.roundRect(m, y0, W - m * 2, H - y0 - m, 22); g.fill();
     g.strokeStyle = "rgba(255,255,255,0.08)"; g.lineWidth = 2; g.stroke();
-    // принт подноса
+    // принт подноса: целиком в ширину подноса
     g.save();
-    g.beginPath(); g.roundRect(m, m, W - m * 2, H - m * 2, 22); g.clip();
-    g.globalAlpha = 0.07;
+    g.beginPath(); g.roundRect(m, y0, W - m * 2, H - y0 - m, 22); g.clip();
     g.fillStyle = "#c6ff3d";
-    g.font = `900 ${Math.round(H * 0.16)}px Unbounded, sans-serif`;
     g.textAlign = "center";
-    g.fillText("STONE", W / 2, H * 0.36);
-    g.fillText("SHOP", W / 2, H * 0.56);
+    const maxW = (W - m * 2) * 0.86, bot = H - m - 14;
+    // текст в свободной полосе [y0, y1]: две строки, если влезают, иначе одна; совсем тесно — без принта
+    const print = (y0, y1, a) => {
+      const room = y1 - y0;
+      if (a <= 0.004 || room < 30) return;
+      g.globalAlpha = a;
+      const fit = (txt, fs) => { g.font = `900 ${fs}px Unbounded, sans-serif`; const w = g.measureText(txt).width; if (w > maxW) { fs = Math.floor(fs * maxW / w); g.font = `900 ${fs}px Unbounded, sans-serif`; } return fs; };
+      let fs = Math.min(Hs * 0.16, room / 2.25);
+      if (fs >= 34) {
+        fs = Math.min(fit("STONE", fs), fit("SHOP", fs)); fit("STONE", fs);
+        const yc = (y0 + y1) / 2;
+        g.fillText("STONE", W / 2, yc - fs * 0.08);
+        g.fillText("SHOP", W / 2, yc + fs * 1.02);
+      } else {
+        fs = fit("STONE SHOP", Math.min(Hs * 0.12, room * 0.78));
+        g.fillText("STONE SHOP", W / 2, (y0 + y1) / 2 + fs * 0.36);
+      }
+    };
+    if (this.bong || !this.paper) print(ty + Hs * 0.3, ty + Hs * 0.62, 0.07);
+    else {
+      // принт подноса — под бумагой, пока крутим; после подъёма — под готовым джойнтом (без «обрезков» за ним)
+      const tl = ease(seg(this.t, ...TLJ.lift));
+      const P = this.paper, G = this.G;
+      if (tl < 1) print(P.y + P.h + Math.max(14, Hs * 0.03), bot, 0.07 * (1 - tl));
+      if (tl > 0) {
+        const fs = this.liftK || 1, half = (G.len * fs / 2) * Math.sin(0.18) + G.r1 * fs * 1.6;
+        print(this.cy0 + half + 10, bot, 0.07 * tl);
+      }
+    }
     g.globalAlpha = 0.18;
     const mg = g.createRadialGradient(W * 0.82, H * 0.2, 0, W * 0.82, H * 0.2, H * 0.3);
     mg.addColorStop(0, "#fff7d6"); mg.addColorStop(1, "rgba(255,247,214,0)");
@@ -1125,9 +1207,13 @@ export class RollScene {
       if (comp > 0) y = lerp(y, this.bandY + (y - this.bandY) * 0.55, comp);
       g.fillStyle = q.c;
       if (q.tob) { g.fillRect(x, y, q.s * 3, q.s * 0.6); continue; }
-      g.beginPath(); g.ellipse(x, y, q.s, q.s * 0.7, q.a, 0, Math.PI * 2); g.fill();
-      if (q.hl) { g.fillStyle = q.hl; g.fillRect(x - q.s * 0.55, y - q.s * 0.5, q.s * 0.7, q.s * 0.42); }
-      if (q.frost) { g.fillStyle = "rgba(250,250,240,0.9)"; g.fillRect(x + q.s * 0.2, y - q.s * 0.35, 1, 1); }
+      const pl = q.poly;
+      g.beginPath(); g.moveTo(x + pl[0], y + pl[1]);
+      for (let v = 2; v < pl.length; v += 2) g.lineTo(x + pl[v], y + pl[v + 1]);
+      g.closePath(); g.fill();
+      if (q.hl) { g.fillStyle = q.hl; g.fillRect(x - q.s * 0.45, y - q.s * 0.4, q.s * 0.6, q.s * 0.3); }
+      if (q.thread) { g.strokeStyle = q.thread; g.lineWidth = Math.max(0.5, q.s * 0.3); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + q.s * 1.6, y - q.s * (q.a - 1.5), x + q.s * 2.8 * Math.cos(q.a), y + q.s * 1.2 * Math.sin(q.a)); g.stroke(); }
+      if (q.frost) { g.fillStyle = "rgba(240,242,230,0.6)"; g.fillRect(x + q.s * 0.15, y - q.s * 0.3, 1, 1); }
     }
     for (const e of this.extras) {
       if (e.rail) {
@@ -1215,7 +1301,7 @@ export class RollScene {
     const card = () => { g.beginPath(); g.roundRect(-curW / 2, -h / 2, curW, h, rr); };
     g.save();
     g.shadowColor = "rgba(0,0,0,0.35)"; g.shadowBlur = 6; g.shadowOffsetY = 2;
-    card(); g.fillStyle = "#efe3c8"; g.fill();
+    card(); g.fillStyle = "#dfcda6"; g.fill(); // матовый крафт-картон
     g.restore();
     g.save();
     card(); g.clip();
@@ -1230,25 +1316,26 @@ export class RollScene {
     if (fold > 0 && roll < 1) {
       const n = 6;
       for (let i = 0; i < n; i++) {
-        g.fillStyle = i % 2 ? `rgba(90,70,40,${0.24 * fold * (1 - roll)})` : `rgba(255,255,255,${0.28 * fold * (1 - roll)})`;
+        g.fillStyle = i % 2 ? `rgba(90,70,40,${0.2 * fold * (1 - roll * 0.7)})` : `rgba(255,248,228,${0.16 * fold * (1 - roll * 0.7)})`;
         g.fillRect(-curW / 2 + (curW * i) / n, -h / 2, curW / n + 0.5, h);
       }
     }
     if (roll > 0) {
       const sg = g.createLinearGradient(0, -h / 2, 0, h / 2);
-      sg.addColorStop(0, `rgba(0,0,0,${0.32 * roll})`); sg.addColorStop(0.3, `rgba(255,255,255,${0.34 * roll})`); sg.addColorStop(1, `rgba(0,0,0,${0.4 * roll})`);
+      // картон матовый: мягкая светотень без металлического блика
+      sg.addColorStop(0, `rgba(40,25,5,${0.2 * roll})`); sg.addColorStop(0.32, `rgba(255,246,220,${0.12 * roll})`); sg.addColorStop(1, `rgba(40,25,5,${0.3 * roll})`);
       g.fillStyle = sg; g.fillRect(-curW / 2, -h / 2, curW, h);
     }
     g.restore();
-    g.strokeStyle = "#a8956d"; g.lineWidth = 1; card(); g.stroke();
+    g.strokeStyle = "#9c8660"; g.lineWidth = 1; card(); g.stroke();
     if (roll > 0.15) {
       // торец со спиралью
       const rx = Math.max(1.5, (h / 2) * 0.34), ry = h / 2;
       g.save();
       g.translate(-curW / 2, 0);
       g.globalAlpha *= clamp((roll - 0.15) / 0.4, 0, 1);
-      g.fillStyle = "#e9dcc0"; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = "#9c8a66"; g.lineWidth = Math.max(0.6, ry * 0.09);
+      g.fillStyle = "#dcc9a0"; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "#8a7550"; g.lineWidth = Math.max(0.6, ry * 0.09);
       g.beginPath();
       if (f === "crutch") { g.moveTo(-rx * 0.1, -ry * 0.75); for (let i = 0; i <= 6; i++) g.lineTo(i % 2 ? rx * 0.5 : -rx * 0.5, -ry * 0.75 + (i * ry * 1.5) / 6); }
       else for (let a = 0; a < 14 * roll; a += 0.2) { const k = (a / 14) * 0.9; a ? g.lineTo(Math.cos(a) * rx * k, Math.sin(a) * ry * k) : g.moveTo(0, 0); }
@@ -1389,13 +1476,13 @@ export class RollScene {
     else if (t < this.T) this.setPhase("addons");
     else this.setPhase("done");
     this.finalAngle = 0; this.finalScale = 1;
-    const h = Math.min(H * 0.74, W * 1.45);
+    const h = Math.min(this.Hs * 0.8, W * 1.45);
     const baseY = H * 0.94;
     const L = bongLayout(W / 2, baseY, h);
     this.bongL = L;
     const gr = this.grinder;
     gr.x = clamp(L.mouth.x, gr.r + 22, W - gr.r - 22);
-    gr.y = Math.max(gr.r + 76, L.mouth.y - H * 0.3);
+    gr.y = Math.max(this.top + gr.r + 12, L.mouth.y - H * 0.3);
     const mix = mixTexture(this.spec);
     g.save();
     g.globalAlpha = tIn;

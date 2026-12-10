@@ -1,7 +1,7 @@
 // Общее ядро Stone Shop: переводы, хелперы, шина событий.
 // Модули фич подключают свои строки через extendLang({ru:{...}, en:{...}})
 // и слушают события через on('name', fn) — так им не нужно править app.js.
-import { STRAINS } from "./data.js";
+import { STRAINS, setDataLang } from "./data.js";
 
 // ——— i18n ———
 export const L = {
@@ -24,8 +24,11 @@ export const L = {
     st6: "Всё готово", st6h: "Проверь состав и жми «Скрутить».",
     next: "Дальше →", rollIt: "🌀 Скрутить!", needStrain: "Выбери хотя бы один сорт",
     over: "Не влезет в {size} — возьми размер больше", grams: "г", blend: "Смесь",
+    overMax: "Многовато на один: {size} вмещает {cap} г — убери ~{x} г", overBowl: "В чашу бонга влезает до {cap} г — убери ~{x} г",
     ph: { grind: "Гриндер", fill: "Засыпаем", addons: "Добавки", roll: "Крутим", twist: "Закручиваем кончик", toppings: "Топпинги", done: "Готово" },
     phs: { grind: "ПЕРЕМАЛЫВАЕМ ШИШКИ", fill: "РАВНОМЕРНО ПО БУМАГЕ", addons: "ЗАМЕШИВАЕМ ДОБАВКИ", roll: "ПОДВОРАЧИВАЕМ И ЗАКЛЕИВАЕМ", twist: "ТВИСТ + ТРАМБОВКА", toppings: "НАВОДИМ КРАСОТУ", done: "ТАПНИ ПО КОНЧИКУ, ЧТОБЫ ПОДЖЕЧЬ" },
+    phB: { fill: "Набиваем чашу", addons: "Посыпаем сверху" }, phsB: { fill: "ПЛОТНО, НО НЕ ТУГО — ЧТОБЫ ТЯНУЛОСЬ", addons: "ДОБАВКИ — ПОВЕРХ ЧАШИ", done: "ТАПНИ ПО ЧАШЕ, ЧТОБЫ ПОДЖЕЧЬ" },
+    phLit: "Горит", phsLit: "ЖМИ «ЗАТЯЖКА» ИЛИ ТАПНИ ПО ДЖОЙНТУ", phsLitB: "ЖМИ «ЗАТЯЖКА» — ПОЙДУТ ПУЗЫРИ",
     light: "🔥 Поджечь", puff: "💨 Затяжка", again: "↺ Ещё раз", edit: "✎ Изменить", share: "Скопировать рецепт", copied: "Рецепт скопирован",
     lvl: ["Земля", "Луна", "Марс", "Сатурн", "Другая галактика"], strength: "Уровень улёта",
     cart: "Заказ", empty: "Пока пусто", emptyS: "Добавь что-нибудь из меню", total: "Итого", table: "Номер столика или имя", order: "Оформить заказ",
@@ -33,7 +36,7 @@ export const L = {
     jointNm: "Джойнт", mixOf: "микс", lamps: { studio: "Студия", uv: "UV Full Moon", sun: "Солнце" },
     help: "Щипок или колёсико — зум · тяни — двигай · двойной тап — ×4", tri: ["прозрачные", "мутные", "янтарные"],
     foot: "Stone Shop by GTR · Haad Rin, Koh Phangan · 20+ · Курение вредит вашему здоровью. Не садитесь за руль байка после.",
-    cartAddJ: "Джойнт в корзине", fromG: "от",
+    cartAddJ: "{n} в корзине", fromG: "от", jointNms: { cone: "Джойнт", straight: "Джойнт", spliff: "Сплиф", blunt: "Блант", bong: "Бонг" },
     community: "Что говорят смокеры", reviews: "отзывов", feel: "Чувствуют", neg: "Побочки", refNote: "отзывы по родительской линии", medTHC: "медиана ТГК в мире", ourTHC: "наша партия",
   },
   en: {
@@ -55,8 +58,11 @@ export const L = {
     st6: "All set", st6h: "Check the recipe and hit Roll.",
     next: "Next →", rollIt: "🌀 Roll it!", needStrain: "Pick at least one strain",
     over: "Won't fit in {size} — pick a bigger size", grams: "g", blend: "Blend",
+    overMax: "Too much for one: {size} holds {cap} g — remove ~{x} g", overBowl: "A bong bowl holds up to {cap} g — remove ~{x} g",
     ph: { grind: "Grinding", fill: "Filling", addons: "Add-ins", roll: "Rolling", twist: "Twisting the tip", toppings: "Toppings", done: "Done" },
     phs: { grind: "BREAKING DOWN THE BUDS", fill: "SPREAD EVENLY", addons: "MIXING IN EXTRAS", roll: "TUCK, ROLL, LICK", twist: "TWIST + PACK", toppings: "MAKING IT PRETTY", done: "TAP THE TIP TO LIGHT IT" },
+    phB: { fill: "Packing the bowl", addons: "Topping it off" }, phsB: { fill: "FIRM, NOT TIGHT — SO IT DRAWS", addons: "EXTRAS GO ON TOP", done: "TAP THE BOWL TO LIGHT IT" },
+    phLit: "Lit", phsLit: "PRESS PUFF OR TAP THE JOINT", phsLitB: "PRESS PUFF AND WATCH IT BUBBLE",
     light: "🔥 Light it", puff: "💨 Puff", again: "↺ Again", edit: "✎ Edit", share: "Copy recipe", copied: "Recipe copied",
     lvl: ["Earth", "Moon", "Mars", "Saturn", "Another galaxy"], strength: "Altitude",
     cart: "Order", empty: "Nothing yet", emptyS: "Add something from the menu", total: "Total", table: "Table number or name", order: "Place order",
@@ -64,7 +70,7 @@ export const L = {
     jointNm: "Joint", mixOf: "mix", lamps: { studio: "Studio", uv: "UV Full Moon", sun: "Sunlight" },
     help: "Pinch or wheel to zoom · drag to move · double-tap ×4", tri: ["clear", "cloudy", "amber"],
     foot: "Stone Shop by GTR · Haad Rin, Koh Phangan · 20+ · Smoking harms your health. Don’t ride a scooter after.",
-    cartAddJ: "Joint added", fromG: "from",
+    cartAddJ: "{n} added", fromG: "from", jointNms: { cone: "Joint", straight: "Joint", spliff: "Spliff", blunt: "Blunt", bong: "Bowl" },
     community: "What smokers say", reviews: "reviews", feel: "They feel", neg: "Side effects", refNote: "reviews for the parent line", medTHC: "worldwide median THC", ourTHC: "our batch",
   },
 };
@@ -86,6 +92,7 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&a
 // язык — только известный (ru/en), иначе по браузеру
 const storedLang = readStr("stone.lang");
 export let lang = L[storedLang] ? storedLang : (navigator.language || "ru").startsWith("ru") ? "ru" : "en";
+setDataLang(lang);
 export const T = (k) => L[lang][k] ?? L.ru[k] ?? k;
 export const tr = (o) => (o && typeof o === "object" ? o[lang] ?? o.ru : o);
 export const $ = (s, r = document) => r.querySelector(s);
@@ -106,6 +113,7 @@ export function toast(msg) {
 export function setLang(l) {
   if (!L[l]) return;
   lang = l;
+  setDataLang(l);
   store("stone.lang", l);
   emit("lang", l);
 }

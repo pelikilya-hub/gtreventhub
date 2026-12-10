@@ -16,7 +16,7 @@
 // Здесь только проводка: KV этого воркера, IP из заголовка Cloudflare и
 // переменные STONE_TG_* из секретов воркера. Фолбэка на служебные чаты GTR
 // нет и тут — секретов GTR в этом аккаунте Cloudflare просто не существует.
-import { handleStoneOrder, STONE_MAX } from "../../src/gtr/stone-order";
+import { handleStoneOrder } from "../../src/gtr/stone-order";
 import type { KvNs } from "../../src/gtr/kv-ns";
 
 type Limit = { hits: number; windowSec: number };
@@ -57,31 +57,14 @@ function withHeaders(res: Response) {
   return out;
 }
 
-const json = (status: number, data: unknown) =>
-  withHeaders(
-    new Response(JSON.stringify(data), {
-      status,
-      headers: { "content-type": "application/json", "cache-control": "no-store" },
-    }),
-  );
-
 const isLocal = (host: string) => host === "localhost" || host === "127.0.0.1" || host.endsWith(".localhost");
 
-async function order(request: Request, env: Env, url: URL): Promise<Response> {
+async function order(request: Request, env: Env): Promise<Response> {
   if (request.method !== "POST")
     return withHeaders(new Response("Method Not Allowed", { status: 405, headers: { allow: "POST" } }));
 
-  // Заказы — только со своей страницы. Без этой проверки любой сайт мог бы
-  // слать «простые» POST (text/plain, без preflight) из браузеров своих
-  // посетителей: каждый со своим IP, мимо лимитов по адресу.
-  const origin = request.headers.get("origin");
-  const site = request.headers.get("sec-fetch-site");
-  if ((origin && origin !== url.origin) || site === "cross-site")
-    return json(403, { ok: false, delivered: false, reason: "invalid", detail: "origin" });
-
-  // Тело больше предела отбиваем по заголовку, не читая его в память.
-  const len = Number(request.headers.get("content-length") ?? "0");
-  if (len > STONE_MAX.body) return json(413, { ok: false, delivered: false, reason: "invalid", detail: "body" });
+  // Чужой Origin / cross-site, не-JSON и тело больше предела (по заголовку) отбивает
+  // сам handleStoneOrder — одинаково здесь и на gtrevent.com/api/stone-order.
 
   const kv = env.STONE_KV ?? null;
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
@@ -109,7 +92,7 @@ export default {
       return withHeaders(new Response(null, { status: 308, headers: { location: url.toString() } }));
     }
 
-    if (url.pathname === "/api/stone-order") return order(request, env, url);
+    if (url.pathname === "/api/stone-order") return order(request, env);
 
     // Корень и /index.html — это меню; адрес в строке остаётся коротким.
     if (url.pathname === "/" || url.pathname === "/index.html") {

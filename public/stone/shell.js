@@ -36,8 +36,17 @@ registerLayer("#dSearch", { close: call("closeSearch") });
 registerLayer(".dq", { close: call("closeQuiz") });
 registerLayer(".d-cs", { close: call("closeCompare") });
 registerLayer("#bxModal", { close: (n) => (n.querySelector("#bxX") ? n.querySelector("#bxX").click() : n.classList.remove("on")) });
-// ярлык «Скрутить джойнт» (/stone/#roll): конструктор открыт — убираем хэш, чтобы «Назад» не открывал его снова
-on("route", (h) => { if (h === "#roll") history.replaceState(history.state, "", location.pathname + location.search); });
+// ярлык «Скрутить джойнт» (/stone/#roll): хэш убирает сам app.js (и на холодном старте), здесь — подстраховка
+on("route", (h) => { if (h === "#roll" && location.hash === "#roll") history.replaceState(history.state, "", location.pathname + location.search); });
+// прокрутка под оверлеями: body.lock держится, пока открыт хоть один слой или полноэкранный режим (ТВ, QR, пульт),
+// а не по флажку каждого оверлея — внутренняя шторка, закрываясь, больше не «отпускает» меню под поиском или сравнением
+const FULL = ["tv-on", "qr-on", "sf-on"];
+function syncLock() {
+  const b = document.body.classList, want = layers.length > 0 || FULL.some((c) => b.contains(c));
+  if (want !== b.contains("lock")) b.toggle("lock", want);
+}
+on("layer:open", syncLock); on("layer:close", syncLock);
+new MutationObserver(syncLock).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
 // ——— подписи, состояния, декор ———
 const LABELS = [
@@ -181,7 +190,11 @@ function assetUrls() {
   return [...set];
 }
 if ("serviceWorker" in navigator && window.isSecureContext) {
-  const go = () => navigator.serviceWorker.register("/stone/sw.js", { scope: "/stone/" }).then(() => navigator.serviceWorker.ready).then((reg) => {
+  // stone.bangtaostyle.com: меню на корне (QR → /?t=N) — нужна область «/», иначе вход по QR без офлайна.
+  // Сервер разрешает её заголовком Service-Worker-Allowed; нет заголовка — остаёмся на /stone/.
+  const reg = (scope) => navigator.serviceWorker.register("/stone/sw.js", { scope });
+  const atRoot = location.pathname === "/" || location.pathname === "/index.html";
+  const go = () => (atRoot ? reg("/").catch(() => reg("/stone/")) : reg("/stone/")).then(() => navigator.serviceWorker.ready).then((reg) => {
     setTimeout(() => reg.active && reg.active.postMessage({ type: "warm", urls: assetUrls() }), 2500);
   }).catch(() => {});
   if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true });

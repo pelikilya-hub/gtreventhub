@@ -11,7 +11,8 @@ extendLang({
     qrSet: "Стол {n} — заказ принесём сюда", qrCleared: "Стол сброшен",
     qrTitle: "QR на столы", qrSub: "Карточки A6 — по четыре на лист A4. Распечатай, разрежь по пунктиру, поставь в подставку.",
     qrFrom: "Столы с", qrTo: "по", qrTheme: "Стиль", qrNight: "Ночь", qrDay: "Светлый · экономия чернил",
-    qrPrint: "🖨 Печать", qrClose: "✕", qrCards: "{n} карточек · {p} листов A4", qrLink: "Ссылка на карточке",
+    qrPrint: "🖨 Печать", qrClose: "✕", qrCards: "{n} {nw} · {p} {pw} A4", qrCardW: ["карточка", "карточки", "карточек"], qrSheetW: ["лист", "листа", "листов"], qrLink: "Ссылка на карточке",
+    qrOff: "Нет сети — кодировщик QR не загрузился. Повторим сами, как только связь вернётся.", qrRetry: "↻ Повторить",
     qrScan: "Сканируй", qrCardL: "Меню с живыми фото, макро-шишки, конструктор джойнта и заказ прямо к столу",
     qrCardE: "Live menu, macro buds, joint builder & order to your table",
   },
@@ -20,7 +21,8 @@ extendLang({
     qrSet: "Table {n} — we’ll bring it here", qrCleared: "Table cleared",
     qrTitle: "Table QR cards", qrSub: "A6 cards — four per A4 sheet. Print, cut along the dashes, put in a stand.",
     qrFrom: "Tables", qrTo: "to", qrTheme: "Style", qrNight: "Night", qrDay: "Light · saves ink",
-    qrPrint: "🖨 Print", qrClose: "✕", qrCards: "{n} cards · {p} A4 sheets", qrLink: "Card link",
+    qrPrint: "🖨 Print", qrClose: "✕", qrCards: "{n} {nw} · {p} A4 {pw}", qrCardW: ["card", "cards"], qrSheetW: ["sheet", "sheets"], qrLink: "Card link",
+    qrOff: "Offline — the QR encoder didn’t load. We’ll retry as soon as you’re back online.", qrRetry: "↻ Retry",
     qrScan: "Scan", qrCardL: "Меню с живыми фото, макро-шишки, конструктор джойнта и заказ прямо к столу",
     qrCardE: "Live menu, macro buds, joint builder & order to your table",
   },
@@ -28,11 +30,17 @@ extendLang({
 
 const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => o[k] ?? "");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+// множественное число: ru — one/few/many, en — one/other
+const plural = (n, forms) => {
+  const k = new Intl.PluralRules(lang).select(n);
+  return forms.length > 2 ? forms[k === "one" ? 0 : k === "few" ? 1 : 2] : forms[k === "one" ? 0 : 1];
+};
 
 // ——— кодировщик ———
 // vendor грузим лениво: он нужен только ТВ и странице карточек
 let enc = null;
-export function loadQR() { return (enc ||= import("./vendor/qrcode.min.js")); }
+// неудачный импорт (офлайн, обрыв) не запоминаем — иначе QR сломан до перезагрузки
+export function loadQR() { return (enc ||= import("./vendor/qrcode.min.js").catch((e) => { enc = null; throw e; })); }
 
 // Матрица модулей: m[y][x] = true — тёмный
 export function qrMatrix(create, text, ecl = "M") {
@@ -183,13 +191,23 @@ async function renderCards() {
   const from = Math.max(1, Math.min(999, o.from | 0)), to = Math.max(from, Math.min(from + 99, o.to | 0));
   const list = [];
   for (let i = from; i <= to; i++) list.push(i);
-  const cards = await Promise.all(list.map((n) => card(n, o.theme)));
+  let cards;
+  try { cards = await Promise.all(list.map((n) => card(n, o.theme))); }
+  catch (e) {
+    // кодировщик не доехал: понятная плашка и повтор по кнопке или при возврате сети
+    if (my !== seq || !page) return;
+    console.warn(e);
+    $(".qrp-sheets", page).innerHTML = `<div class="qrp-off"><b>📡</b><p>${esc(T("qrOff"))}</p><button class="btn lime" type="button">${esc(T("qrRetry"))}</button></div>`;
+    $(".qrp-off button", page).onclick = renderCards;
+    $(".qrp-count", page).textContent = "";
+    return;
+  }
   if (my !== seq || !page) return;
   const sheets = [];
   for (let i = 0; i < cards.length; i += 4) sheets.push(`<section class="qc-sheet">${cards.slice(i, i + 4).join("")}</section>`);
   $(".qrp-sheets", page).innerHTML = sheets.join("");
   page.dataset.theme = o.theme;
-  $(".qrp-count", page).textContent = fmt(T("qrCards"), { n: cards.length, p: sheets.length });
+  $(".qrp-count", page).textContent = fmt(T("qrCards"), { n: cards.length, nw: plural(cards.length, T("qrCardW")), p: sheets.length, pw: plural(sheets.length, T("qrSheetW")) });
 }
 
 function chrome() {
@@ -246,3 +264,4 @@ on("lang", () => { paintChip(); closePop(); if (page) { chrome(); renderCards();
 on("cart:changed", paintChip);
 on("order:placed", () => setTimeout(paintChip, 0));
 addEventListener("storage", (e) => { if (e.key === TKEY || e.key === QKEY) paintChip(); });
+addEventListener("online", () => { if (page && $(".qrp-off", page)) renderCards(); });

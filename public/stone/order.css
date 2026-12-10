@@ -35,6 +35,10 @@
 .ost[data-st="offline"] .ost-ic svg path:not(.cut), .ost[data-st="offline"] .dot { opacity: 0.45; }
 .ost[data-st="retry"] .ost-ic svg { animation: ostSpin 2.4s linear infinite; }
 .ost[data-st="nc"] .ost-tx b, .ost[data-st="offline"] .ost-tx b, .ost[data-st="retry"] .ost-tx b { color: #fff; }
+/* дошёл не целиком: солнечный — бармен в курсе, но номер показать стоит */
+.ost[data-st="part"] .ost-ic { color: #0b0710; background: var(--sun); }
+.ost[data-st="part"] .ost-tx b { color: #fff; }
+.ostrip[data-st="part"] .ostrip-dot { background: var(--sun); animation: none; }
 
 @keyframes ostIn { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
 @keyframes ostPop { 0% { transform: scale(0.94); } 60% { transform: scale(1.03); } 100% { transform: none; } }

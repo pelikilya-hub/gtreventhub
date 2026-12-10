@@ -7,6 +7,10 @@ html.d-lock, html.d-lock body { overflow: hidden; }
 .d-sbtn svg { width: 18px; height: 18px; fill: none; stroke: var(--lime); stroke-width: 2.4; stroke-linecap: round; flex: none; filter: drop-shadow(0 0 6px rgba(198,255,61,0.6)); }
 .d-sbtn-ph, .d-sbtn kbd { display: none; }
 .d-sbtn:active { transform: scale(0.96); }
+/* подложка под липкой кнопкой: слева до края экрана — сплошной фон, справа — короткое затухание, чипы уходят под неё чисто */
+.d-sbtn::before, .d-sbtn::after { content: ""; position: absolute; top: -10px; bottom: -10px; pointer-events: none; z-index: -1; }
+.d-sbtn::before { right: 50%; width: 80px; background: var(--bg); }
+.d-sbtn::after { left: calc(100% - 2px); width: 26px; background: linear-gradient(90deg, var(--bg) 20%, rgba(7,5,11,0)); }
 
 /* ——— панель поиска ——— */
 .d-sp { position: fixed; inset: 0; z-index: 46; display: flex; flex-direction: column; background: rgba(7,5,11,0.95); backdrop-filter: blur(20px) saturate(1.2); -webkit-backdrop-filter: blur(20px) saturate(1.2);
@@ -21,6 +25,9 @@ html.d-lock, html.d-lock body { overflow: hidden; }
 .d-sp-field input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font-size: 17px; font-weight: 600; caret-color: var(--lime); }
 .d-sp-field input::placeholder { color: rgba(169,156,189,0.75); font-weight: 500; }
 .d-sp-field input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+/* фокус — одно скруглённое свечение самого поля, без квадратной рамки глобального :focus-visible на input */
+.d-sp-field input:focus, .d-sp-field input:focus-visible { outline: none; box-shadow: none; }
+.d-sp-field:focus-within { border-color: rgba(198,255,61,0.8); box-shadow: 0 0 0 4px rgba(198,255,61,0.14), 0 0 38px rgba(198,255,61,0.22); }
 .d-sp-clr { flex: none; width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,0.08); font-size: 12px; color: var(--mute); }
 .d-sp-clr.off { visibility: hidden; }
 /* закрытые оверлеи не ловят касания ни сами, ни детьми (плавное затухание сохраняется) */
@@ -119,6 +126,8 @@ html.d-lock, html.d-lock body { overflow: hidden; }
 .d-empty-ufo span { font-size: 62px; animation: dFloat 3s ease-in-out infinite; filter: drop-shadow(0 0 22px rgba(0,229,255,0.6)); position: relative; z-index: 1; margin-top: -26px; }
 .d-empty-ufo i { position: absolute; bottom: 0; left: 50%; width: 110px; height: 70px; transform: translateX(-50%); background: linear-gradient(180deg, rgba(198,255,61,0.45), transparent); clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%); animation: dBeam 3s ease-in-out infinite; filter: blur(1px); }
 .d-empty b { display: block; font-family: var(--display); font-weight: 900; text-transform: uppercase; font-size: clamp(20px, 6vw, 30px); line-height: 1; letter-spacing: -0.03em; margin: 8px 0; }
+/* пустой результат фильтров на экране — FAB «Скрутить» прячется, чтобы не закрывать заголовок и кнопку сброса */
+body.d-empty-in .fab { transform: translateY(140%); }
 .d-empty p { color: var(--mute); margin: 0 0 18px; font-size: 14px; }
 
 /* ——— хиты недели ——— */
@@ -137,9 +146,11 @@ html.d-lock, html.d-lock body { overflow: hidden; }
 .d-hit-art > img { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); object-fit: cover; border-radius: 19px; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.1); }
 .d-hit-art > canvas { width: 94%; height: 94%; margin-top: -4%; }
 .d-hit-art::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 55%, rgba(14,10,21,0.85)); }
-.d-rank { position: absolute; left: 12px; bottom: -16px; z-index: 2; font-family: var(--display); font-weight: 900; font-size: 92px; line-height: 1; letter-spacing: -0.07em; color: transparent;
-  -webkit-text-stroke: 2px rgba(255,247,214,0.92); text-shadow: 0 0 28px rgba(255,63,164,0.55); pointer-events: none; }
-.d-hit:first-child .d-rank { -webkit-text-stroke-color: #ffd23f; text-shadow: 0 0 30px rgba(255,210,63,0.6); }
+/* контурные цифры: SVG-кромка из outline.js (--ow/--oc/--og); без JS — заливка фоном + paint-order */
+.d-rank { position: absolute; left: 12px; bottom: -16px; z-index: 2; font-family: var(--display); font-weight: 900; font-size: 92px; line-height: 1; letter-spacing: -0.07em; pointer-events: none;
+  --ow: 2px; --oc: rgba(255,247,214,0.95); --og: drop-shadow(0 0 14px rgba(255,63,164,0.6));
+  color: #0e0a15; -webkit-text-stroke: 4px var(--oc); paint-order: stroke fill; text-shadow: 0 0 28px rgba(255,63,164,0.55); }
+.d-hit:first-child .d-rank { --oc: #ffd23f; --og: drop-shadow(0 0 16px rgba(255,210,63,0.6)); }
 .d-crown { position: absolute; top: 12px; right: 12px; z-index: 2; font-family: var(--mono); font-weight: 800; font-size: 11px; padding: 4px 8px; border-radius: 8px; color: #1a0f00;
   background: linear-gradient(135deg, #ffe680, #ffb23d); box-shadow: 0 0 22px rgba(255,210,63,0.55); }
 .d-hit-art .tag { position: absolute; top: 14px; left: 14px; z-index: 2; backdrop-filter: blur(6px); }
@@ -169,7 +180,7 @@ html.d-lock, html.d-lock body { overflow: hidden; }
 .d-qtile::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,0.13) 50%, transparent 65%); transform: translateX(-100%); animation: dSheen 5s ease-in-out infinite 1s; }
 .d-qtile .kicker { color: var(--moon); opacity: 0.85; }
 .d-qtile-t { font-family: var(--display); font-weight: 900; text-transform: uppercase; font-size: clamp(30px, 8.6vw, 60px); line-height: 0.9; letter-spacing: -0.045em; text-shadow: 0 4px 30px rgba(0,0,0,0.35); }
-.d-qtile-t em { font-style: normal; color: transparent; -webkit-text-stroke: 1.6px var(--ink); }
+.d-qtile-t em { font-style: normal; --ow: 1.6px; --oc: var(--ink); color: #140b1d; -webkit-text-stroke: 3.2px var(--ink); paint-order: stroke fill; }
 .d-qtile-orb b small { font-size: 0.55em; }
 .d-qtile-p { max-width: 64%; color: #ecdff8; font-size: 14px; line-height: 1.4; }
 .d-qtile .btn { height: 46px; margin-top: 6px; pointer-events: none; }
@@ -187,6 +198,10 @@ html.d-lock, html.d-lock body { overflow: hidden; }
 
 /* ——— SOLD OUT ——— */
 .card.d-sold .art > canvas, .card.d-sold .art img { filter: grayscale(1) brightness(0.5) contrast(1.1); }
+/* закончилось: вся карточка серая, единственный акцент — штамп SOLD OUT */
+.card.d-sold .tag, .card.d-sold .thc, .card.d-sold .ph-live { filter: grayscale(1); opacity: 0.5; }
+.card.d-sold.has-ph .art::before, .card.d-sold.has-ph .ph-frame::after { box-shadow: none; }
+.card.d-sold.has-ph .ph-frame { box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08); }
 .card.d-sold .meta { opacity: 0.5; }
 .card.d-sold .add { background: rgba(255,255,255,0.08); color: var(--mute); }
 .card.d-sold:hover { border-color: rgba(255,63,164,0.35); }
@@ -353,9 +368,10 @@ body.d-tray-on .foot { padding-bottom: 190px; }
 .dq-in.dq-rin { justify-content: flex-start; padding-top: 18px; padding-bottom: calc(36px + var(--safe-b)); }
 .dq-res .kicker { opacity: 1; transform: none; }
 /* длинное слово в персоне уменьшает кегль, чтобы не вылезать за край */
+html:lang(ru) .dq-h { line-height: 0.96; }
 .dq-per { margin: 10px 0 12px; font-size: min(clamp(46px, 13.4vw, 124px), calc((min(100vw, 1040px) - 44px) / var(--n, 6) / 1.08)); }
 .dq-per .dq-g { background: linear-gradient(100deg, #fff 0%, var(--p1) 45%, var(--p2) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 0 26px color-mix(in srgb, var(--p1) 55%, transparent)); }
-.dq-per .dq-o { color: transparent; -webkit-text-stroke: 2px var(--ink); text-shadow: 0 0 34px color-mix(in srgb, var(--p2) 60%, transparent); }
+.dq-per .dq-o { --ow: 2px; --oc: var(--ink); --og: drop-shadow(0 0 18px color-mix(in srgb, var(--p2) 60%, transparent)); color: #07050b; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 0 34px color-mix(in srgb, var(--p2) 60%, transparent); }
 .dq-res .dq-h { opacity: 1; transform: none; animation: dRise .8s cubic-bezier(.2,.8,.2,1) .1s both; }
 .dq-lead { color: #ecdff8; font-size: 16px; line-height: 1.45; max-width: 560px; margin: 0; animation: dIn .6s .25s both; }
 .dq-ans { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; animation: dIn .6s .35s both; }

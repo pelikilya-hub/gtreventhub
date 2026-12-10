@@ -1,7 +1,7 @@
 import { STRAINS, PRODUCTS, CATS, TERPS, EFFECTS, COMMUNITY, FEEL, WEIGHTS, METHODS, SIZES, PAPERS, WRAPS, FILTERS, ADDONS, TOPPINGS, ROLL_FEE } from "./data.js";
 import { budThumb, getModel, renderBud, hasThumb } from "./bud.js";
 import { productArt } from "./art.js";
-import { L, lang, T, tr, $, el, baht, strainById, buzz, fmtG, toast, setLang, extendLang, on, emit, api, markReady, reducedMotion, canvasDpr, idle } from "./core.js";
+import { L, lang, T, tr, $, el, baht, strainById, buzz, fmtG, toast, setLang, extendLang, on, emit, api, markReady, reducedMotion, canvasDpr, idle, readJSON, readStr, store, esc } from "./core.js";
 import { RollScene, drawPreview, drawJoint, paperTexture, drawBowl, Smoke } from "./roll.js";
 import { lazyArt, cachedRender, whenNear } from "./thumbs.js";
 
@@ -21,8 +21,10 @@ const glowOf = (item) => {
 };
 
 // ——— корзина ———
-let cart = JSON.parse(localStorage.getItem("stone.cart") || "[]");
-const saveCart = () => { localStorage.setItem("stone.cart", JSON.stringify(cart)); $("#cartN").textContent = cart.reduce((a, c) => a + c.qty, 0); emit("cart:changed", cart); };
+// из localStorage берём только целые строки корзины: битая запись не должна ронять меню
+const okLine = (c) => c && typeof c === "object" && typeof c.key === "string" && typeof c.name === "string" && Number.isFinite(c.price) && c.price >= 0 && Number.isInteger(c.qty) && c.qty > 0 && (c.kind !== "j" || (c.spec && typeof c.spec === "object"));
+let cart = readJSON("stone.cart", [], Array.isArray).filter(okLine).map((c) => (c.kind === "j" ? { ...c, spec: cleanSpec(c.spec) } : c));
+const saveCart = () => { store("stone.cart", cart); $("#cartN").textContent = cart.reduce((a, c) => a + c.qty, 0); emit("cart:changed", cart); };
 function addToCart(item) {
   const same = cart.find((c) => c.key === item.key);
   if (same) same.qty += 1; else cart.push({ ...item, qty: 1 });
@@ -358,6 +360,28 @@ function openMacro(it, opts = {}) {
   const target = { S: M.S0 * 2.6, cx: M.w / 2 + 0.05 * M.S0 * 2.6, cy: M.h * 0.48 + 0.08 * M.S0 * 2.6 };
   M.introT = setTimeout(() => animateTo(target, 1400), 350);
 }
+// новый размер окна: подложка и масштаб заново, точка в центре экрана остаётся в центре
+function refitMacro() {
+  const ow = M.w, oh = M.h;
+  if (!ow || (ow === innerWidth && oh === innerHeight)) return;
+  cancelAnimationFrame(M.anim); clearTimeout(M.introT); clearTimeout(M.timer);
+  const z = M.S / M.S0, u = (ow / 2 - M.cx) / M.S, v = (oh / 2 - M.cy) / M.S;
+  const cv = $("#macroCv");
+  M.dpr = canvasDpr(innerWidth, innerHeight, { budget: 2.6e6 });
+  M.w = innerWidth; M.h = innerHeight;
+  cv.width = Math.round(M.w * M.dpr); cv.height = Math.round(M.h * M.dpr);
+  if (M.mode === "photo" && M.img) {
+    M.S0 = Math.min(M.h, M.w / M.ar);
+    M.minS = M.S0 * 0.9; M.maxS = Math.max(M.S0 * 3, (M.img.naturalHeight / M.dpr) * 1.6);
+  } else {
+    M.S0 = Math.min(M.w, M.h) * 0.82;
+    M.minS = M.S0 * 0.8; M.maxS = M.S0 * 16;
+  }
+  M.S = Math.max(M.minS, Math.min(M.maxS, M.S0 * z));
+  M.cx = M.w / 2 - u * M.S; M.cy = M.h / 2 - v * M.S;
+  M.snap = null;
+  fullRender();
+}
 function closeMacro() { $("#macro").classList.remove("on"); cancelAnimationFrame(M.anim); clearTimeout(M.introT); if (!$("#sheet").classList.contains("on")) document.body.classList.remove("lock"); emit("macro:close"); }
 // фото не уезжает за край экрана
 function clampPhoto() {
@@ -483,8 +507,31 @@ function bindMacro() {
 }
 
 // ——— конструктор ———
-const defaultSpec = () => ({ strains: [], method: "cone", size: "ks", sizeAuto: true, paper: "hemp", filter: "crutch", addons: [], toppings: [], tobacco: 30 });
-let spec = JSON.parse(localStorage.getItem("stone.spec") || "null") || defaultSpec();
+function defaultSpec() { return { strains: [], method: "cone", size: "ks", sizeAuto: true, paper: "hemp", filter: "crutch", addons: [], toppings: [], tobacco: 30 }; }
+// сохранённый/чужой рецепт → валидный: недостающие поля по умолчанию, неизвестные сорта
+// (сняты с меню) и опции выбрасываем — иначе blend()/recap/скрутка падают на undefined
+function cleanSpec(o) {
+  const d = defaultSpec();
+  if (!o || typeof o !== "object") return d;
+  const has = (arr, id) => arr.some((x) => x.id === id);
+  const s = { ...d };
+  s.method = has(METHODS, o.method) ? o.method : d.method;
+  s.size = has(SIZES, o.size) ? o.size : d.size;
+  s.sizeAuto = typeof o.sizeAuto === "boolean" ? o.sizeAuto : d.sizeAuto;
+  s.paper = has(s.method === "blunt" ? WRAPS : PAPERS, o.paper) ? o.paper : s.method === "blunt" ? WRAPS[0].id : d.paper;
+  s.filter = has(FILTERS, o.filter) ? o.filter : d.filter;
+  const t = Math.round(+o.tobacco);
+  s.tobacco = Number.isFinite(t) ? Math.min(70, Math.max(10, t)) : d.tobacco;
+  const seen = new Set();
+  s.strains = (Array.isArray(o.strains) ? o.strains : [])
+    .filter((x) => x && strainById(x.id) && !seen.has(x.id) && seen.add(x.id))
+    .slice(0, 4)
+    .map((x) => ({ id: x.id, g: Math.min(2, Math.max(0.1, Math.round((+x.g || 0.5) * 10) / 10)) }));
+  s.addons = [...new Set(Array.isArray(o.addons) ? o.addons : [])].filter((id) => has(ADDONS, id));
+  s.toppings = [...new Set(Array.isArray(o.toppings) ? o.toppings : [])].filter((id) => has(TOPPINGS, id));
+  return s;
+}
+let spec = cleanSpec(readJSON("stone.spec", null));
 let step = 0;
 const isBong = () => spec.method === "bong";
 const skipStep = (i) => isBong() && (i === 2 || i === 3 || i === 5);
@@ -497,7 +544,7 @@ function openBuilder(opts = {}) {
     }
     step = 0;
   }
-  if (opts.preset) { spec = { ...defaultSpec(), ...JSON.parse(JSON.stringify(opts.preset)) }; step = opts.step ?? 6; }
+  if (opts.preset) { spec = cleanSpec(opts.preset); step = opts.step ?? 6; }
   $("#builder").classList.add("on");
   document.body.classList.add("lock");
   renderBuilder();
@@ -505,7 +552,7 @@ function openBuilder(opts = {}) {
 }
 function closeBuilder() { $("#builder").classList.remove("on"); document.body.classList.remove("lock"); }
 
-function weedG() { return spec.strains.reduce((a, s) => a + s.g, 0); }
+function weedG() { return spec.strains.reduce((a, s) => a + (strainById(s.id) ? s.g : 0), 0); }
 function extraG() { return spec.addons.reduce((a, id) => a + (ADDONS.find((x) => x.id === id)?.g || 0), 0); }
 function tobaccoG() { return spec.method === "spliff" ? (weedG() * spec.tobacco) / (100 - spec.tobacco) : 0; }
 function fillG() { return weedG() + extraG() + tobaccoG(); }
@@ -542,7 +589,8 @@ function blend() {
   const terp = {}, fx = {};
   let sat = 0;
   for (const s of spec.strains) {
-    const st = strainById(s.id); const w = s.g / total;
+    const st = strainById(s.id); if (!st) continue;
+    const w = s.g / total;
     sat += st.sativa * w;
     for (const [k, v] of Object.entries(st.terps)) terp[k] = (terp[k] || 0) + v * w;
     st.effects.forEach((e, i) => (fx[e] = (fx[e] || 0) + w * (4 - i)));
@@ -565,7 +613,7 @@ function jointName() {
 function renderBuilder() {
   if (skipStep(step)) step = Math.min(6, step + 1);
   autoSize();
-  localStorage.setItem("stone.spec", JSON.stringify(spec));
+  store("stone.spec", spec);
   const steps = T("steps");
   $("#bSteps").innerHTML = steps.map((n, i) => `<button class="stp${i === step ? " on" : ""}${i < step && !skipStep(i) ? " ok" : ""}${skipStep(i) ? " skip" : ""}" data-s="${i}"><i>0${i + 1}</i>${n}</button>`).join("");
   $("#bSteps").querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { const s = +b.dataset.s; if (skipStep(s)) return; if (s > 0 && !spec.strains.length) return toast(T("needStrain")); step = s; renderBuilder(); }));
@@ -580,7 +628,7 @@ function renderBuilder() {
 }
 function updateSummary() {
   autoSize();
-  localStorage.setItem("stone.spec", JSON.stringify(spec));
+  store("stone.spec", spec);
   requestAnimationFrame(() => drawPreview($("#bPrev"), spec));
   $("#bPrice").textContent = baht(price());
   const sz = SIZES.find((x) => x.id === spec.size);
@@ -633,7 +681,8 @@ function stepMethod(B) {
   }, (b, o) => {
     const c = el("canvas", { class: "mini" });
     b.appendChild(c);
-    requestAnimationFrame(() => drawPreview(c, { ...spec, method: o.id, paper: o.id === "blunt" ? "leaf" : spec.method === "blunt" ? "hemp" : spec.paper, toppings: [], size: "ks" }));
+    c._spec = { ...spec, method: o.id, paper: o.id === "blunt" ? "leaf" : spec.method === "blunt" ? "hemp" : spec.paper, toppings: [], size: "ks" };
+    requestAnimationFrame(() => drawPreview(c, c._spec));
   });
   if (!isBong()) {
     B.insertAdjacentHTML("beforeend", `<div class="lbl">${T("size")}</div>`);
@@ -681,7 +730,7 @@ function stepToppings(B) {
 function recapRows() {
   const nm = (arr, id) => { const o = arr.find((x) => x.id === id); return o ? o[lang] || o.name : "—"; };
   const rows = [
-    [T("steps")[0], spec.strains.map((s) => `${strainById(s.id).name} ${fmtG(s.g)}${T("grams")}`).join(" + ") || "—"],
+    [T("steps")[0], spec.strains.filter((s) => strainById(s.id)).map((s) => `${strainById(s.id).name} ${fmtG(s.g)}${T("grams")}`).join(" + ") || "—"],
     [T("steps")[1], nm(METHODS, spec.method) + (isBong() ? "" : " · " + SIZES.find((x) => x.id === spec.size).name) + (spec.method === "spliff" ? ` · ${spec.tobacco}% tob.` : "")],
   ];
   if (!isBong()) {
@@ -731,9 +780,9 @@ function startRoll() {
 }
 function closeStage() { scene && scene.destroy(); scene = null; $("#stage").classList.remove("on"); }
 function showResult(sp) {
-  $("#sSkip").style.display = "none";
   const R = $("#sRes");
   const lv = level(), b = blend(), name = jointName(), p = price();
+  $("#sSkip").style.display = "none"; // прячем только когда есть чем заменить
   R.innerHTML = `<div class="name"><small>STONE SHOP · ${fmtG(fillG())} ${T("grams")} · THC ≈ ${Math.round(thcMg())} mg</small>${name}</div>
    <div class="level"><div class="pl">${["🌍", "🌙", "🔴", "🪐", "🌌"].map((e, i) => `<i class="${i <= lv ? "on" : ""}">${e}</i>`).join("")}</div><b>${T("strength")}: ${T("lvl")[lv]}</b></div>
    <div class="fx-row">${b.fx.map((e) => `<span class="chip">${EFFECTS[e].e} ${EFFECTS[e][lang]}</span>`).join("")}</div>
@@ -771,46 +820,50 @@ function openCart() {
   const total = cart.reduce((a, c) => a + c.price * c.qty, 0);
   D.innerHTML = `<div class="hd"><h3>${T("cart")}</h3><button class="pill" id="dX">✕</button></div>
     <div class="items">${cart.length ? "" : `<div class="empty"><b>🌙</b>${T("empty")}<br><small>${T("emptyS")}</small></div>`}</div>
-    ${cart.length ? `<div class="ft"><div class="tot"><span>${T("total")}</span><b>${baht(total)}</b></div><input class="field" id="tbl" placeholder="${T("table")}" value="${localStorage.getItem("stone.table") || ""}"><button class="btn lime wide" id="dOrder">${T("order")}</button></div>` : ""}`;
+    ${cart.length ? `<div class="ft"><div class="tot"><span>${T("total")}</span><b>${baht(total)}</b></div><input class="field" id="tbl" placeholder="${esc(T("table"))}"><button class="btn lime wide" id="dOrder">${T("order")}</button></div>` : ""}`;
+  const tblIn = $("#tbl", D);
+  if (tblIn) tblIn.value = readStr("stone.table"); // свойством, не в разметку: имя столика — свободный текст
   const list = $(".items", D);
   cart.forEach((c, i) => {
     const row = el("div", { class: "ci" });
     const cv = el("canvas"); cv.width = cv.height = 112;
     const g = cv.getContext("2d");
     if (c.kind === "j") {
-      if (c.spec.method === "bong") drawBowl(g, c.spec, { x: 56, y: 50, s: 28, fill: 1 });
-      else drawJoint(g, c.spec, { x: 56, y: 56, k: 0.75, angle: -0.6, appear: 1 });
+      try {
+        if (c.spec.method === "bong") drawBowl(g, c.spec, { x: 56, y: 50, s: 28, fill: 1 });
+        else drawJoint(g, c.spec, { x: 56, y: 56, k: 0.75, angle: -0.6, appear: 1 });
+      } catch (e) { console.warn(e); }
     } else {
       const it = strainById(c.id) || PRODUCTS.find((p) => p.id === c.id);
       if (it) g.drawImage(it.bud ? budThumb(it, 112) : productArt(it, 112), 0, 0);
     }
     row.appendChild(cv);
-    row.insertAdjacentHTML("beforeend", `<div><div class="nm">${c.name}</div><div class="sm">${c.sub ? c.sub.slice(0, 90) + "<br>" : ""}${baht(c.price)}</div></div><div class="qty"><button data-a="-">−</button><span>${c.qty}</span><button data-a="+">+</button></div>`);
+    row.insertAdjacentHTML("beforeend", `<div><div class="nm">${esc(c.name)}</div><div class="sm">${c.sub ? esc(c.sub.slice(0, 90)) + "<br>" : ""}${baht(c.price)}</div></div><div class="qty"><button data-a="-">−</button><span>${c.qty}</span><button data-a="+">+</button></div>`);
     row.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => { c.qty += b.dataset.a === "+" ? 1 : -1; if (c.qty <= 0) cart.splice(i, 1); saveCart(); openCart(); }));
     list.appendChild(row);
   });
   $("#dX").onclick = closeCart;
   const o = $("#dOrder");
   if (o) o.onclick = () => {
-    const tbl = $("#tbl").value.trim();
-    localStorage.setItem("stone.table", tbl);
+    const tbl = $("#tbl").value.trim().slice(0, 40);
+    store("stone.table", tbl);
     const no = String(Math.floor(100 + Math.random() * 900));
-    const orders = JSON.parse(localStorage.getItem("stone.orders") || "[]");
+    const orders = readJSON("stone.orders", [], Array.isArray);
     orders.unshift({ no, tbl, at: Date.now(), cart, total });
-    localStorage.setItem("stone.orders", JSON.stringify(orders.slice(0, 30)));
-    showTicket(no, tbl, total);
+    store("stone.orders", orders.slice(0, 30));
+    showTicket(orders[0]);
     emit("order:placed", orders[0]);
     cart = []; saveCart(); closeCart();
   };
   D.classList.add("on"); $("#ov").classList.add("on"); document.body.classList.add("lock");
 }
 function closeCart() { $("#drawer").classList.remove("on"); if (!$("#sheet").classList.contains("on")) { $("#ov").classList.remove("on"); document.body.classList.remove("lock"); } }
-function showTicket(no, tbl, total) {
-  const orders = JSON.parse(localStorage.getItem("stone.orders") || "[]");
-  const o = orders[0];
+function showTicket(o) {
+  const { no, tbl, total } = o;
   const K = $("#ticket");
-  K.innerHTML = `<div class="tk"><div class="mono" style="font-size:11px;letter-spacing:.2em">STONE SHOP · ${T("tkTitle").toUpperCase()}</div><div class="no">#${no}</div><div style="font-weight:700">${tbl || ""}</div><hr>${o.cart.map((c) => `<div class="ln"><span>${c.qty}× ${c.name}</span><span>${baht(c.price * c.qty)}</span></div>`).join("")}<hr><div class="ln" style="font-weight:800;font-size:16px"><span>${T("total")}</span><span>${baht(total)}</span></div><p style="font-size:13px">${T("tkShow")}</p><button class="btn wide" style="background:#140f1c;color:#fff" id="tkX">${T("tkClose")}</button></div>`;
+  K.innerHTML = `<div class="tk"><div class="mono" style="font-size:11px;letter-spacing:.2em">STONE SHOP · ${T("tkTitle").toUpperCase()}</div><div class="no">#${esc(no)}</div><div style="font-weight:700">${esc(tbl)}</div><hr>${o.cart.map((c) => `<div class="ln"><span>${c.qty}× ${esc(c.name)}</span><span>${baht(c.price * c.qty)}</span></div>`).join("")}<hr><div class="ln" style="font-weight:800;font-size:16px"><span>${T("total")}</span><span>${baht(total)}</span></div><p style="font-size:13px">${T("tkShow")}</p><button class="btn wide" style="background:#140f1c;color:#fff" id="tkX">${T("tkClose")}</button></div>`;
   K.classList.add("on");
+  K.scrollTop = 0;
   $("#tkX").onclick = () => K.classList.remove("on");
 }
 
@@ -852,7 +905,19 @@ function init() {
   // FAB появляется после героя
   const fab = $("#fab");
   addEventListener("scroll", () => fab.classList.toggle("on", scrollY > innerHeight * 0.7), { passive: true });
-  addEventListener("resize", () => { if (scene) scene.resize(); });
+  // поворот/ресайз: сцена — сразу, макро и превью конструктора — после паузы (без растянутых подложек)
+  let rzT = 0;
+  addEventListener("resize", () => {
+    if (scene) scene.resize();
+    clearTimeout(rzT);
+    rzT = setTimeout(() => {
+      if ($("#macro").classList.contains("on")) refitMacro();
+      if ($("#builder").classList.contains("on")) {
+        drawPreview($("#bPrev"), spec);
+        document.querySelectorAll("#bBody canvas.mini").forEach((c) => c._spec && drawPreview(c, c._spec));
+      }
+    }, 150);
+  });
   Object.assign(api, { openSheet, closeSheet, openMacro, closeMacro, openBuilder, closeBuilder, closeStage, addToCart, openCart, closeCart, getSpec: () => spec, jointName, price, thcMg, level, blend, recapRows, startRoll, buildMenu, applyLang, getCart: () => cart });
   markReady();
   const route = () => { if (location.hash === "#roll") openBuilder(); emit("route", location.hash); };

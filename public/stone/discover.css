@@ -22,6 +22,9 @@ html.d-lock, html.d-lock body { overflow: hidden; }
 .d-sp-field input::placeholder { color: rgba(169,156,189,0.75); font-weight: 500; }
 .d-sp-field input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
 .d-sp-clr { flex: none; width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,0.08); font-size: 12px; color: var(--mute); }
+.d-sp-clr.off { visibility: hidden; }
+/* закрытые оверлеи не ловят касания ни сами, ни детьми (плавное затухание сохраняется) */
+.d-sp:not(.on), .d-sp:not(.on) *, .dq:not(.on), .dq:not(.on) *, .d-cs:not(.on), .d-cs:not(.on) * { pointer-events: none !important; }
 .d-sp-x { flex: none; font-weight: 700; font-size: 14px; color: var(--mute); padding: 8px 2px; }
 .d-sp-body { position: relative; flex: 1; overflow-y: auto; width: 100%; max-width: 760px; margin: 0 auto; padding: 2px 16px calc(40px + var(--safe-b)); overscroll-behavior: contain; }
 .d-sp-sec { margin-top: 14px; }
@@ -344,6 +347,7 @@ body.d-tray-on .foot { padding-bottom: 190px; }
 .dq-foot .arrow { width: 46px; height: 46px; background: rgba(7,5,11,0.4); backdrop-filter: blur(8px); transition: background .25s, color .25s, box-shadow .25s; }
 .dq-next.ready { background: var(--lime); color: #0b0710; border-color: transparent; box-shadow: 0 0 22px rgba(198,255,61,0.55); }
 .dq.at-res .dq-foot { display: none; }
+.dq-foot .dq-prev.off { visibility: hidden; }
 
 /* результат */
 .dq-in.dq-rin { justify-content: flex-start; padding-top: 18px; padding-bottom: calc(36px + var(--safe-b)); }

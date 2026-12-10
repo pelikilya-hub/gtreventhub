@@ -68,7 +68,24 @@ export const L = {
     community: "What smokers say", reviews: "reviews", feel: "They feel", neg: "Side effects", refNote: "reviews for the parent line", medTHC: "worldwide median THC", ourTHC: "our batch",
   },
 };
-export let lang = localStorage.getItem("stone.lang") || ((navigator.language || "ru").startsWith("ru") ? "ru" : "en");
+// Безопасное чтение localStorage: битый JSON, чужой тип или запрет хранилища → fallback.
+// check(v) — проверка формы (Array.isArray и т.п.); не прошла — тоже fallback.
+export function readJSON(key, fallback, check) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw == null) return fallback;
+    const v = JSON.parse(raw);
+    return v != null && (!check || check(v)) ? v : fallback;
+  } catch { return fallback; }
+}
+export const readStr = (key, d = "") => { try { return localStorage.getItem(key) ?? d; } catch { return d; } };
+export const store = (key, v) => { try { localStorage.setItem(key, typeof v === "string" ? v : JSON.stringify(v)); } catch {} };
+// HTML-экранирование для шаблонов с пользовательским текстом
+export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// язык — только известный (ru/en), иначе по браузеру
+const storedLang = readStr("stone.lang");
+export let lang = L[storedLang] ? storedLang : (navigator.language || "ru").startsWith("ru") ? "ru" : "en";
 export const T = (k) => L[lang][k] ?? L.ru[k] ?? k;
 export const tr = (o) => (o && typeof o === "object" ? o[lang] ?? o.ru : o);
 export const $ = (s, r = document) => r.querySelector(s);
@@ -87,8 +104,9 @@ export function toast(msg) {
 }
 
 export function setLang(l) {
+  if (!L[l]) return;
   lang = l;
-  localStorage.setItem("stone.lang", l);
+  store("stone.lang", l);
   emit("lang", l);
 }
 export function extendLang(dict) {
@@ -130,7 +148,10 @@ const layerDefs = [];
 export const layers = []; // открытые: { el, def, back — куда вернуть фокус, z, t }
 export const FOCUSABLE = 'button:not([disabled]),[href],input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 const AUTO = '[role="dialog"][aria-modal="true"],[data-layer]';
-let guard = false, skipPop = 0, unguardT = 0, lastHit = null;
+// guard — мы стоим на своей защитной записи; backPending — наш history.back() ещё в пути.
+// Запись помечена токеном вкладки: back() зовём, только если текущая запись — наша.
+const GID = Math.random().toString(36).slice(2, 10);
+let guard = false, backPending = false, unguardT = 0, lastHit = null;
 const defOf = (n) => layerDefs.find((d) => n.matches(d.sel)) || (n.matches(AUTO) ? {} : null);
 const layerOpen = (n, d) => n.isConnected && (d.isOpen ? d.isOpen(n) : n.classList.contains("on"));
 export const topLayer = () => layers.reduce((a, b) => (!a || b.z > a.z || (b.z === a.z && b.t >= a.t) ? b : a), null);
@@ -179,12 +200,27 @@ export function closeLayer(l = topLayer()) {
 }
 function syncGuard() {
   clearTimeout(unguardT);
-  if (layers.length && !guard) { guard = true; history.pushState({ ...(history.state || {}), stoneLayer: 1 }, ""); }
-  // закрыли кнопкой — убираем свою запись; пауза ловит «закрыл одно → сразу открыл другое»
-  else if (!layers.length && guard) unguardT = setTimeout(() => { if (!layers.length && guard) { guard = false; skipPop++; history.back(); } }, 80);
+  if (layers.length) {
+    // свой back() ещё не долетел: pushState сейчас лёг бы не туда — дождёмся popstate
+    if (backPending || guard) return;
+    guard = true;
+    history.pushState({ ...(history.state || {}), stoneLayer: GID }, "");
+  } else if (guard) {
+    // закрыли кнопкой — убираем свою запись; пауза ловит «закрыл одно → сразу открыл другое»
+    unguardT = setTimeout(() => {
+      if (layers.length || !guard) return;
+      guard = false;
+      // сверху чужая запись (хеш, другой модуль) — не уходим назад, иначе вылетим со страницы
+      if (history.state?.stoneLayer !== GID) return;
+      backPending = true;
+      history.back();
+    }, 80);
+  }
 }
 addEventListener("popstate", () => {
-  if (skipPop) { skipPop--; return; }
+  if (backPending) { backPending = false; if (layers.length) syncGuard(); return; }
+  // вернулись НА свою защитную запись (назад с хеша поверх неё) — слой не трогаем
+  if (history.state?.stoneLayer === GID) { guard = true; return; }
   if (!guard) return;
   guard = false;
   closeLayer();

@@ -7,7 +7,7 @@
 // Встраивается через шину (menu:rendered — заново после смены языка), app.js не трогает.
 // Отладка: ?soldout=gelato-41,c-mojito — пометить позиции как закончившиеся.
 import { STRAINS, PRODUCTS, CATS, TERPS, EFFECTS, COMMUNITY, FEEL } from "./data.js";
-import { lang, T, tr, $, el, baht, buzz, toast, extendLang, on, onReady, api } from "./core.js";
+import { lang, T, tr, $, el, baht, buzz, toast, extendLang, on, onReady, api, readJSON } from "./core.js";
 import { budThumb } from "./bud.js";
 import { productArt } from "./art.js";
 
@@ -259,7 +259,7 @@ function mark(s, toks, clip = 0) {
   return (lo ? "…" : "") + esc(s.slice(lo, at)) + "<mark>" + esc(s.slice(at, at + len)) + "</mark>" + esc(s.slice(at + len, hi)) + (hi < s.length ? "…" : "");
 }
 
-const S = { q: "", recent: JSON.parse(localStorage.getItem("stone.recent") || "[]") };
+const S = { q: "", recent: readJSON("stone.recent", [], Array.isArray).filter((x) => typeof x === "string").slice(0, 6) };
 function searchEl() {
   let d = $("#dSearch");
   if (d) return d;
@@ -325,7 +325,7 @@ function resultRow(r, toks) {
 function renderResults() {
   const body = $("#dSearch .d-sp-body");
   if (!body) return;
-  $("#dSearch .d-sp-clr").style.visibility = S.q ? "visible" : "hidden";
+  $("#dSearch .d-sp-clr").classList.toggle("off", !S.q); // классом: inline visible пробил бы скрытую панель
   const q = S.q.trim();
   body.innerHTML = "";
   if (!q) {
@@ -373,12 +373,31 @@ function injectSearchBtn() {
 }
 
 /* ════════════════ ФИЛЬТРЫ ШИШЕК ════════════════ */
-const RNG = { thc: [Math.min(...STRAINS.map((s) => s.thc)), Math.max(...STRAINS.map((s) => s.thc))], price: [Math.min(...STRAINS.map((s) => s.price)), Math.max(...STRAINS.map((s) => s.price))] };
+// границы ползунков — из текущих STRAINS; пульт меняет цены на лету, поэтому пересчитываем (syncRng)
+const span = (k) => [Math.min(...STRAINS.map((s) => s[k])), Math.max(...STRAINS.map((s) => s[k]))];
+const RNG = { thc: span("thc"), price: span("price") };
 const F = { type: "", fx: new Set(), thc: [...RNG.thc], price: [...RNG.price], sort: "", dir: 1, open: false };
 const fxCache = new Map(STRAINS.map((s) => [s.id, fxSet(s)]));
 const passBase = (s, skip) => (skip === "type" || !F.type || s.type === F.type) && s.thc >= F.thc[0] && s.thc <= F.thc[1] && s.price >= F.price[0] && s.price <= F.price[1];
 const passFx = (s, extra) => [...F.fx, ...(extra ? [extra] : [])].every((e) => fxCache.get(s.id)?.has(e));
 const match = (s) => passBase(s) && passFx(s);
+// цены/ТГК изменились: границы, что стояли на краю, едут за краем; остальные — в новые пределы
+function syncRng() {
+  let changed = false;
+  for (const k of ["thc", "price"]) {
+    const [o0, o1] = RNG[k], [n0, n1] = span(k);
+    if (o0 === n0 && o1 === n1) continue;
+    changed = true;
+    const lo = F[k][0] <= o0 ? n0 : Math.min(n1, Math.max(n0, F[k][0]));
+    const hi = F[k][1] >= o1 ? n1 : Math.min(n1, Math.max(lo, F[k][1]));
+    RNG[k] = [n0, n1];
+    F[k] = [lo, hi];
+  }
+  // панель уже стоит — перерисуем ползунки и гистограмму под новые пределы
+  const box = changed && $(".d-fbar .d-ranges > div");
+  if (box) box.innerHTML = rangeHTML("thc", T("thc"), "%") + rangeHTML("price", T("dPrice"), " ฿");
+  return changed;
+}
 const isDirty = () => F.type || F.fx.size || F.thc[0] !== RNG.thc[0] || F.thc[1] !== RNG.thc[1] || F.price[0] !== RNG.price[0] || F.price[1] !== RNG.price[1] || F.sort;
 const SORTS = {
   rating: (a, b) => byRating(a, b),
@@ -437,17 +456,17 @@ function injectFilters(sec) {
     buzz();
     applyFilters();
   });
-  bar.querySelectorAll(".d-range").forEach((r) => {
+  // делегирование: ползунки перерисовываются при смене цен (syncRng), слушатель остаётся
+  bar.addEventListener("input", (e) => {
+    const r = e.target.closest(".d-range");
+    if (!r) return;
     const k = r.dataset.k, [i0, i1] = r.querySelectorAll("input");
-    const upd = (e) => {
-      let a = +i0.value, b = +i1.value;
-      if (a > b) { if (e.target === i0) a = b; else b = a; i0.value = a; i1.value = b; }
-      F[k] = [a, b];
-      syncBar();
-      clearTimeout(r._t);
-      r._t = setTimeout(applyFilters, 90);
-    };
-    i0.addEventListener("input", upd); i1.addEventListener("input", upd);
+    let a = +i0.value, b = +i1.value;
+    if (a > b) { if (e.target === i0) a = b; else b = a; i0.value = a; i1.value = b; }
+    F[k] = [a, b];
+    syncBar();
+    clearTimeout(bar._t);
+    bar._t = setTimeout(applyFilters, 90);
   });
   empty.addEventListener("click", (e) => { if (e.target.closest("button")) resetFilters(); });
 }
@@ -1031,7 +1050,7 @@ function goQ(i, anim = true) {
   $(".dq-n", d).textContent = i < 4 ? "0" + (i + 1) : "✓";
   $$(".dq-bars i", d).forEach((b, k) => (b.className = k < i ? "done" : k === i ? "on" : ""));
   d.classList.toggle("at-res", i === 4);
-  $(".dq-prev", d).style.visibility = i === 0 ? "hidden" : "visible";
+  $(".dq-prev", d).classList.toggle("off", i === 0);
   $(".dq-next", d).classList.toggle("ready", !!Q.ans[QK[i]]);
   const c = i === 4 ? VIBES[Q.ans.vibe]?.c || QCOL[0] : QCOL[i];
   const bl = $$(".dq-bg i", d);
@@ -1110,6 +1129,7 @@ addEventListener("scroll", () => { const t = $(".d-tray"); if (t) t.classList.to
 function injectAll() {
   const menu = $("#menu");
   if (!menu) return;
+  syncRng();
   injectSearchBtn();
   injectHeroBtn();
   const sec = $("#sec-flower");
@@ -1118,6 +1138,8 @@ function injectAll() {
   applyFilters(false);
 }
 on("menu:rendered", injectAll);
+// правки пульта (в этой или соседней вкладке): пределы фильтра — заново, сетка — заново
+on("overrides", () => { if (syncRng()) applyFilters(false); });
 onReady(injectAll);
 // язык: открытые оверлеи перерисовываем (меню пересоберёт app.js и позовёт menu:rendered)
 on("lang", () => {

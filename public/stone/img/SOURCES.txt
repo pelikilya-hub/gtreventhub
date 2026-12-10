@@ -25,6 +25,15 @@ flower-plant.jpg: «Cannabis Flower», автор bshamblen, BY 2.0 — https://
 flower-closeup.jpg: «Cannabis Flower», автор bshamblen, BY 2.0 — https://www.flickr.com/photos/23972840@N04/31000550768
 nugs-bowl.jpg: «Cannabis Nugs by @greengoatestates», автор weedporndaily, BY 2.0 — https://www.flickr.com/photos/41914486@N04/37719767645
 zookies.jpg: «File:American medical hashish(10).jpg», автор Mjpresson, BY-SA 3.0 — https://commons.wikimedia.org/w/index.php?curid=15512021
+thai-stick.jpg: «Lamb's Bread», автор Nickel Bag of Funk, BY 2.0 — https://www.flickr.com/photos/34928120@N07/4025427166
+gelato-41.jpg: «Purple Wreck», автор 420 Photography (Thomas Elliott), CC0 — https://www.flickr.com/photos/23399885@N06/5250552856
+zkittlez.jpg: «File:Purple Kush.jpg», автор Coaster420, PD — https://commons.wikimedia.org/wiki/File:Purple_Kush.jpg
+purple-punch.jpg: «Grandaddy Purple», автор Nickel Bag of Funk, BY 2.0 — https://www.flickr.com/photos/34928120@N07/3381870290
+super-lemon-haze.jpg: «Snowcap», автор Nickel Bag of Funk, BY 2.0 — https://www.flickr.com/photos/34928120@N07/3436658300
+wedding-cake.jpg: «File:Wedding Cake Cannabis Strain.jpg», автор Forcefield21, BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Wedding_Cake_Cannabis_Strain.jpg
+gorilla-glue.jpg: «File:420Natural GG-4 Bud on desk.jpg», автор HerrBlaze, BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:420Natural_GG-4_Bud_on_desk.jpg
+northern-lights.jpg: «Super Skunk», автор Nickel Bag of Funk, BY 2.0 — https://www.flickr.com/photos/34928120@N07/3651284824
+runtz.jpg: «Close-Up of a Dried Runtz Bud Rising From an Open Jar — Zamnesia», автор Zamnesia, BY 4.0 — https://www.flickr.com/photos/204873819@N03/55632181168
 
 # --- товары: stone-photos/products (scripts/stone-product-photos.py) ---
 # изменено: кроп, тон, виньетка; «дорисован знак GTR» — фирменная печать поверх фото

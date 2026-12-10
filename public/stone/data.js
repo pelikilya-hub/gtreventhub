@@ -47,7 +47,7 @@ export const STRAINS = [
     flavor: { ru: "Лемонграсс, сандал, сладкий ладан", en: "Lemongrass, sandalwood, sweet incense" },
     desc: { ru: "Та самая легенда острова: длинные воздушные колоски, светлое и чистое «головное» действие. Для рассвета на пляже и долгих разговоров.", en: "The island legend: long airy spears and a bright, clean head high. For beach sunrises and endless talks." },
     bud: { g: [96, 42, 42], purple: 0.05, pistil: "#e58a2b", frost: 0.55, shape: "fox", amber: 0.15, seed: 11 },
-    mix: "#8db04a",
+    mix: "#8db04a", ...ph("thai-stick"), photoSimilar: true,
   },
   {
     id: "gelato-41", name: "Gelato #41", origin: { ru: "Sunset Sherbet × Thin Mint GSC", en: "Sunset Sherbet × Thin Mint GSC" },
@@ -57,7 +57,7 @@ export const STRAINS = [
     flavor: { ru: "Сливочный шербет, ягоды, лаванда", en: "Creamy sherbet, berries, lavender" },
     desc: { ru: "Плотные шишки в инее с фиолетовыми прожилками. Сначала улыбка до ушей, потом мягкое тело. Топ продаж.", en: "Dense frosted nugs with purple veins. Grin first, soft body later. Best seller." },
     bud: { g: [110, 34, 32], purple: 0.55, pistil: "#f08a3c", frost: 0.92, shape: "round", amber: 0.2, seed: 41 },
-    mix: "#6f7d4a",
+    mix: "#6f7d4a", ...ph("gelato-41"), photoSimilar: true,
   },
   {
     id: "zkittlez", name: "Zkittlez", origin: { ru: "Grape Ape × Grapefruit", en: "Grape Ape × Grapefruit" },
@@ -67,7 +67,7 @@ export const STRAINS = [
     flavor: { ru: "Радуга фруктовых конфет, виноград", en: "Rainbow fruit candy, grape" },
     desc: { ru: "Конфетный аромат, который слышно через банку. Спокойный, но не вырубает.", en: "Candy nose you smell through the jar. Calm without the couch-lock." },
     bud: { g: [104, 38, 36], purple: 0.4, pistil: "#e9783a", frost: 0.8, shape: "round", amber: 0.25, seed: 7 },
-    mix: "#7a8a4f",
+    mix: "#7a8a4f", ...ph("zkittlez"), photoSimilar: true,
   },
   {
     id: "og-kush", name: "OG Kush", origin: { ru: "Classic West Coast", en: "Classic West Coast" },
@@ -87,7 +87,7 @@ export const STRAINS = [
     flavor: { ru: "Виноградный морс, черника, ваниль", en: "Grape punch, blueberry muffin, vanilla" },
     desc: { ru: "Почти чёрно-фиолетовые шишки. Десерт после ужина и путь прямо в гамак.", en: "Near black-purple buds. Dessert after dinner and a straight path to the hammock." },
     bud: { g: [280, 30, 26], purple: 0.9, pistil: "#f2a35a", frost: 0.85, shape: "round", amber: 0.35, seed: 99 },
-    mix: "#5d4a63",
+    mix: "#5d4a63", ...ph("purple-punch"), photoSimilar: true,
   },
   {
     id: "super-lemon-haze", name: "Super Lemon Haze", origin: { ru: "Lemon Skunk × Super Silver Haze", en: "Lemon Skunk × Super Silver Haze" },
@@ -97,7 +97,7 @@ export const STRAINS = [
     flavor: { ru: "Лимонная цедра, сорбет", en: "Lemon zest, sorbet" },
     desc: { ru: "Кислотно-лаймовые колоски в сахаре. Как эспрессо, только веселее.", en: "Acid-lime spears coated in sugar. Like espresso, but funnier." },
     bud: { g: [78, 58, 46], purple: 0.0, pistil: "#f3a63c", frost: 0.88, shape: "spear", amber: 0.1, seed: 23 },
-    mix: "#a6b84a",
+    mix: "#a6b84a", ...ph("super-lemon-haze"), photoSimilar: true,
   },
   {
     id: "wedding-cake", name: "Wedding Cake", origin: { ru: "Triangle Kush × Animal Mints", en: "Triangle Kush × Animal Mints" },
@@ -107,7 +107,7 @@ export const STRAINS = [
     flavor: { ru: "Ванильная глазурь, перец, тесто", en: "Vanilla frosting, pepper, dough" },
     desc: { ru: "Самая «сахарная» шишка в меню — белая от трихом. Мощный, тягучий эффект. Посмотри под макро.", en: "The sugariest nug on the menu — white with trichomes. Heavy, syrupy high. Check it under macro." },
     bud: { g: [100, 30, 34], purple: 0.25, pistil: "#e0915a", frost: 1.0, shape: "round", amber: 0.25, seed: 77 },
-    mix: "#8b9468",
+    mix: "#8b9468", ...ph("wedding-cake"),
   },
   {
     id: "blue-dream", name: "Blue Dream", origin: { ru: "Blueberry × Haze", en: "Blueberry × Haze" },
@@ -137,7 +137,7 @@ export const STRAINS = [
     flavor: { ru: "Дизель, шоколад, кофе", en: "Diesel, chocolate, coffee" },
     desc: { ru: "Смола липнет к пальцам и ножницам. Сильный — делим на троих.", en: "Resin sticks to fingers and scissors. Strong — share with friends." },
     bud: { g: [92, 40, 34], purple: 0.05, pistil: "#c9763a", frost: 0.98, shape: "round", amber: 0.4, seed: 4 },
-    mix: "#7a8a52",
+    mix: "#7a8a52", ...ph("gorilla-glue"),
   },
   {
     id: "northern-lights", name: "Northern Lights", origin: { ru: "Afghani × Thai", en: "Afghani × Thai" },
@@ -147,7 +147,7 @@ export const STRAINS = [
     flavor: { ru: "Сосна, мёд, специи", en: "Pine, honey, spice" },
     desc: { ru: "Чистая индика, бабушкино одеяло. Перед сном под шум волн.", en: "Pure indica, grandma’s blanket. Before sleep to the sound of waves." },
     bud: { g: [108, 36, 33], purple: 0.2, pistil: "#d98b52", frost: 0.75, shape: "round", amber: 0.45, seed: 61 },
-    mix: "#6f8456",
+    mix: "#6f8456", ...ph("northern-lights"), photoSimilar: true,
   },
   {
     id: "runtz", name: "Runtz", origin: { ru: "Zkittlez × Gelato", en: "Zkittlez × Gelato" },
@@ -157,7 +157,7 @@ export const STRAINS = [
     flavor: { ru: "Сладкие тянучки, тропические фрукты", en: "Chewy candy, tropical fruit" },
     desc: { ru: "Самая красивая банка на витрине: фиолетово-лаймовые шишки в инее. Премиум.", en: "Prettiest jar on the shelf: purple-lime frosted nugs. Premium." },
     bud: { g: [92, 44, 38], purple: 0.6, pistil: "#ff9b5c", frost: 0.95, shape: "round", amber: 0.15, seed: 33 },
-    mix: "#7d7e57",
+    mix: "#7d7e57", ...ph("runtz"),
   },
   // Новые сорта с живыми фото: bud подобран под снимок для 3D-макро
   {

@@ -44,7 +44,7 @@
   <div id="fallback">WebGL2 недоступен — в меню здесь будет обычная 2D-скрутка.</div>
 </div>
 <script type="module">
-  import { RollScene3D, supportsWebGL2 } from "./roll3d.js";
+  import { RollScene3D, supportsWebGL2 } from "/stone/roll3d/roll3d.js";
   const qs = new URLSearchParams(location.search);
   if (qs.get("ui") === "0") document.body.classList.add("noui");
   const core = await import("/stone/core.js");

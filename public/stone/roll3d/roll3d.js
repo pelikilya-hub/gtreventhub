@@ -4,8 +4,8 @@
 // No hands: objects animate themselves like a product video. Everything visual is a pure
 // function of the timeline t (so skip/seek work and frame drops never break the physics).
 import * as THREE from "./vendor/three.module.min.js";
-import { STRAINS, ADDONS, SIZES, PAPERS, WRAPS } from "/stone/data.js";
-import { emit } from "/stone/core.js";
+import { STRAINS, ADDONS, SIZES, PAPERS, WRAPS } from "../data.js";
+import { emit } from "../core.js";
 import { clamp, lerp, seg, smooth, easeInOut, easeOut, rng } from "./lib/util.js";
 import { walnutTexture, paperTextures, cardTexture, softSprite } from "./lib/textures.js";
 import { Flower, buildAtlas, samplePalette, flowerMaterial } from "./lib/flower.js";
@@ -287,7 +287,7 @@ export class RollScene3D {
     const entries = sp.strains.map((s) => ({ st: strainById(s.id), w: s.g / total })).filter((e) => e.st);
     if (!entries.length) entries.push({ st: STRAINS[3], w: 1 });
     const atlasP = buildAtlas(entries.map((e) => ({ st: e.st, url: photoCard(e.st) })));
-    const kiefP = (sp.addons || []).includes("kief") ? samplePalette("/stone/img/kief-card.webp") : Promise.resolve(null);
+    const kiefP = (sp.addons || []).includes("kief") ? samplePalette(new URL("../img/kief-card.webp", import.meta.url).href) : Promise.resolve(null);
     const timeout = new Promise((res) => setTimeout(() => res("timeout"), 4000));
     let atlas = await Promise.race([atlasP, timeout]);
     if (atlas === "timeout") atlas = await buildAtlas(entries.map((e) => ({ st: e.st, url: null })));

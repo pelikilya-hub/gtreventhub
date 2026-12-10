@@ -376,9 +376,17 @@ encoder_args = ["-preset", "ultrafast", "-crf", "28"]   # если процес�
 
 - **Мост — CP2112 вместо MCP2221A.** Драйвер `hid-cp2112` тоже включён в ядрах сборки и сам
   настраивает выводы, так что разовая настройка входа не нужна. В системе мост виден как шина
-  `CP2112 SMBus Bridge` (`i2cdetect -l`) и микросхема `cp2112_gpio` (`gpiodetect`). Концевик —
-  на свободный вывод GPIO, не занятый светодиодом платы, с резистором 10 кОм к 3,3 В.
-  Питание 5 В для алкотестера брать с вывода 5 В переходника USB–UART.
+  `CP2112 SMBus Bridge` (`i2cdetect -l`) и микросхема `cp2112_gpio` (`gpiodetect`).
+  У распространённого модуля (CJMCU-2112) выводы подписаны `VCC`, `GND`, `SDA`, `SCL`, `WAK`,
+  `INT`, `RST`. Первые четыре — шина I2C трёх датчиков. `WAK`, `INT` и `RST` сделаны под
+  датчик CCS811 и, судя по разводке платы, идут на выводы микросхемы; схемы модуля найти не
+  удалось. Концевик — между `WAK` и `GND`, резистор 10 кОм — между `WAK` и `VCC`. Номер
+  линии GPIO находят на месте: команда `gpioget gpiochip2 0 1 2 3 4 5 6 7` печатает восемь
+  цифр, при нажатии рычага меняется одна — её место по счёту от нуля и есть номер линии.
+  Если не меняется ни одна — пересадить концевик на `INT`. `RST` не занимать: это может быть
+  сброс самого моста. Напряжение на `VCC` (ожидается около 3,3 В) измерить до подключения
+  датчиков. Вывода 5 В у модуля нет: питание алкотестера брать с вывода 5 В переходника
+  USB–UART. Схема подключения — на листе 15 [альбома](prototype/README.md).
 - **Тонометр A&D UA-911BT-C** — вероятная замена, но стандартный профиль Blood Pressure в его
   описании найти не удалось. Проверить сразу после покупки: приложение nRF Connect на
   телефоне должно показать у прибора службу Blood Pressure (0x1810). Если её нет,
@@ -412,7 +420,8 @@ Wildberries хуже, чем Ozon: «не найден» здесь значит
 
 Как закупать: приставку и мелочь — на Wildberries (приставка там в полтора раза дешевле),
 тонометр A&D UA-911BT-C и модуль GY-906 — на Ozon, модуль алкотестера — у производителя
-или на AliExpress.
+или на AliExpress. Если каждую позицию брать там, где дешевле, набор без алкотестера и
+модема обойдётся примерно в 17–22 тыс. ₽.
 
 ## Что изменится в серийном изделии
 
@@ -453,7 +462,12 @@ Wildberries хуже, чем Ozon: «не найден» здесь значит
   https://www.microchip.com/content/dam/mchp/documents/APID/ProductDocuments/DataSheets/MCP2221A-Data-Sheet-DS20005565D.pdf ,
   драйвер: https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/drivers/hid/hid-mcp2221.c?h=v6.18 ,
   настройка выводов: https://easymcp2221.readthedocs.io/
-- Драйвер моста CP2112: https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/drivers/hid/hid-cp2112.c?h=v6.18
+- Драйвер моста CP2112: https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/drivers/hid/hid-cp2112.c?h=v6.18 ,
+  выводы модуля — по фотографии: https://docs.cirkitdesigner.com/component/4c8618d0-4a89-459e-9337-c78db7c33463/cp2112
+- Тонометр A&D UA-911BT-C: https://www.and-rus.ru/catalog/product/avtomaticheskiy-tonometr-s-peredachey-dannykh-po-bluetooth/
+- Модуль GY-906: https://protosupplies.com/product/gy-906-mlx90614-non-contact-precision-thermometer-module/
+- Приставка X96 Max+: https://x96mini.com/products/x96-max-plus-s905x3-smart-tv-box ;
+  экран Elecrow 5": https://www.elecrow.com/5-inch-hdmi-800-x-480-capacitive-touch-lcd-display-for-raspberry-pi-pc-sony-ps4.html
 - Цены приставок: https://www.aliexpress.com/w/wholesale-x96-max-plus-s905x3.html ;
   одноплатных компьютеров: https://orangepi.net/product.html?slug=orange-pi-zero-3-opizero3 ,
   https://www.makeuseof.com/board-everyone-recommends-costs-60-what-buy-instead/

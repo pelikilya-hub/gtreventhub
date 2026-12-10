@@ -91,5 +91,35 @@
     "page": "https://www.tp-link.com/us/home-networking/usb-adapter/ub500/",
     "image": "https://static.tp-link.com/upload/image-line/UB500_UN_3.0_overview_01_large_20250624030858j.jpg",
     "credit": "TP-Link"
+  },
+  "tvbox": {
+    "page": "https://x96mini.com/products/x96-max-plus-s905x3-smart-tv-box",
+    "image": "https://x96mini.com/cdn/shop/products/3_4dea00c5-0978-4bee-9935-f08dad0a3cdb.jpg?v=1670568270&width=1445",
+    "credit": "X96"
+  },
+  "tvbox_front": {
+    "page": "https://x96mini.com/products/x96-max-plus-s905x3-smart-tv-box",
+    "image": "https://x96mini.com/cdn/shop/products/2_2351d293-23a9-4ca9-936f-e0fef8291e12-224508.jpg?v=1690941703&width=1445",
+    "credit": "X96"
+  },
+  "cp2112": {
+    "page": "https://docs.cirkitdesigner.com/component/4c8618d0-4a89-459e-9337-c78db7c33463/cp2112",
+    "image": "https://abacasstorageaccnt.blob.core.windows.net/cirkit/088fb089-bc7a-4010-a18d-2653f704c31d.png",
+    "credit": "Cirkit Designer"
+  },
+  "tonometer911": {
+    "page": "https://www.and-rus.ru/catalog/product/avtomaticheskiy-tonometr-s-peredachey-dannykh-po-bluetooth/",
+    "image": "https://www.and-rus.ru/upload/iblock/a65/816dedaqmalewi03jo06gnbtl1izb1zg.webp",
+    "credit": "A&D"
+  },
+  "gy906": {
+    "page": "https://protosupplies.com/product/gy-906-mlx90614-non-contact-precision-thermometer-module/",
+    "image": "https://protosupplies.com/wp-content/uploads/2019/08/GY-906-MLX90614-Non-Contact-Temperature-Sensor.jpg",
+    "credit": "ProtoSupplies"
+  },
+  "screen5": {
+    "page": "https://www.elecrow.com/5-inch-hdmi-800-x-480-capacitive-touch-lcd-display-for-raspberry-pi-pc-sony-ps4.html",
+    "image": "https://www.elecrow.com/media/catalog/product/cache/b6b9577937e6a96f50e53ddc42983628/5/i/5inch_raspberry_pi_display.jpg",
+    "credit": "Elecrow"
   }
 }

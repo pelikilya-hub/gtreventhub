@@ -257,13 +257,14 @@ ITEMS_B = [
         "pos": 15,
         "key": "tvbox",
         "name": "Плата ТВ-приставки",
-        "model": "Amlogic S905X3, 4/32 ГБ; система — Armbian",
+        "model": "X96 Max+ или аналог: S905X3, 4/32 ГБ",
         "link": "HDMI — экран; USB — камера и хаб; сеть — кабелем",
         "ok": "part",
         "specs": [
-            "есть HDMI, два порта USB, сеть по кабелю, встроенная память, блок питания 5 В 2 А в комплекте",
+            "HDMI, два USB, сеть по кабелю, память, блок питания 5 В 2 А в комплекте",
             "нет гребёнки I2C и GPIO — вместо неё мост, поз. 16",
-            "«модем» приставки — это Wi-Fi и Bluetooth, а не сотовая связь; под Linux они чаще не работают",
+            "«модем» приставки — Wi-Fi и Bluetooth, не сотовая связь; под Linux чаще не работают",
+            "на фото X96 Max+; под этим названием продают разные платы",
         ],
     },
     {
@@ -291,6 +292,58 @@ ITEMS_B = [
             "нужен тонометру: встроенный Bluetooth приставки под Linux часто не работает",
             "брать модель, о которой известно, что она работает в Linux",
             "проверка: bluetoothctl show",
+        ],
+    },
+]
+
+# Замены, которые продаются на Ozon и Wildberries: позиции те же, модели другие (листы 14–15).
+ITEMS_M = [
+    {
+        "pos": 16,
+        "key": "cp2112",
+        "name": "Мост USB – I2C и GPIO",
+        "model": "модуль на CP2112 (CJMCU-2112), micro-USB",
+        "link": "в хаб; выводы — на схеме ниже",
+        "ok": "part",
+        "specs": [
+            "драйвер hid-cp2112 есть в ядре, выводы настраивает сам",
+            "VCC, GND, SDA, SCL — шина I2C; WAK, INT, RST — под датчик CCS811",
+        ],
+    },
+    {
+        "pos": 6,
+        "key": "tonometer911",
+        "name": "Тонометр",
+        "model": "A&D UA-911BT-C",
+        "link": "Bluetooth LE — к поз. 17",
+        "ok": "part",
+        "specs": [
+            "вместо UA-651BLE; манжета на плечо, Bluetooth 4.0",
+            "профиль Blood Pressure в описании не найден — проверить после покупки",
+        ],
+    },
+    {
+        "pos": 9,
+        "key": "gy906",
+        "name": "Термометр",
+        "model": "модуль GY-906 (MLX90614)",
+        "link": "I2C, адрес 0x5A",
+        "ok": "part",
+        "specs": [
+            "выводы VIN, GND, SCL, SDA; питание 3,3 или 5 В",
+            "точность ±0,5 °C — для отладки; исполнений DCC и DCI не нашлось",
+        ],
+    },
+    {
+        "pos": 4,
+        "key": "screen5",
+        "name": "Экран",
+        "model": "Elecrow 5″ HDMI, 800×480",
+        "link": "HDMI — к плате; USB — в хаб",
+        "ok": "yes",
+        "specs": [
+            "изображение по HDMI, питание и сенсорный слой — по USB",
+            "годится любой экран с HDMI, но не с MIPI/DSI",
         ],
     },
 ]
@@ -512,7 +565,7 @@ def sheet_title(photos: dict[str, str]) -> None:
     <div class="facts">
       <div><b>14</b><span>позиций в составе</span></div>
       <div><b>430–620 $</b><span>ориентир без модема; вариант Б на плате ТВ-приставки —
-      220–350 $, листы 11–13</span></div>
+      220–350 $, листы 11–15</span></div>
       <div><b>4 интерфейса</b><span>HDMI, USB, I2C + GPIO, Bluetooth LE</span></div>
       <div><b>Ubuntu</b><span>сборка Armbian для Radxa ROCK 5C</span></div>
     </div>
@@ -553,16 +606,14 @@ def sheet_bom() -> None:
   <div><b>Мелочи для сборки:</b><ul class="inline">{extras}</ul></div>
   <div class="note">Номер позиции один и тот же на всех листах. «Например» — проверенный по
   описанию образец; подойдёт любой аналог с теми же параметрами. Итого без модема —
-  примерно 430–620 $. Вдвое дешевле — вариант Б на плате ТВ-приставки, листы 11–13.</div>
+  примерно 430–620 $. Вдвое дешевле — вариант Б на плате ТВ-приставки, листы 11–15.</div>
 </div>""",
     )
 
 
-def card(i: dict, photos: dict[str, str], manifest: dict, art: str = "") -> str:
+def card(i: dict, photos: dict[str, str], manifest: dict) -> str:
     key = i["key"]
     img = f'<img src="{esc(photos[key])}" alt="">' if key in photos else '<span class="nophoto">фото нет</span>'
-    if art:
-        img = art
     credit = f'<span class="credit">Фото: {esc(manifest[key]["credit"])}</span>' if key in photos else ""
     specs = "".join(f"<li>{esc(s)}</li>" for s in i["specs"])
     badge = "" if i["ok"] == "na" else f'<span class="st st-{i["ok"]} badge">{OK_LABEL[i["ok"]]}</span>'
@@ -1274,11 +1325,15 @@ case_closed_value = "0\""""
 
 
 def sheet_config(manifest: dict, photos: dict[str, str]) -> None:
+    sources: dict[tuple[str, str], list[int]] = {}
+    for i in ITEMS + ITEMS_B + ITEMS_M:
+        if i["key"] in photos:
+            meta = manifest[i["key"]]
+            site = meta["page"].split("/")[2].removeprefix("www.")
+            sources.setdefault((meta["credit"], site), []).append(i["pos"])
     credits = "".join(
-        f"<li>поз. {i['pos']}: {esc(manifest[i['key']]['credit'])} — "
-        f"{esc(manifest[i['key']]['page'].split('/')[2])}</li>"
-        for i in ITEMS + ITEMS_B
-        if i["key"] in photos
+        f"<li>{esc(credit)}, {esc(site)} — поз. {', '.join(str(n) for n in sorted(pos))}</li>"
+        for (credit, site), pos in sources.items()
     )
     sheet(
         "Настройки, ограничения, источники",
@@ -1318,7 +1373,7 @@ def sheet_config(manifest: dict, photos: dict[str, str]) -> None:
       <li>Выбор моделей и цены: docs/hardware.md; серийные приборы: docs/devices.md</li>
     </ul>
     <h3>Фотографии</h3>
-    <p class="muted">Принадлежат производителям и взяты с их сайтов:</p>
+    <p class="muted">Принадлежат производителям и магазинам, взяты с их сайтов:</p>
     <ul class="src two-col">{credits}</ul>
   </div>
 </div>""",
@@ -1326,34 +1381,6 @@ def sheet_config(manifest: dict, photos: dict[str, str]) -> None:
 
 
 # ------------------------------------------- вариант Б: плата ТВ-приставки
-
-# Условный рисунок платы приставки: фотографии нет намеренно — под одним
-# названием продаются разные платы.
-TVBOX_ART = """
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 50" style="height:100%;width:auto"
-     font-family="Inter, DejaVu Sans, sans-serif" font-size="4.6" text-anchor="middle">
-  <rect x="3" y="3" width="114" height="44" rx="2" fill="#e9f2ea" stroke="#111" stroke-width="0.6"/>
-  <text x="8" y="10" text-anchor="start" fill="#333">плата приставки — вид условный</text>
-  <rect x="40" y="14" width="24" height="18" fill="#fff" stroke="#111" stroke-width="0.5"/>
-  <text x="52" y="24.6" font-weight="700">S905X3</text>
-  <rect x="68" y="14" width="18" height="8" fill="#fff" stroke="#111" stroke-width="0.4"/>
-  <text x="77" y="19.8">ОЗУ</text>
-  <rect x="68" y="24" width="18" height="8" fill="#fff" stroke="#111" stroke-width="0.4"/>
-  <text x="77" y="29.8">eMMC</text>
-  <rect x="90" y="14" width="23" height="18" fill="#fff" stroke="#999" stroke-width="0.4" stroke-dasharray="1.6 1.2"/>
-  <text x="101.5" y="22" fill="#555">Wi-Fi,</text><text x="101.5" y="28" fill="#555">Bluetooth</text>
-  <rect x="7" y="14" width="29" height="18" fill="#fff" stroke="#999" stroke-width="0.4"/>
-  <text x="21.5" y="22" fill="#555">питание</text><text x="21.5" y="28" fill="#555">платы</text>
-  <g fill="#dfe5ea" stroke="#111" stroke-width="0.5">
-    <rect x="7" y="37" width="18" height="10"/><rect x="29" y="37" width="14" height="10"/>
-    <rect x="46" y="37" width="14" height="10"/><rect x="64" y="37" width="18" height="10"/>
-    <rect x="86" y="37" width="14" height="10"/><rect x="103" y="37" width="10" height="10"/>
-  </g>
-  <g font-size="4.2" font-weight="600">
-    <text x="16" y="43.6">HDMI</text><text x="36" y="43.6">USB</text><text x="53" y="43.6">USB</text>
-    <text x="73" y="43.6">LAN</text><text x="93" y="43.6">5 В</text><text x="108" y="43.6">SD</text>
-  </g>
-</svg>"""
 
 # Что меняется в составе: позиция, что, вариант А, вариант Б, цена в варианте Б.
 ROWS_B = [
@@ -1391,11 +1418,7 @@ def sheet_b_bom(photos: dict[str, str], manifest: dict) -> None:
         + f'<td><b>{esc(what)}</b></td><td>{esc(a)}</td><td>{esc(b)}</td><td class="nw">{esc(price)}</td></tr>'
         for pos, what, a, b, price in ROWS_B
     )
-    cards = (
-        card(item(15), photos, manifest, art=TVBOX_ART)
-        + card(item(16), photos, manifest)
-        + card(item(17), photos, manifest)
-    )
+    cards = "".join(card(i, photos, manifest) for i in ITEMS_B)
     sheet(
         "Вариант Б: плата ТВ-приставки",
         f"""
@@ -1419,6 +1442,7 @@ def sheet_b_bom(photos: dict[str, str], manifest: dict) -> None:
       <li>за 30–35 $ продаются версии 2/16 ГБ и приставки на RK3528; хватит ли 2 ГБ — не проверено</li>
       <li>покупать с возвратом: под одним названием продают разные платы</li>
       <li>в серию такая плата не годится — там нужна плата с неизменной ревизией</li>
+      <li>что из варианта Б продаётся на Ozon и Wildberries — лист 14</li>
     </ul>
   </div>
 </div>
@@ -1462,6 +1486,7 @@ def sheet_b_wiring(photos: dict[str, str]) -> None:
     )
     s.text(bx + bw / 2, by + 39.6, "гребёнки I2C и GPIO нет —", size=2.2, anchor="middle", fill="#333")
     s.text(bx + bw / 2, by + 43.0, "вместо неё мост, поз. 16", size=2.2, anchor="middle", fill="#333")
+    s.photo("tvbox_front", bx + 51, by + 3, 16, 15)
     s.callout(bx, by, 15)
     s.port(bx - 12, 51.5, 12, 5, "HDMI")
     s.port(bx - 12, 83.5, 12, 5, "USB")
@@ -1625,11 +1650,201 @@ def sheet_b_start() -> None:
   <div class="note"><b>Чем рискуем.</b> Купленный экземпляр может не запуститься или остаться без
   сети — тогда возврат и другая модель. Встроенные Wi-Fi и Bluetooth могут не заработать вовсе.
   Концевик можно подключить позже: без него терминал просто не сообщает о состоянии корпуса.
-  Другой путь для концевика — мост на CP2112: его драйвер настраивает выводы сам.</div>
+  Другой путь для концевика — мост на CP2112: его драйвер настраивает выводы сам, см. лист 15.</div>
   <div class="note"><b>Что проверено и что нет.</b> По файлам настроек ядер сборки (6.1–6.18)
   нужные драйверы включены: мосты MCP2221 и CP2112, переходники CP210x, камеры UVC, USB-адаптеры
   Bluetooth, USB-модемы, видеовыход и графика Amlogic. На самой приставке ничего не запускалось.
   Источники — в docs/hardware.md.</div>
+</div>""",
+    )
+
+
+# ------------------------------- вариант Б: закупка на Ozon и Wildberries
+
+# Позиция, что, что брать, цена на Ozon, цена на Wildberries, где брать.
+# Цены — из поисковой выдачи; ссылки на карточки — в docs/hardware.md.
+SHOP_ROWS = [
+    (
+        "15",
+        "Плата ТВ-приставки",
+        "X96 Max Plus, S905X3, 4/32 ГБ; на Wildberries ещё Vontar X3",
+        "5 990 ₽",
+        "3 600–4 100 ₽",
+        "Wildberries",
+    ),
+    ("16", "Мост USB – I2C и GPIO", "модуль на CP2112; MCP2221A не найден", "от 300 ₽", "470–2 200 ₽", "Ozon"),
+    ("17", "Адаптер Bluetooth", "TP-Link UB500", "1 100–1 600 ₽", "900–1 300 ₽", "Wildberries"),
+    (
+        "13",
+        "USB-хаб с питанием",
+        "на 4 порта, с блоком питания в комплекте",
+        "около 1 100 ₽",
+        "есть, цена не видна",
+        "сравнить",
+    ),
+    ("4", "Экран", "Elecrow 5″ HDMI, 800×480", "около 4 200 ₽", "есть, цена не видна", "сравнить"),
+    (
+        "5",
+        "Камера",
+        "веб-камера USB 1080p, например Defender",
+        "есть, цена не проверялась",
+        "около 750 ₽",
+        "Wildberries",
+    ),
+    ("6", "Тонометр", "A&D UA-911BT-C; UA-651BLE не найден", "4 200–6 900 ₽", "не найден", "Ozon"),
+    ("7", "Алкотестер", "модуль Winsen ZE29A", "не найден", "не найден", "у производителя, AliExpress"),
+    ("8", "Переходник USB–UART", "модуль на CP2102", "230–500 ₽", "200–800 ₽", "любой"),
+    ("9", "Термометр", "модуль GY-906 (MLX90614); исполнения DCC и DCI не найдены", "700–1 150 ₽", "не найден", "Ozon"),
+    ("10", "Датчик воздуха", "модуль GY-SHT31-D", "около 410 ₽", "есть, цена не видна", "сравнить"),
+    ("11", "Датчик освещённости", "модуль GY-302 (BH1750)", "235–410 ₽", "195–230 ₽", "любой"),
+    ("12", "Концевик", "KW11-3Z с рычагом", "есть; Omron D2HW — 450–680 ₽", "130–190 ₽", "Wildberries"),
+    ("—", "Карта памяти", "microSD 32 ГБ, класс A1", "не искали", "около 600 ₽", "Wildberries"),
+    ("14", "Модем 4G, по желанию", "Huawei E3372h-320", "около 2 600 ₽", "около 10 100 ₽", "Ozon"),
+]
+
+
+def sheet_b_shop() -> None:
+    def price(v: str) -> str:
+        return f'<td class="miss">{esc(v)}</td>' if v.startswith("не найден") else f"<td>{esc(v)}</td>"
+
+    rows = "".join(
+        ('<tr><td class="pos"><span>' + esc(pos) + "</span></td>" if pos.isdigit() else f"<tr><td>{esc(pos)}</td>")
+        + f"<td><b>{esc(what)}</b></td><td>{esc(model)}</td>{price(ozon)}{price(wb)}<td>{esc(where)}</td></tr>"
+        for pos, what, model, ozon, wb, where in SHOP_ROWS
+    )
+    sheet(
+        "Вариант Б: закупка на Ozon и Wildberries",
+        f"""
+<h2>Вариант Б: что покупать на Ozon и Wildberries</h2>
+<table class="bom shop">
+  <thead><tr><th style="width:13mm">Поз.</th><th style="width:44mm">Что</th><th>Что брать</th>
+  <th style="width:46mm">Ozon</th><th style="width:38mm">Wildberries</th>
+  <th style="width:44mm">Где брать</th></tr></thead>
+  <tbody>{rows}
+  <tr class="sum"><td></td><td colspan="2">Итого без алкотестера и модема, если брать где дешевле</td>
+  <td colspan="3">примерно 17–22 тыс. ₽</td></tr>
+  </tbody>
+</table>
+<div class="two foot">
+  <div class="note"><b>Откуда данные.</b> Поисковая выдача на {DATE}; сайты магазинов при подготовке
+  не открывались. Цены и наличие — из снимков карточек и могли измениться. «Не найден» значит
+  «не попался в выдаче»: такую позицию стоит ещё раз поискать на сайте по названию модуля.
+  Ссылки на карточки — в docs/hardware.md.</div>
+  <div class="note"><b>Что меняется при такой закупке.</b> Мост — на CP2112 вместо MCP2221A, тонометр —
+  UA-911BT-C вместо UA-651BLE, термометр — обычный GY-906. Их фотографии, подключение и проверка —
+  на листе 15. Модуль алкотестера можно докупить позже: драйвера для него пока нет, канал алкоголя
+  на стенде работает от эмулятора.</div>
+</div>""",
+    )
+
+
+CONFIG_M = """[instruments.temperature]
+bus = 3    # шина «CP2112 SMBus Bridge»
+[environment]
+bus = 3
+case_switch_cmd = ["gpioget", "gpiochip2", "4"]
+# gpiochip2 — микросхема cp2112_gpio;
+# 4 — линия концевика, найденная проверкой"""
+
+
+def sheet_b_swap(photos: dict[str, str], manifest: dict) -> None:
+    cards = "".join(card(i, photos, manifest) for i in ITEMS_M)
+    s = Svg(158, 70, photos)
+    # --- модуль моста и его выводы
+    s.rect(2, 4, 36, 64, fill="#f7f9fb", sw=0.45)
+    s.text(6.5, 10, "Мост CP2112", size=2.9, weight=700)
+    s.photo("cp2112", 4.5, 13, 31, 22)
+    s.lines(
+        4.5,
+        40.5,
+        [
+            "USB — в хаб, поз. 13.",
+            "Вывода 5 В у модуля нет:",
+            "питание алкотестера —",
+            "с вывода 5V переходника",
+            "USB–UART, поз. 8.",
+        ],
+        size=2.1,
+        fill="#333",
+    )
+    s.callout(2, 4, 16)
+    for name, y in {"VCC": 9, "GND": 16, "SDA": 23, "SCL": 30, "WAK": 40, "INT": 48, "RST": 56}.items():
+        s.port(38, y, 9, 4.4, name)
+    s.text(48.5, 51.0, "запасной", size=2.0, fill="#555")
+    s.text(48.5, 59.0, "не занимать", size=2.0, fill="#555")
+    s.text(50, 6.2, "Шина I2C — три датчика параллельно: питание, GND, SDA, SCL", size=2.3, weight=600, fill="#333")
+    # --- шина I2C: четыре провода от моста ко всем датчикам
+    bus = {"v33": 11.2, "gnd": 18.2, "sda": 25.2, "scl": 32.2}
+    taps = [(5, "v33"), (9.7, "gnd"), (14.4, "scl"), (19.1, "sda")]
+    sensors = [
+        (88, 9, "Термометр", ["GY-906", "адрес 0x5A"], "VIN"),
+        (112, 10, "Воздух", ["GY-SHT31-D", "адрес 0x44"], "VIN"),
+        (136, 11, "Свет", ["GY-302", "адрес 0x23"], "VCC"),
+    ]
+    for dx, kind in taps:
+        s.wire(kind, [(47, bus[kind]), (sensors[-1][0] + dx, bus[kind])])
+    for x, pos, title, rows, power in sensors:
+        s.rect(x, 46, 22, 22)
+        for (dx, kind), label in zip(taps, [power, "GND", "SCL", "SDA"], strict=True):
+            s.wire(kind, [(x + dx, 46), (x + dx, bus[kind])])
+            s.dot(kind, x + dx, bus[kind], r=0.7)
+            s.text(x + dx, 49.4, label, size=1.6, weight=600, anchor="middle")
+        s.text(x + 11, 56.5, title, size=2.5, weight=700, anchor="middle")
+        s.lines(x + 11, 60.4, rows, size=2.0, fill="#333", anchor="middle")
+        s.callout(x, 46, pos)
+    # --- концевик: между WAK и GND, подтяжка 10 кОм к VCC
+    s.rect(62, 46, 22, 22)
+    s.text(68, 49.4, "NO", size=1.6, weight=600, anchor="middle")
+    s.text(78, 49.4, "COM", size=1.6, weight=600, anchor="middle")
+    s.text(73, 56.5, "Концевик", size=2.5, weight=700, anchor="middle")
+    s.lines(73, 60.4, ["KW11-3Z,", "крышка корпуса"], size=2.0, fill="#333", anchor="middle")
+    s.callout(62, 46, 12)
+    s.wire("gpio", [(47, 42.2), (68, 42.2), (68, 46)])
+    s.wire("gnd", [(78, 46), (78, bus["gnd"])])
+    s.dot("gnd", 78, bus["gnd"], r=0.7)
+    s.wire("v33", [(53, bus["v33"]), (53, 35)])
+    s.wire("gpio", [(53, 40), (53, 42.2)])
+    s.rect(51.8, 35, 2.4, 5, sw=0.3, rx=0.3)
+    s.dot("v33", 53, bus["v33"], r=0.7)
+    s.dot("gpio", 53, 42.2, r=0.7)
+    s.text(55.2, 38.4, "10 кОм", size=2.0, weight=600)
+
+    checks = [
+        ("Шина моста", "<code>i2cdetect -l</code>", "строка «CP2112 SMBus Bridge…»; её номер — в bus"),
+        ("Входы моста", "<code>gpiodetect</code>", "строка cp2112_gpio, 8 линий; её номер — в case_switch_cmd"),
+        (
+            "Линия концевика",
+            "<code>gpioget gpiochip2 0 1 2 3 4 5 6 7</code>",
+            "нажать и отпустить рычаг: меняется одна цифра; её место по счёту от нуля — номер линии",
+        ),
+        (
+            "Тонометр",
+            "программа nRF Connect на телефоне",
+            "у прибора видна служба Blood Pressure (0x1810); нет — нужен отдельный драйвер",
+        ),
+    ]
+    rows = "".join(f"<tr><td><b>{esc(a)}</b><br>{c}</td><td>{esc(r)}</td></tr>" for a, c, r in checks)
+    sheet(
+        "Вариант Б: замены и их подключение",
+        f"""
+<h2>Вариант Б: замены с Ozon и Wildberries и их подключение</h2>
+<div class="cards row1 low">{cards}</div>
+<div class="swap">
+  <div>{s.render()}
+    <div class="note"><b>Что известно о модуле CP2112.</b> Схемы модуля найти не удалось. Выводы WAK, INT и RST
+    сделаны под датчик CCS811 и, судя по разводке платы, идут на выводы микросхемы; номер линии GPIO для WAK
+    находят проверкой справа. Ни одна цифра не меняется — пересадить концевик на INT. RST не занимать: это
+    может быть сброс моста. Напряжение на VCC (ожидается около 3,3 В) измерить до подключения датчиков.
+    Команды gpioget — для gpiod версии 1; запись для версии 2 — на листе 10.</div>
+  </div>
+  <div>
+    <h3>Отличия в /etc/medosmotr/device.toml</h3>
+    <pre class="toml">{esc(CONFIG_M)}</pre>
+    <table class="bom checks">
+      <thead><tr><th style="width:55mm">Что проверяем и чем</th><th>Что должно получиться</th></tr></thead>
+      <tbody>{rows}</tbody>
+    </table>
+  </div>
 </div>""",
     )
 
@@ -1743,6 +1958,16 @@ ul.inline li:last-child::after { content: "."; }
 .cfg h3 { font-size: 10.4pt; margin-bottom: 2.2mm; }
 .cfg h3:not(:first-child) { margin-top: 5mm; }
 pre.toml { font-size: 7.7pt; line-height: 1.44; margin-top: 0; white-space: pre; padding: 2.6mm 3mm; }
+.shop td { padding: 1.15mm 1.6mm; }
+.shop td.pos span { width: 4.8mm; height: 4.8mm; font-size: 7.4pt; }
+.miss { color: #a11919; }
+.cards.low { height: 62mm; }
+.swap { display: grid; grid-template-columns: 158mm 1fr; gap: 6mm; margin-top: 3mm; }
+.swap h3 { margin-bottom: 1.2mm; }
+.swap .note { margin-top: 2mm; }
+.swap .checks { margin-top: 1.6mm; font-size: 8pt; }
+.swap .checks td { padding: 1mm 1.4mm; }
+.swap .checks code { font-size: 7.2pt; }
 .src { font-size: 7.9pt; word-break: break-word; }
 .src li { margin-bottom: 1mm; }
 svg { display: block; }
@@ -1760,7 +1985,7 @@ def build_html() -> str:
   <div class="stamp">
     <div><b>Прототип терминала медосмотра</b><span>стенд для отладки, не медицинское изделие</span></div>
     <div><b>{esc(title)}</b><span>эскизный проект · на железе не проверено</span></div>
-    <div><span>редакция 2 от {DATE}</span><span>источник: medosmotr/docs/prototype</span></div>
+    <div><span>редакция 3 от {DATE}</span><span>источник: medosmotr/docs/prototype</span></div>
     <div class="n"><span>лист</span><b>{n} / {total}</b></div>
   </div>
 </div></section>""")
@@ -1791,7 +2016,7 @@ def main() -> int:
 
     manifest = json.loads((HERE / "photos.json").read_text(encoding="utf-8"))
     photos = fetch_photos(manifest, fetch=not args.no_fetch)
-    missing = [i["key"] for i in ITEMS + ITEMS_B if i["key"] in manifest and i["key"] not in photos]
+    missing = [i["key"] for i in ITEMS + ITEMS_B + ITEMS_M if i["key"] in manifest and i["key"] not in photos]
     if missing:
         print("без фото остались: " + ", ".join(missing), file=sys.stderr)
 
@@ -1807,6 +2032,8 @@ def main() -> int:
     sheet_b_bom(photos, manifest)
     sheet_b_wiring(photos)
     sheet_b_start()
+    sheet_b_shop()
+    sheet_b_swap(photos, manifest)
 
     OUT.mkdir(exist_ok=True)
     src = OUT / "prototype.html"

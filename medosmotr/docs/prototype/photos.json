@@ -1,0 +1,84 @@
+{
+  "board": {
+    "page": "https://radxa.com/products/rock5/5c/",
+    "image": "https://radxa.com/rock5/rock_5c/banner_rock_5c.webp",
+    "credit": "Radxa",
+    "crop": [0.05, 0.1, 0.95, 1.0]
+  },
+  "emmc": {
+    "page": "https://radxa.com/products/accessories/emmc-module/",
+    "image": "https://radxa.com/storage-expansion/va001/thumb_emmc_module.webp",
+    "credit": "Radxa",
+    "crop": [0.12, 0.06, 0.88, 0.88]
+  },
+  "psu": {
+    "page": "https://radxa.com/products/accessories/power-pd-30w/",
+    "image": "https://radxa.com/power-adapter/ap002/thumb_power_pd30w.webp",
+    "credit": "Radxa",
+    "crop": [0.18, 0.04, 0.84, 0.96]
+  },
+  "screen": {
+    "page": "https://www.waveshare.com/7inch-hdmi-lcd-c.htm",
+    "image": "https://www.waveshare.com/media/catalog/product/cache/1/image/800x800/9df78eab33525d08d6e5fb8d27136e95/7/c/7cp-m_1.jpg",
+    "credit": "Waveshare",
+    "crop": [0.06, 0.18, 0.94, 0.82]
+  },
+  "camera": {
+    "page": "https://www.elpcctv.com/elp-uvc-1080p-h264-sony-imx323-sensor-low-light-camera-module-usb-with-28mm-lens-for-autonomous-p-300.html",
+    "image": "https://www.elpcctv.com/bmz_cache/0/0096183edfc71a59421c163e997329df.image.600x600.jpg",
+    "credit": "ELP"
+  },
+  "tonometer": {
+    "page": "https://asia.aandd.jp/product/ua-651ble/",
+    "image": "https://asia.aandd.jp/wp-content/uploads/2024/03/UA-651BLE_2.jpg",
+    "credit": "A&D Company",
+    "crop": [0.0, 0.0, 1.0, 0.57]
+  },
+  "alcohol": {
+    "page": "https://www.winsen-sensor.com/sensors/alcohol-sensor/ze29a-c2h5oh.html",
+    "image": "https://www.winsen-sensor.com/d/pic/ze29a.jpg",
+    "credit": "Winsen",
+    "crop": [0.04, 0.2, 0.98, 0.68]
+  },
+  "uart": {
+    "page": "https://www.waveshare.com/cp2102-usb-uart-board-type-a.htm",
+    "image": "https://www.waveshare.com/media/catalog/product/cache/1/image/800x800/9df78eab33525d08d6e5fb8d27136e95/c/p/cp2102-usb-uart-board-type-a-1_1.jpg",
+    "credit": "Waveshare",
+    "crop": [0.1, 0.16, 0.9, 0.84]
+  },
+  "thermo": {
+    "page": "https://www.dfrobot.com/product-1745.html",
+    "image": "https://dfimg.dfrobot.com/enshop/SEN0263/SEN0263_Main_01.jpg",
+    "credit": "DFRobot",
+    "crop": [0.2, 0.12, 0.8, 0.92]
+  },
+  "sht31": {
+    "page": "https://www.adafruit.com/product/2857",
+    "image": "https://cdn-shop.adafruit.com/970x728/2857-03.jpg",
+    "credit": "Adafruit",
+    "crop": [0.16, 0.1, 0.84, 0.9]
+  },
+  "bh1750": {
+    "page": "https://www.adafruit.com/product/4681",
+    "image": "https://cdn-shop.adafruit.com/970x728/4681-05.jpg",
+    "credit": "Adafruit",
+    "crop": [0.08, 0.04, 0.92, 0.96]
+  },
+  "switch": {
+    "page": "https://www.adafruit.com/product/819",
+    "image": "https://cdn-shop.adafruit.com/970x728/819-05.jpg",
+    "credit": "Adafruit",
+    "crop": [0.16, 0.06, 0.84, 0.94]
+  },
+  "hub": {
+    "page": "https://www.tp-link.com/us/home-networking/usb-hub/uh700/",
+    "image": "https://static.tp-link.com/UH700_UN_2.0_01_large_1537408325767z.jpg",
+    "credit": "TP-Link",
+    "crop": [0.0, 0.2, 1.0, 0.72]
+  },
+  "modem": {
+    "page": "https://www.quectel.com/product/lte-ec25-series/",
+    "image": "https://www.quectel.com/content/uploads/2024/03/EC25-1.png",
+    "credit": "Quectel"
+  }
+}

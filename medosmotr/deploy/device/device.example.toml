@@ -34,7 +34,7 @@ serial = "5210500123"
 
 [instruments.temperature]
 driver = "mlx90614"               # ИК-датчик Melexis на шине I2C
-bus = 1                           # /dev/i2c-1 — узнать: i2cdetect -l
+bus = 1                           # /dev/i2c-1 — узнать: i2cdetect -l (на ROCK 5C — 8)
 address = 0x5A
 offset_c = 0.0                    # поправка «кожа лба → температура тела», подбирается калибровкой
 model = "MLX90614ESF-DCI"

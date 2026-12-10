@@ -150,10 +150,17 @@ SHT31 (температура и влажность), BH1750 (освещённо
 Шина I2C на гребёнке 40 контактов: контакт 1 — 3,3 В, контакт 3 — SDA, контакт 5 — SCL,
 контакт 6 — земля. Все три датчика питаются от 3,3 В. Номер шины в системе узнаётся командой
 `i2cdetect -l`; на платах Rockchip шину на этих контактах может понадобиться включить
-в настройках платы.
+в настройках платы. На ROCK 5C контакты 3 и 5 — шина I2C8 (вариант M2), поэтому в системе
+ожидается `/dev/i2c-8`.
+
+Концевик корпуса: контакт 11 (линия GPIO4_B3 — `gpiochip4`, линия 11) и контакт 9 (земля).
+Все сигнальные контакты гребёнки рассчитаны на 3,3 В.
 
 Алкотестер питается от 5 В, но его линии данных — 3,3 В: переходник USB–UART должен быть
-именно на 3,3 В.
+именно на 3,3 В. Питание 5 В для модуля удобно взять с контактов 4 (5 В) и 14 (земля) гребёнки.
+
+Подробная схема проводов, фотографии моделей, питание, кабели и эскиз корпуса — в альбоме
+[prototype/](prototype/README.md): он собирается в PDF одной командой.
 
 ## Порядок сборки
 
@@ -162,7 +169,8 @@ SHT31 (температура и влажность), BH1750 (освещённо
    `sudo deploy/device/install.sh`. Сценарий ставит пакеты, создаёт пользователя, службы и
    заготовку настроек `/etc/medosmotr/device.toml`.
 3. Подключить камеру и проверить, что она видна: `v4l2-ctl --list-formats-ext`.
-4. Подключить датчики I2C и проверить адреса: `i2cdetect -y 1` (должны появиться 23, 44, 5a).
+4. Подключить датчики I2C и проверить адреса: `i2cdetect -y 8` (должны появиться 23, 44, 5a;
+   номер шины — из `i2cdetect -l`).
 5. Спарить тонометр: `bluetoothctl`, затем `scan on`, `pair <адрес>`, `trust <адрес>`.
    Адрес вписать в настройки.
 6. Заполнить `/etc/medosmotr/device.toml`: адрес сервера, номер и ключ терминала из
@@ -214,7 +222,8 @@ SHT31 (температура и влажность), BH1750 (освещённо
 ## Источники
 
 - Radxa ROCK 5C: https://www.armbian.com/radxa-rock-5c/ ,
-  https://dl.radxa.com/rock5/5c/docs/hw/v1100/radxa_rock5c_product_brief.pdf
+  https://dl.radxa.com/rock5/5c/docs/hw/v1100/radxa_rock5c_product_brief.pdf ,
+  гребёнка и питание: https://docs.radxa.com/en/rock5/rock5c/hardware-design/hardware-interface
 - Ubuntu на Raspberry Pi: https://ubuntu.com/hardware/docs/boards/how-to/ubuntu_supported/raspberry-pi/
 - Аппаратное кодирование на Rockchip: https://github.com/nyanmisaka/ffmpeg-rockchip
 - Профиль Blood Pressure: https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/BLS_v1.1.1/out/en/index-en.html

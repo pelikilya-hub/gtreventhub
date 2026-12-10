@@ -11,8 +11,10 @@ import {
   bkkDay,
   handleStoneOrder,
   parseStoneOrder,
+  STONE_LIMITS,
   STONE_MAX,
   stoneTgConfig,
+  tableKey,
   thb,
   type StoneDeps,
   type StoneOrder,
@@ -90,6 +92,21 @@ const deps = (over: Partial<StoneDeps> = {}) => {
     store: k.store,
   };
 };
+
+// Счётчик в фиксированном окне, как tooMany в abuse.ts и в воркере, — в памяти.
+const memLimiter = () => {
+  const hits = new Map<string, number>();
+  const tooMany: StoneDeps["tooMany"] = async (bucket, who, { hits: max }) => {
+    const key = `${bucket}:${who}`;
+    const n = hits.get(key) ?? 0;
+    if (n >= max) return true;
+    hits.set(key, n + 1);
+    return false;
+  };
+  return { tooMany, hits };
+};
+
+const call = (table: string) => ({ type: "call", table, lang: "ru" });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -384,7 +401,8 @@ describe("ручка /api/stone-order", () => {
     });
     const res = await handleStoneOrder(req({ type: "call", table: "VIP-3", lang: "en", id: "c1" }), d);
     expect(await res.json()).toEqual({ ok: true, delivered: true });
-    expect(seen).toEqual(["stone-call:1.2.3.4", "stone-call-tbl:vip-3"]);
+    // столик считается вместе с адресом и в нормальной форме
+    expect(seen).toEqual(["stone-call:1.2.3.4", "stone-call-tbl:1.2.3.4|vip3"]);
     expect(String(JSON.parse(String(f.mock.calls[0][1].body)).text)).toContain("ЗОВУТ БАРМЕНА");
     expect(Object.keys(d.store).some((k) => k.startsWith("stone:orders:"))).toBe(false);
   });
@@ -396,8 +414,86 @@ describe("ручка /api/stone-order", () => {
       deps({ fetch: f as unknown as typeof fetch, tooMany: async () => true }),
     );
     expect(res.status).toBe(429);
-    expect(await res.json()).toEqual({ ok: false, delivered: false, reason: "rate-limited" });
+    expect(await res.json()).toEqual({ ok: false, delivered: false, reason: "rate-limited", scope: "ip" });
     expect(f).not.toHaveBeenCalled();
+  });
+
+  it("429 говорит, чей лимит: scope ip — сервис занят, scope table — бармен уже в курсе", async () => {
+    const f = vi.fn();
+    const only = (bucket: string) => async (b: string) => b === bucket;
+
+    // адрес исчерпан: заказ и вызов — scope ip, до счётчика столика дело не доходит
+    const seen: string[] = [];
+    const ipOut = deps({
+      fetch: f as unknown as typeof fetch,
+      tooMany: async (b: string) => (seen.push(b), true),
+    });
+    const r1 = await handleStoneOrder(req(payload), ipOut);
+    expect(r1.status).toBe(429);
+    expect(await r1.json()).toEqual({ ok: false, delivered: false, reason: "rate-limited", scope: "ip" });
+    const r2 = await handleStoneOrder(req(call("7")), ipOut);
+    expect(await r2.json()).toEqual({ ok: false, delivered: false, reason: "rate-limited", scope: "ip" });
+    expect(seen).toEqual(["stone-order", "stone-call"]);
+
+    // исчерпан только столик — scope table
+    const r3 = await handleStoneOrder(
+      req(call("7")),
+      deps({ fetch: f as unknown as typeof fetch, tooMany: only("stone-call-tbl") }),
+    );
+    expect(r3.status).toBe(429);
+    expect(await r3.json()).toEqual({ ok: false, delivered: false, reason: "rate-limited", scope: "table" });
+
+    // счётчик столика заказы не трогает
+    const r4 = await handleStoneOrder(
+      req(payload),
+      deps({ fetch: tgOk() as unknown as typeof fetch, tooMany: only("stone-call-tbl") }),
+    );
+    expect(r4.status).toBe(200);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("вызовы столика считаются по адресу + столику: с чужого адреса их не исчерпать", async () => {
+    const lim = memLimiter();
+    const f = tgOk();
+    const at = (ip: string) => deps({ ip, fetch: f as unknown as typeof fetch, tooMany: lim.tooMany });
+    const n = STONE_LIMITS.callTable.hits;
+
+    // чужак с другого адреса выбирает все вызовы «VIP-3»…
+    for (let i = 0; i < n; i++) expect((await handleStoneOrder(req(call("VIP-3")), at("6.6.6.6"))).status).toBe(200);
+    const stranger = await handleStoneOrder(req(call("vip 3")), at("6.6.6.6"));
+    expect(stranger.status).toBe(429);
+    expect(await stranger.json()).toMatchObject({ reason: "rate-limited", scope: "table" });
+
+    // …а гость за столиком всё равно дозовётся
+    const guest = await handleStoneOrder(req(call("VIP-3")), at("1.2.3.4"));
+    expect(guest.status).toBe(200);
+    expect(await guest.json()).toEqual({ ok: true, delivered: true });
+
+    // другой столик с того же адреса — свой счётчик
+    expect((await handleStoneOrder(req(call("8")), at("6.6.6.6"))).status).toBe(200);
+    expect(f).toHaveBeenCalledTimes(n + 2);
+
+    // лимит по адресу остался: перебор названий столика не помогает
+    const flood = memLimiter();
+    const ipMax = STONE_LIMITS.call.hits;
+    const d = deps({ ip: "6.6.6.6", fetch: tgOk() as unknown as typeof fetch, tooMany: flood.tooMany });
+    for (let i = 0; i < ipMax; i++) expect((await handleStoneOrder(req(call(`T${i}`)), d)).status).toBe(200);
+    const over = await handleStoneOrder(req(call("T-new")), d);
+    expect(over.status).toBe(429);
+    expect(await over.json()).toMatchObject({ scope: "ip" });
+    // исчерпанный адрес не заводит в KV новых счётчиков столика
+    expect(flood.hits.has("stone-call-tbl:6.6.6.6|tnew")).toBe(false);
+  });
+
+  it("нормальная форма столика: регистр, пробелы, знаки и ширина не важны", () => {
+    expect(tableKey("VIP-3")).toBe("vip3");
+    expect(tableKey("vip 3")).toBe("vip3");
+    expect(tableKey("#Vip.3")).toBe("vip3");
+    expect(tableKey("ＶＩＰ３")).toBe("vip3");
+    expect(tableKey("Стол 7")).toBe(tableKey("стол-7"));
+    expect(tableKey("7")).not.toBe(tableKey("8"));
+    // из одних знаков — остаётся как есть, а не пустая строка
+    expect(tableKey("--")).toBe("--");
   });
 
   it("мусор на входе — 400/413 без похода в Telegram", async () => {
@@ -406,6 +502,51 @@ describe("ручка /api/stone-order", () => {
     expect((await handleStoneOrder(req("{oops"), d)).status).toBe(400);
     expect((await handleStoneOrder(req({ type: "order", no: "1", items: [] }), d)).status).toBe(400);
     expect((await handleStoneOrder(req("x".repeat(STONE_MAX.body + 1)), d)).status).toBe(413);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("предел тела — в байтах UTF-8, а не в символах", async () => {
+    const f = tgOk();
+    const d = deps({ fetch: f as unknown as typeof fetch });
+    // 20 000 «я» — 20 000 символов, но 40 000 байт: больше предела
+    const heavy = JSON.stringify({ ...payload, table: "я".repeat(20_000) });
+    expect(heavy.length).toBeLessThan(STONE_MAX.body);
+    expect(new TextEncoder().encode(heavy).length).toBeGreaterThan(STONE_MAX.body);
+    const res = await handleStoneOrder(req(heavy), d);
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ ok: false, delivered: false, reason: "invalid", detail: "body" });
+    expect(f).not.toHaveBeenCalled();
+
+    // ровно на пределе по байтам — проходит, кириллица читается целой
+    const base = JSON.stringify({ ...payload, id: "o-edge", pad: "" });
+    const pad = "я".repeat(Math.floor((STONE_MAX.body - new TextEncoder().encode(base).length) / 2));
+    const edge = JSON.stringify({ ...payload, id: "o-edge", pad });
+    expect(new TextEncoder().encode(edge).length).toBeLessThanOrEqual(STONE_MAX.body);
+    const ok = await handleStoneOrder(req(edge), d);
+    expect(ok.status).toBe(200);
+    expect(String(JSON.parse(String(f.mock.calls[0][1].body)).text)).toContain("7 у бассейна");
+  });
+
+  it("тело без Content-Length (поток) режется на пределе, не дочитывая до конца", async () => {
+    const f = vi.fn();
+    let pulled = 0;
+    // бесконечный поток: если бы ручка читала его целиком, тест бы не кончился
+    const endless = new ReadableStream<Uint8Array>({
+      pull(c) {
+        pulled++;
+        c.enqueue(new Uint8Array(4096).fill(0x20));
+      },
+    });
+    const r = new Request("https://x.test/api/stone-order", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: endless,
+      duplex: "half",
+    } as RequestInit);
+    expect(r.headers.get("content-length")).toBeNull();
+    const res = await handleStoneOrder(r, deps({ fetch: f as unknown as typeof fetch }));
+    expect(res.status).toBe(413);
+    expect(pulled).toBeLessThan(STONE_MAX.body / 4096 + 4);
     expect(f).not.toHaveBeenCalled();
   });
 

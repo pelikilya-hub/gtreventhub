@@ -1,17 +1,13 @@
 // Звуки сцены: синтез на WebAudio, без единого аудиофайла.
-// Слушаем roll:cue от RollScene; кнопка 🔊/🔇 в шапке и на сцене, выбор в localStorage.
-import { T, on, onReady, extendLang, $, el } from "./core.js";
+// Слушаем roll:cue от RollScene; кнопка звука (значок вкл/выкл) в шапке и на сцене, выбор в localStorage.
+import { on, onReady, $ } from "./core.js";
+import { ibEl, setPressed } from "./ui.js";
 
 const KEY = "stone.sfx";
 const VOL = 0.55;
 let muted = localStorage.getItem(KEY) === "0";
 let ctx = null, out = null, nbuf = null;
 const loops = new Set(); // активные таймеры/источники петель — глушим на skip/stop
-
-extendLang({
-  ru: { sfxOn: "Звук включён — выключить", sfxOff: "Звук выключен — включить" },
-  en: { sfxOn: "Sound on — mute", sfxOff: "Sound off — unmute" },
-});
 
 // ——— контекст: создаём по первому жесту (iOS иначе молчит) ———
 function boot() {
@@ -197,16 +193,15 @@ on("roll:cue", (c) => {
   f(c);
 });
 
-// ——— кнопки 🔊/🔇 ———
+// ——— кнопки звука: срезанная иконка-переключатель (ui.js), имя — «Звук включён — выключить» / «…выключен — включить» ———
+// нажата = звук включён: красная обводка и черта снизу, значок sound-on; имя и title меняет setPressed
 function paint() {
   for (const b of document.querySelectorAll(".sfx-tg")) {
-    b.textContent = muted ? "🔇" : "🔊";
     b.classList.toggle("off", muted);
-    b.setAttribute("aria-pressed", String(!muted));
-    b.setAttribute("aria-label", T(muted ? "sfxOff" : "sfxOn"));
-    b.title = T(muted ? "sfxOff" : "sfxOn");
+    setPressed(b, !muted);
   }
 }
+const sfxBtn = (id, cls) => ibEl({ ic: "sound-off", icOn: "sound-on", label: "soundOff", labelOn: "soundOn", pressed: !muted, cls: `${cls} sfx-tg`, id });
 function toggle(e) {
   e.stopPropagation();
   muted = !muted;
@@ -219,13 +214,13 @@ function toggle(e) {
 function mount() {
   const top = $("header.top"), langBtn = $("#lang");
   if (top && langBtn && !$("#sfxTop")) {
-    const b = el("button", { class: "pill sfx-tg", id: "sfxTop", type: "button" });
+    const b = sfxBtn("sfxTop", "b-ghost");
     b.onclick = toggle;
-    top.insertBefore(b, langBtn);
+    langBtn.after(b); // порядок в шапке (и Tab): …язык, звук, корзина
   }
   const st = $("#stage");
   if (st && !$("#sfxStage")) {
-    const b = el("button", { class: "pill sfx-tg sfx-stage", id: "sfxStage", type: "button" });
+    const b = sfxBtn("sfxStage", "b-glass sfx-stage");
     b.onclick = toggle;
     st.insertBefore(b, st.firstChild);
   }

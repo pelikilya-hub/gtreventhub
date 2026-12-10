@@ -1050,6 +1050,9 @@ function shimForeign() {
     b.classList.add("b", "b-ic", "b-toggle", b.classList.contains("sfx-stage") ? "b-glass" : "b-ghost");
     b.innerHTML = ic("sound-off", "ic-off") + ic("sound-on", "ic-on");
   }
+  // порядок в DOM = порядок на экране (и Tab): …столик, язык, звук, корзина — sfx.js ставит звук перед языком
+  const st = $("#sfxTop"), lg = $("#lang");
+  if (st && lg && lg.nextElementSibling !== st) lg.after(st);
   const q = $(".top .qr-tchip");
   if (q && !q.querySelector("svg.ic")) {
     const n = q.querySelector("b")?.textContent || "";

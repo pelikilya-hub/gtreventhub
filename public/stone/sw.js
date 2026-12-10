@@ -11,13 +11,23 @@
 //    под тем же именем, доезжают со следующего открытия); шрифты с версией в имени — кэш;
 //  • /api/* — только сеть (очередь заказов — в order.js).
 // V подменяет сборка stone-сайта хешем файлов; на gtrevent.com свежесть держит «сеть первой».
-const V = "stone-sw-v2";
+const V = "stone-sw-v3";
 const PAGES = V + "-pages", STATIC = V + "-static", MEDIA = "stone-sw-media-1"; // медиа переживают смену версии
 const CORE = [
   "/stone/", "/stone/stone.css", "/stone/core.js", "/stone/app.js", "/stone/data.js", "/stone/bud.js", "/stone/roll.js", "/stone/art.js",
   "/stone/thumbs.js", "/stone/shell.js", "/stone/shell.css", "/stone/manifest.webmanifest", "/stone/icon.svg", "/stone/icons/icon-192.png",
   // ленивые части, которые иначе не попадут в кэш до первого открытия: кодировщик QR (#qr, ТВ) и фон интро макро
   "/stone/vendor/qrcode.min.js", "/stone/img/white-widow-trichomes-bg.webp",
+  // система GTR: кнопки, значки (спрайт), подписи
+  "/stone/ui.js", "/stone/buttons.css", "/stone/gtr-icons.css", "/stone/gtr-icons.svg",
+  // режимы бара (ТВ, пульт, QR-карточки, звук) — ТВ должен подниматься и без сети
+  "/stone/tv.js", "/stone/tv.css", "/stone/qr.js", "/stone/qr.css", "/stone/staff.js", "/stone/staff.css", "/stone/overrides.js", "/stone/sfx.js",
+  // рендеры GTR над сгибом (герой 1–3, ТВ) и их размытые фоны (ТВ, пульт, QR, квиз)
+  "/stone/img/gtr-store-1600.webp", "/stone/img/gtr-den-1600.webp", "/stone/img/gtr-lounge-1600.webp",
+  "/stone/img/gtr-store-bg.webp", "/stone/img/gtr-den-bg.webp", "/stone/img/gtr-lounge-bg.webp",
+  // шрифты, на которые ссылается stone.css (кириллица и латиница): без них офлайн-меню падает на системный шрифт
+  "/fonts/g/unbounded-cyrillic-13.woff2", "/fonts/g/unbounded-latin-15.woff2",
+  "/fonts/g/golos-text-cyrillic-1.woff2", "/fonts/g/golos-text-latin-3.woff2", "/fonts/g/jetbrains-mono-latin-7.woff2",
 ];
 
 const put = (name, req, res) => caches.open(name).then((c) => c.put(req, res)).catch(() => {});
@@ -106,6 +116,7 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const u = new URL(req.url);
+  if (u.protocol !== "https:" && u.protocol !== "http:") return; // blob:, data:, расширения — не наше
   if (u.origin !== location.origin || u.pathname.startsWith("/api/") || u.pathname.startsWith("/stone/__")) return;
   if (req.mode === "navigate" || isMenu(u.pathname)) {
     if (u.pathname.startsWith("/stone/") || isMenu(u.pathname)) e.respondWith(networkFirst(req, u, e));

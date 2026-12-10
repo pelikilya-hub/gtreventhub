@@ -6,6 +6,7 @@
 //  • сцена скрутки сама снижает плотность пикселей, если кадры не успевают.
 import { STRAINS, PRODUCTS } from "./data.js";
 import { lang, T, $, el, extendLang, on, onReady, api, registerLayer, topLayer, layers, canvasDpr, reducedMotion } from "./core.js";
+import { ic, setLabel } from "./ui.js";
 
 extendLang({
   ru: {
@@ -49,6 +50,9 @@ on("layer:open", syncLock); on("layer:close", syncLock);
 new MutationObserver(syncLock).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
 // ——— подписи, состояния, декор ———
+// Кнопки системы GTR (.b, [data-lbl]) подписывает и переключает сам ui.js (aria-label + title, aria-pressed/aria-checked,
+// aria-current у шагов) — здесь их не трогаем, иначе подпись без title и «нажатость» по классу .on спорили бы с ним.
+const OWN = ".b, [data-lbl]";
 const LABELS = [
   ["#lang", () => T("shLang"), true],
   ["#cartBtn", () => `${T("shCart")}: ${$("#cartN")?.textContent || 0}`, true],
@@ -63,6 +67,7 @@ const HIDE = ".noise, .ticker, .bgfx, .palms, .macro .vign, .macro .reticle, .ca
 function refresh() {
   for (const [sel, k, force] of LABELS) {
     for (const n of document.querySelectorAll(sel)) {
+      if (n.matches(OWN)) continue;
       if (n.hasAttribute("aria-label") && !force && !n.dataset.shl) continue;
       n.setAttribute("aria-label", typeof k === "function" ? k(n) : T(k));
       n.dataset.shl = "1";
@@ -70,9 +75,11 @@ function refresh() {
   }
   document.querySelectorAll(HIDE).forEach((n) => n.setAttribute("aria-hidden", "true"));
   // переключатели: aria-pressed; шаги и разделы — aria-current
-  document.querySelectorAll("button.opt, .chips > button.chip, .lamps button, .d-seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.classList.contains("on"))));
-  document.querySelectorAll("button.stp").forEach((b) => (b.classList.contains("on") ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current")));
-  document.querySelectorAll("#cats .cat").forEach((b) => (b.classList.contains("on") ? b.setAttribute("aria-current", "location") : b.removeAttribute("aria-current")));
+  // (только старая разметка: у радиокнопок и тумблеров GTR своё aria-checked, у их шагов — свой aria-current)
+  const legacy = (sel) => [...document.querySelectorAll(sel)].filter((b) => !b.matches(`${OWN}, [role=radio], [role=switch], [role=tab], [aria-checked]`));
+  legacy("button.opt, .chips > button.chip, .lamps button, .d-seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.classList.contains("on"))));
+  legacy("button.stp").forEach((b) => (b.classList.contains("on") ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current")));
+  legacy("#cats .cat").forEach((b) => (b.classList.contains("on") ? b.setAttribute("aria-current", "location") : b.removeAttribute("aria-current")));
   // дек-карусель: неактивные слайды вне табуляции и чтения
   const deck = $("#deck"), slides = [...document.querySelectorAll("#slides > .slide")];
   if (deck && slides.length) {
@@ -90,15 +97,16 @@ const soon = () => { clearTimeout(refreshT); refreshT = setTimeout(refresh, 60);
 new MutationObserver(soon).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
 on("lang", soon); on("cart:changed", soon); on("layer:open", soon);
 
-// ссылка «к меню» и заголовок страницы для скринридеров
+// ссылка «к меню» (первая по Tab; срезанная красная кнопка-значок, имя — в aria-label/title) и заголовок для скринридеров
 function mountSkip() {
   if (!$(".sh-skip")) {
-    const a = el("a", { class: "sh-skip", href: "#menu" });
+    const a = el("a", { class: "b b-ic b-primary sh-skip", href: "#menu" });
+    a.innerHTML = ic("menu");
     a.addEventListener("click", (e) => { e.preventDefault(); const m = $("#menu"); m.setAttribute("tabindex", "-1"); m.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" }); m.focus({ preventScroll: true }); });
     document.body.prepend(a);
+    setLabel(a, "skipToMenu"); // ui.js переводит при смене языка
   }
   if (!$("#shH1")) $("#top")?.prepend(el("h1", { id: "shH1", class: "sh-sr" }));
-  $(".sh-skip").textContent = T("shSkip");
   $("#shH1").textContent = T("shH1");
 }
 on("lang", mountSkip);
@@ -204,7 +212,7 @@ function net() {
   let b = $("#shNet");
   if (!b) { b = el("div", { id: "shNet", class: "sh-net", role: "status" }); document.body.append(b); }
   const off = navigator.onLine === false;
-  b.innerHTML = off ? `${T("shOffline")} <small>· ${T("shOfflineS")}</small>` : "";
+  b.innerHTML = off ? `${ic("offline")}<span>${T("shOffline")}</span><small>· ${T("shOfflineS")}</small>` : "";
   b.classList.toggle("on", off);
 }
 addEventListener("online", net); addEventListener("offline", net); on("lang", net);

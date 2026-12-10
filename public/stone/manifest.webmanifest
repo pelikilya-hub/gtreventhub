@@ -8,7 +8,7 @@
   "start_url": "/stone/",
   "scope": "/stone/",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#0a0b0d",
   "theme_color": "#0a0b0d",
   "categories": ["food", "shopping", "lifestyle"],
@@ -20,16 +20,16 @@
   ],
   "shortcuts": [
     {
-      "name": "Скрутить джойнт",
-      "short_name": "Скрутить",
-      "description": "Конструктор джойнта: сорта, бумага, фильтр, добавки",
+      "name": "Скрутить джойнт · Roll a joint",
+      "short_name": "Скрутить · Roll",
+      "description": "Конструктор джойнта: сорта, бумага, фильтр, добавки · Joint builder: strains, paper, filter, extras",
       "url": "/stone/#roll",
       "icons": [{ "src": "/stone/icons/shortcut-roll.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Меню",
-      "short_name": "Меню",
-      "description": "Шишки, гаш, напитки и коктейли",
+      "name": "Меню · Menu",
+      "short_name": "Меню · Menu",
+      "description": "Шишки, гаш, напитки и коктейли · Buds, hash, drinks and cocktails",
       "url": "/stone/#menu",
       "icons": [{ "src": "/stone/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }

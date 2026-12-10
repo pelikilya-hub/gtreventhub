@@ -53,10 +53,16 @@ export type StoneReason =
   | "origin"
   | "in-flight";
 
+/** Чей лимит сработал (429): "table" — этот столик только что звал, бармен уже
+ *  в курсе; "ip" — с этой сети слишком много запросов, сервис занят. */
+export type StoneLimitScope = "table" | "ip";
+
 export type StoneResult = {
   ok: boolean;
   delivered: boolean;
   reason?: StoneReason;
+  /** только при reason "rate-limited" */
+  scope?: StoneLimitScope;
   detail?: string;
   dup?: boolean;
   /** дошло не всё: позиции отрезаны лимитом — гостю показать номер на баре */
@@ -65,6 +71,7 @@ export type StoneResult = {
 
 /** Пределы входа. Живой заказ в них помещается с запасом, мусор — нет. */
 export const STONE_MAX = {
+  /** байт UTF-8, не символов: кириллица весит вдвое больше, чем выглядит */
   body: 32_000,
   items: 40,
   name: 80,
@@ -86,7 +93,7 @@ export const STONE_MAX = {
 export const STONE_LIMITS = {
   order: { hits: 40, windowSec: 600 },
   call: { hits: 20, windowSec: 600 },
-  /** один столик не может звать бармена чаще, чем раз в минуту в среднем */
+  /** один столик с одного адреса зовёт бармена не чаще, чем раз в минуту в среднем */
   callTable: { hits: 6, windowSec: 300 },
 } as const;
 
@@ -174,6 +181,13 @@ export function parseStoneOrder(raw: unknown): ParseResult {
     order: { type, id, no, table, items, total, clientTotal, lang, ...(dropped ? { dropped } : {}), ...(clamped ? { clamped } : {}) },
   };
 }
+
+/** Столик для счётчика вызовов: «VIP-3», «vip 3», «#Vip.3» и «ＶＩＰ３» — один столик.
+ *  Регистр, пробелы, знаки препинания и ширина символов (NFKC) не различаются. */
+export const tableKey = (table: string): string => {
+  const t = table.normalize("NFKC").toLowerCase();
+  return t.replace(/[\p{P}\p{Z}\s]+/gu, "") || t;
+};
 
 // ——— текст для бармена ———
 
@@ -372,10 +386,44 @@ function guard(request: Request): Response | null {
     return json({ ok: false, delivered: false, reason: "origin", detail: "origin" }, 403);
   if (!/^application\/json\b/i.test(h.get("content-type") ?? ""))
     return json({ ok: false, delivered: false, reason: "invalid", detail: "content-type" }, 415);
-  // тело больше предела отбиваем по заголовку, не читая в память
+  // тело больше предела отбиваем по заголовку, не читая в память (байты, как и readBody)
   if (Number(h.get("content-length") ?? "0") > STONE_MAX.body)
     return json({ ok: false, delivered: false, reason: "invalid", detail: "body" }, 413);
   return null;
+}
+
+/** Тело не больше max байт. Считаем байты, а не raw.length: тот считал
+ *  UTF-16-единицы, и тело из кириллицы проходило, весив до двух пределов.
+ *  Читаем потоком: без Content-Length (chunked) лишнее не копится в памяти —
+ *  бросаем на первом куске сверх предела. null — тело больше max; "" — пусто
+ *  или поток упал. */
+async function readBody(request: Request, max: number): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return "";
+  }
+  const buf = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    buf.set(c, at);
+    at += c.byteLength;
+  }
+  // как request.text(): UTF-8, BOM в начале снимается, битые байты → U+FFFD
+  return new TextDecoder().decode(buf);
 }
 
 /** KV — вспомогательное: его сбой (429 на частую запись ключа и т.п.) не должен ронять доставку. */
@@ -392,9 +440,8 @@ export async function handleStoneOrder(request: Request, deps: StoneDeps): Promi
   const now = (deps.now ?? Date.now)();
   const bad = guard(request);
   if (bad) return bad;
-  const raw = await request.text().catch(() => "");
-  if (!raw || raw.length > STONE_MAX.body)
-    return json({ ok: false, delivered: false, reason: "invalid", detail: "body" }, raw ? 413 : 400);
+  const raw = await readBody(request, STONE_MAX.body);
+  if (!raw) return json({ ok: false, delivered: false, reason: "invalid", detail: "body" }, raw === null ? 413 : 400);
   let data: unknown;
   try {
     data = JSON.parse(raw);
@@ -406,12 +453,19 @@ export async function handleStoneOrder(request: Request, deps: StoneDeps): Promi
   const o = parsed.order;
   const kv = deps.kv;
 
-  // сбой счётчика в KV — не повод не доставить заказ: считаем, что лимит не исчерпан
-  const limited =
-    (await soft("limit", () => deps.tooMany(`stone-${o.type}`, deps.ip, STONE_LIMITS[o.type]), false)) ||
-    (o.type === "call" && !!o.table &&
-      (await soft("limit", () => deps.tooMany("stone-call-tbl", o.table.toLowerCase(), STONE_LIMITS.callTable), false)));
-  if (limited) return json({ ok: false, delivered: false, reason: "rate-limited" }, 429);
+  // сбой счётчика в KV — не повод не доставить заказ: считаем, что лимит не исчерпан.
+  // scope в 429 нужен гостю: "table" — «бармен уже в курсе», "ip" — «сервис занят».
+  const over = (bucket: string, who: string, limit: Limit) =>
+    soft("limit", () => deps.tooMany(bucket, who, limit), false);
+  const limited = (scope: StoneLimitScope) =>
+    json({ ok: false, delivered: false, reason: "rate-limited", scope }, 429);
+  // сначала адрес: исчерпанный адрес дальше не пишет в KV ни одного счётчика
+  if (await over(`stone-${o.type}`, deps.ip, STONE_LIMITS[o.type])) return limited("ip");
+  // столик — вместе с адресом: название столика пишет сам гость, и счётчик только
+  // по нему давал бы кому угодно откуда угодно «съесть» вызовы чужого столика
+  if (o.type === "call" && o.table &&
+      (await over("stone-call-tbl", `${deps.ip}|${tableKey(o.table)}`, STONE_LIMITS.callTable)))
+    return limited("table");
 
   // повтор из очереди клиента: сообщение уже у бармена — второй раз не шлём.
   // "pending" — тот же заказ прямо сейчас отправляет другой запрос (две вкладки):

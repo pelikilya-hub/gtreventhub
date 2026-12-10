@@ -1,17 +1,28 @@
 // #tv — презентация меню на телевизор в баре, в духе «Phangan tour deck»:
-// слайд на каждый сорт (имя во весь экран, ТГК, цена, эффекты, звёзды смокеров),
+// слайд на каждый сорт (имя во весь экран, ТГК, цена, эффекты, рейтинг смокеров),
 // борды коктейлей/напитков/съедобного, слайд «Скрути свой» с QR, бегущая строка,
 // часы, обратный отсчёт до полнолуния, полосы прогресса. Закончившееся (stock:false) пропускаем.
+// Фон — рендер лаунжа GTR: заставка — во весь экран, остальные слайды — на его размытой тёмной копии.
 // Шишка без фото — процедурная, с медленным наездом камеры в трихомы: кадр
 // перерисовывается раз в ~1.2 с, а между кадрами его ведёт WAAPI-трансформация
 // на компоновщике — даже пока главный поток занят отрисовкой, движение плавное.
-// Управление: ← → листать, пробел — пауза, F — полный экран, L — язык, Esc — выход.
-import { STRAINS, PRODUCTS, COMMUNITY, EFFECTS, TERPS } from "./data.js";
-import { lang, T, tr, $, el, extendLang, on, onReady, setLang, api } from "./core.js";
+// Управление: ← → листать, пробел — пауза, F — полный экран, L — язык, M — музыка, Esc — выход.
+// Пульт — одна стеклянная планка из иконок (ui.js): имена только в aria-label/title.
+//
+// МУЗЫКА (решение владельца): бармен выбирает аудиофайл НА ЭТОМ устройстве. Файл лежит
+// только в IndexedDB этого браузера (база "stone-tv", хранилище "music", ключ "track"),
+// играет по кругу через blob:-адрес — ни один сетевой запрос его не несёт, на сайт он не
+// попадает. Автовоспроизведение со звуком браузеры запрещают, поэтому после открытия ТВ
+// большая кнопка ▶ ждёт одно касание. WebAudio AnalyserNode качает --beat (0..1) —
+// неоновая рамка и логотип дышат в такт; при prefers-reduced-motion пульса нет.
+// Кнопки музыки живут только в пульте #tv — гостевое меню их не видит.
+import { STRAINS, PRODUCTS, COMMUNITY, EFFECTS, TERPS, TYPE_IC } from "./data.js";
+import { lang, T, tr, $, el, extendLang, on, onReady, setLang, api, toast } from "./core.js";
+import { ib, ic, lbl, setPressed, setLabel, showTip } from "./ui.js";
 import { getModel, renderBud } from "./bud.js";
 import { productArt } from "./art.js";
 import { drawJoint, Smoke } from "./roll.js";
-import { qrSvg, rollUrl } from "./qr.js";
+import { qrSvg, rollUrl, gtrMark } from "./qr.js";
 import "./overrides.js";
 
 extendLang({
@@ -25,7 +36,15 @@ extendLang({
     tvBoard: { cocktails: "БАР · BUCKETS & CLASSICS", drinks: "БЕЗ ГРАДУСА · СВЕЖЕЕ", edibles: "НАКРЫВАЕТ ЧЕРЕЗ 45–90 МИНУТ", hash: "ГАШ · РОЗИН · КИФ", prerolls: "СКРУЧЕНО · ГОТОВО К ВЕЧЕРИНКЕ" },
     tvBoardT: { cocktails: "Коктейли", drinks: "Напитки", edibles: "Съедобное", hash: "Гаш и розин", prerolls: "Пре-роллы" },
     tvTick: ["Скрути свой — сканируй QR", "Вода на баре — бесплатно", "Не садись за руль байка", "20+"],
-    tvPaused: "Пауза", tvHelp: "← → листать · пробел — пауза · F — полный экран · L — язык · Esc — выход", tvFull: "Экран", tvExit: "Выход", tvAuto: "авто",
+    tvPaused: "Пауза",
+    tvMusicSaved: "Музыка сохранена только на этом устройстве", tvMusicTemp: "Не удалось сохранить на устройстве — играет до закрытия ТВ",
+    tvMusicBad: "Это не аудиофайл", tvMusicErr: "Файл не воспроизводится", tvMusicGone: "Музыка удалена с этого устройства",
+    // подписи пульта ТВ (title — с клавишей), имена кнопок музыки с названием трека
+    "lbl.tvPrevT": "Назад (←)", "lbl.tvNextT": "Вперёд (→)", "lbl.tvPauseT": "Пауза (пробел)", "lbl.tvPlayT": "Продолжить (пробел)",
+    "lbl.tvFullT": "Во весь экран (F)", "lbl.tvFullExitT": "Выйти из полного экрана (F)", "lbl.tvLangT": "Язык экрана: {v} (L)", "lbl.tvExitT": "Выход (Esc)",
+    "lbl.tvMusicOff": "Включить музыку: {name}", "lbl.tvMusicOn": "Остановить музыку: {name}",
+    "lbl.tvMusicOffT": "Включить музыку (M)", "lbl.tvMusicOnT": "Остановить музыку (M)",
+    "lbl.tvMusicReplace": "Заменить музыку на этом устройстве", "lbl.tvMusicClearQ": "Нажмите ещё раз — музыка удалится с этого устройства",
   },
   en: {
     tvLive: "LIVE MENU", tvHit: "HIT OF THE WEEK", tvSat: "{n}% sativa", tvRev: "reviews", tvPerG: "฿ / g", tvMacro: "MACRO",
@@ -37,7 +56,14 @@ extendLang({
     tvBoard: { cocktails: "BAR · BUCKETS & CLASSICS", drinks: "ZERO PROOF · FRESH", edibles: "KICKS IN AFTER 45–90 MINUTES", hash: "HASH · ROSIN · KIEF", prerolls: "PRE-ROLLED · PARTY READY" },
     tvBoardT: { cocktails: "Cocktails", drinks: "Drinks", edibles: "Edibles", hash: "Hash & rosin", prerolls: "Pre-rolls" },
     tvTick: ["Roll your own — scan the QR", "Water at the bar is free", "Don’t ride a scooter after", "20+"],
-    tvPaused: "Paused", tvHelp: "← → browse · space — pause · F — fullscreen · L — language · Esc — exit", tvFull: "Screen", tvExit: "Exit", tvAuto: "auto",
+    tvPaused: "Paused",
+    tvMusicSaved: "Music saved on this device only", tvMusicTemp: "Couldn’t save it on this device — it plays until the TV closes",
+    tvMusicBad: "That’s not an audio file", tvMusicErr: "This file won’t play", tvMusicGone: "Music removed from this device",
+    "lbl.tvPrevT": "Back (←)", "lbl.tvNextT": "Next (→)", "lbl.tvPauseT": "Pause (space)", "lbl.tvPlayT": "Resume (space)",
+    "lbl.tvFullT": "Full screen (F)", "lbl.tvFullExitT": "Exit full screen (F)", "lbl.tvLangT": "Screen language: {v} (L)", "lbl.tvExitT": "Exit (Esc)",
+    "lbl.tvMusicOff": "Play music: {name}", "lbl.tvMusicOn": "Stop music: {name}",
+    "lbl.tvMusicOffT": "Play music (M)", "lbl.tvMusicOnT": "Stop music (M)",
+    "lbl.tvMusicReplace": "Replace the music on this device", "lbl.tvMusicClearQ": "Tap again to remove the music from this device",
   },
 });
 
@@ -47,8 +73,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (u) => u * u * (3 - 2 * u);
 const kfmt = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n));
 const sold = (it) => it.stock === false;
+// GTR-палитра: типы сортов — как в меню; борды — красный / неон / янтарь / серебро
 const TYPE_C = { sativa: "#f5b83d", indica: "#ff5a4e", hybrid: "#d9dbe0" };
-const CAT_C = { cocktails: "#e5231b", drinks: "#f5a623", edibles: "#ff7a1a", hash: "#f5a623", prerolls: "#ff3427" };
+const CAT_C = { cocktails: "#ff3427", drinks: "#d9dbe0", edibles: "#f5a623", hash: "#f5b83d", prerolls: "#e5231b" };
 const DUR = { intro: 9000, strain: 11000, board: 10000, qr: 12000 };
 const FADE = 460;
 
@@ -208,26 +235,28 @@ function nameLines(name) {
   }
   return best.l;
 }
-function stars(r) { return `<span class="tv-stars" style="--r:${(r / 5) * 100}%">★★★★★</span>`; }
+// рендер лаунжа GTR — фон заставки во весь экран (затемнён градиентами в tv.css); остальные слайды
+// лежат на его размытой тёмной копии (.tv-bg)
+const ROOM = `<div class="tv-room" aria-hidden="true"></div>`;
 
 function strainHTML(s) {
   const it = s.it, c = COMMUNITY[it.id];
   const terps = Object.entries(it.terps).sort((a, b) => b[1] - a[1]).slice(0, 3);
   return `<div class="tv-big">${esc(T(it.type))}</div>
-    <div class="tv-vis${it.photo ? " ph" : ""}"><div class="tv-hud"><svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="1"><path d="M0 18V0h18M102 0h18v18M120 102v18h-18M18 120H0v-18"/><circle cx="60" cy="60" r="1.6"/><path d="M60 50v-6M60 70v6M50 60h-6M70 60h6"/></svg><span class="tv-zoom mono"></span></div></div>
+    <div class="tv-vis${it.photo ? " ph" : ""}"><div class="tv-hud">${ic("viewfinder")}<span class="tv-zoom mono"></span></div></div>
     <div class="tv-tx">
-      ${it.hit ? `<div class="tv-hitb">★ ${esc(T("tvHit"))}</div>` : ""}
-      <div class="tv-k mono"><b>${String(s.n).padStart(2, "0")}</b> / ${String(s.of).padStart(2, "0")} · <em>${esc(T(it.type))}</em> · ${esc(tr(it.origin))}</div>
+      ${it.hit ? `<div class="tv-hitb">${ic("hits")}${esc(T("tvHit"))}</div>` : ""}
+      <div class="tv-k mono"><b>${String(s.n).padStart(2, "0")}</b> / ${String(s.of).padStart(2, "0")} · <em>${ic(TYPE_IC[it.type])}${esc(T(it.type))}</em> · ${esc(tr(it.origin))}</div>
       <h2 class="tv-nm">${nameLines(it.name).map((l) => `<span class="ln"><span>${esc(l)}</span></span>`).join("")}</h2>
       <div class="tv-row">
         <div class="tv-price"><b>${it.price}</b><small>${esc(T("tvPerG"))}</small></div>
-        <div class="tv-stat"><small>${esc(T("thc"))}</small><b>${it.thc}%</b></div>
-        <div class="tv-stat"><small>${esc(T("cbd"))}</small><b>${it.cbd}%</b></div>
-        ${c ? `<div class="tv-stat tv-comm"><small>${stars(c.rating)}</small><b>${c.rating.toFixed(1)}<i>${kfmt(c.reviews)} ${esc(T("tvRev"))}</i></b></div>` : ""}
+        <div class="tv-stat"><small>${ic("thc")}${esc(T("thc"))}</small><b>${it.thc}%</b></div>
+        <div class="tv-stat"><small>${ic("cbd")}${esc(T("cbd"))}</small><b>${it.cbd}%</b></div>
+        ${c ? `<div class="tv-stat tv-comm"><small>${ic("star", "is-filled")}${esc(kfmt(c.reviews))} ${esc(T("tvRev"))}</small><b>${c.rating.toFixed(1)}</b></div>` : ""}
       </div>
       <div class="tv-spec"><span>${esc(T("indica"))}</span><i><b style="left:${it.sativa}%"></b></i><span>${esc(fmt(T("tvSat"), { n: it.sativa }))}</span></div>
-      <div class="tv-fx">${it.effects.map((e) => `<span>${EFFECTS[e].e} ${esc(EFFECTS[e][lang])}</span>`).join("")}</div>
-      <div class="tv-fl">👅 ${esc(tr(it.flavor))}</div>
+      <div class="tv-fx">${it.effects.map((e) => `<span>${ic(EFFECTS[e].ic)}${esc(EFFECTS[e][lang])}</span>`).join("")}</div>
+      <div class="tv-fl">${ic("taste")}<span>${esc(tr(it.flavor))}</span></div>
       <div class="tv-terps">${terps.map(([k, v]) => `<span style="--c:${TERPS[k].color};--v:${v}"><i></i>${esc(TERPS[k][lang])}</span>`).join("")}</div>
       ${c ? `<p class="tv-say">«${esc(tr(c.say))}»</p>` : ""}
     </div>`;
@@ -250,12 +279,12 @@ function boardHTML(s) {
 function introHTML() {
   const st = STRAINS.filter((x) => !sold(x)).length, ck = PRODUCTS.filter((p) => p.cat === "cocktails" && !sold(p)).length;
   const s = T("tvIntroS");
-  return `<div class="tv-moon"></div><div class="tv-ring"></div>${palms()}<div class="tv-sea"></div>
+  return `${ROOM}
     <div class="tv-tx tv-itx">
       <div class="tv-k mono">${esc(T("tvIntroK"))}</div>
       <h2 class="tv-mega"><span class="ln"><span class="g">Stone</span></span><span class="ln"><span class="o">Shop</span></span></h2>
       <p class="tv-lead">${esc(T("tvIntroL"))}</p>
-      <div class="tv-irow"><div><b>${st}</b><small>${esc(s[0])}</small></div><div><b>${ck}</b><small>${esc(s[1])}</small></div><div><b>∞</b><small>${esc(s[2])}</small></div><div class="tv-im"><b>🌕</b><small>${esc(moonText())}</small></div></div>
+      <div class="tv-irow"><div><b>${st}</b><small>${esc(s[0])}</small></div><div><b>${ck}</b><small>${esc(s[1])}</small></div><div><b>${ic("infinite")}</b><small>${esc(s[2])}</small></div><div class="tv-im"><b>${ic("moon-full")}</b><small>${esc(moonText())}</small></div></div>
     </div>`;
 }
 
@@ -269,38 +298,7 @@ function qrHTML() {
       <p class="tv-lead">${esc(T("tvQrL"))}</p>
       <ol class="tv-steps">${st.map((x, i) => `<li><b>0${i + 1}</b>${esc(x)}</li>`).join("")}</ol>
     </div>
-    <div class="tv-qrw"><div class="tv-qrbox"></div><span class="tv-qrcap">📱 ${esc(T("tvQrScan"))}</span><span class="tv-qrurl mono">${esc(rollUrl().replace(/^https?:\/\//, ""))}</span></div>`;
-}
-
-function palms() {
-  let s = 7;
-  const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const f = (v) => v.toFixed(2);
-  // пальма: изогнутый ствол + веер листьев-«перьев» (залитые сужающиеся дуги с зубчиками)
-  const palm = (x, h, lean, k) => {
-    const tx = x + lean, ty = 100 - h;
-    let fr = "";
-    // два веера (влево и вправо), без «антенны» строго вверх
-    for (let i = 0; i < 10; i++) {
-      const q = (i % 5) / 4, a = (i < 5 ? -Math.PI * 1.07 + q * Math.PI * 0.45 : -Math.PI * 0.38 + q * Math.PI * 0.45) + (R() - 0.5) * 0.14;
-      const len = (17 + R() * 6) * k, ux = Math.cos(a), uy = Math.sin(a), side = Math.abs(ux);
-      // перо выгибается дугой вверх и свисает к кончику (боковые — сильнее)
-      const ex = tx + ux * len * 0.95, ey = ty + uy * len * 0.5 + len * (0.08 + 0.5 * side ** 1.5);
-      const cx = tx + ux * len * 0.55, cy = ty + uy * len * 0.7 - len * 0.2;
-      const dx = ex - tx, dy = ey - ty, dl = Math.hypot(dx, dy) || 1, nx = -dy / dl, ny = dx / dl, w = 1.3 * k;
-      fr += `<path class="g" d="M${f(tx)},${f(ty)} Q${f(cx + nx * w)},${f(cy + ny * w)} ${f(ex)},${f(ey)} Q${f(cx - nx * w * 0.3)},${f(cy - ny * w * 0.3)} ${f(tx)},${f(ty)}Z"/>`;
-      // листочки свисают с жилки
-      for (let j = 1; j <= 9; j++) {
-        const t = j / 10, mt = 1 - t;
-        const px = mt * mt * tx + 2 * mt * t * cx + t * t * ex, py = mt * mt * ty + 2 * mt * t * cy + t * t * ey;
-        const ll = (1 - t * 0.7) * 4.2 * k;
-        fr += `<path d="M${f(px)},${f(py)} q${f(ux * ll * 0.25)},${f(ll * 0.3)} ${f(ux * ll * 0.45)},${f(ll)}" stroke-width="${f(0.55 * k)}"/>`;
-      }
-    }
-    const trunk = `M${f(x - 0.9 * k)},100 Q${f(x + lean * 0.35 - 0.5 * k)},${f(100 - h * 0.5)} ${f(tx - 0.35 * k)},${f(ty + 1)} L${f(tx + 0.35 * k)},${f(ty + 1)} Q${f(x + lean * 0.35 + 0.5 * k)},${f(100 - h * 0.5)} ${f(x + 0.9 * k)},100Z`;
-    return `<path class="g" d="${trunk}"/>${fr}<circle class="g" cx="${f(tx)}" cy="${f(ty + 0.6)}" r="${f(1.1 * k)}"/>`;
-  };
-  return `<svg class="tv-palms" viewBox="0 0 100 100" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">${palm(16, 62, 7, 1)}${palm(34, 42, -4, 0.75)}${palm(88, 72, -9, 1.15)}${palm(72, 36, 3, 0.62)}<path d="M-60,97 Q20,92 60,96 T160,95 V101 H-60Z" class="g"/></svg>`;
+    <div class="tv-qrw"><div class="tv-qrbox"></div><span class="tv-qrcap">${ic("phone")}${esc(T("tvQrScan"))}</span><span class="tv-qrurl mono">${esc(rollUrl().replace(/^https?:\/\//, ""))}</span></div>`;
 }
 
 // ——— состояние ТВ ———
@@ -308,7 +306,7 @@ let root = null, list = [], idx = 0, cur = null, nxt = null, paused = false, tim
 const clk = { t0: 0, off: 0, pAt: 0 };
 const slideNow = () => (paused ? clk.pAt : performance.now()) - clk.t0 - clk.off;
 const LKEY = "stone.tvLang";
-const tvLang = () => localStorage.getItem(LKEY) || "auto";
+const tvLang = () => { try { return localStorage.getItem(LKEY) || "auto"; } catch { return "auto"; } };
 
 function buildSlide(s) {
   const node = el("section", { class: `tv-slide tv-${s.kind}` });
@@ -355,8 +353,8 @@ async function prepare(o) {
   if (s.kind === "qr") {
     const box = $(".tv-qrbox", node);
     // кодировщик не загрузился (сеть) — слайд остаётся, вместо кода крупная ссылка; следующий круг попробует снова
-    try { box.innerHTML = await qrSvg(rollUrl(), { ecl: "M", margin: 2, fg: "#0a0b0d", bg: "#fff7d6" }); }
-    catch (e) { console.warn(e); box.classList.add("off"); box.innerHTML = `<span>📡</span><b class="mono">${esc(rollUrl().replace(/^https?:\/\//, ""))}</b>`; }
+    try { box.innerHTML = await qrSvg(rollUrl(), { ecl: "M", margin: 2, fg: "#0a0b0d", bg: "#ffffff" }); }
+    catch (e) { console.warn(e); box.classList.add("off"); box.innerHTML = `${ic("offline")}<b class="mono">${esc(rollUrl().replace(/^https?:\/\//, ""))}</b>`; }
   }
   return o;
 }
@@ -385,6 +383,8 @@ function start(o) {
     const a = o.img.animate([{ transform: "scale(1.06) translate(0, 0)" }, { transform: "scale(1.34) translate(-3.5%, -2.5%)" }], { duration: s.dur + 1500, easing: "cubic-bezier(.45,0,.55,1)", fill: "forwards" });
     o.live.push(a);
   }
+  const room = $(".tv-room", node);
+  if (room && !matchMedia("(prefers-reduced-motion: reduce)").matches) o.live.push(room.animate([{ transform: "scale(1.04) translate(0, 0)" }, { transform: "scale(1.12) translate(-1.5%, -1%)" }], { duration: s.dur + 1500, easing: "ease-in-out", fill: "forwards" }));
   if (s.kind === "qr") o.kill.push(jointLoop($(".tv-joint", node)));
 }
 
@@ -450,6 +450,7 @@ async function go(i, dir = 1) {
     void o.node.offsetWidth;
     o.node.classList.add("on");
     root.style.setProperty("--tc", o.color);
+    root.classList.toggle("room", s.kind === "intro");
     if (prev) { prev.node.classList.remove("on"); prev.node.classList.add("off"); setTimeout(() => destroy(prev), 1300); }
     start(o);
     setTimeout(() => o.node.classList.add("lit"), 1250);
@@ -517,22 +518,43 @@ function setPaused(p) {
   if (p) { clk.pAt = performance.now(); cur.cam && cur.cam.pause(); cur.live.forEach((a) => a.pause()); }
   else { clk.off += performance.now() - clk.pAt; cur.cam && cur.cam.play(); cur.live.forEach((a) => a.play()); }
   root.classList.toggle("paused", p);
+  syncTitles();
   wakeUi();
 }
 
-// ——— обвязка: шапка, часы, бегущая строка, управление ———
+// ——— обвязка: шапка, часы, бегущая строка, пульт ———
+const langName = (ln) => (ln === "auto" ? lbl("tvLangAuto") : ln.toUpperCase());
 function chrome() {
-  $(".tv-top", root).innerHTML = `<div class="tv-logo"><b>Stone</b> Shop<small>BY GTR</small></div>
-    <span class="tv-live mono"><i></i>${esc(T("tvLive"))}</span><span class="tv-moonp mono">🌕 ${esc(moonText())}</span>
+  // перерисовка пульта (язык) не должна терять фокус клавиатуры
+  const had = document.activeElement?.closest?.(".tv-ctl [data-c]")?.dataset.c;
+  $(".tv-top", root).innerHTML = `<div class="tv-logo">${gtrMark("tv-mark")}<span class="tv-logo-t"><b>Stone</b> Shop<small>BY GTR</small></span></div>
+    <span class="tv-live mono"><i></i>${esc(T("tvLive"))}</span><span class="tv-moonp mono">${ic("moon-full")}${esc(moonText())}</span>
     <div class="tv-sp"></div><div class="tv-clock"><b class="mono"></b><small class="mono"></small></div>`;
-  const ln = tvLang();
-  $(".tv-ctl", root).innerHTML = `<button data-c="prev" aria-label="prev">←</button><button data-c="pause" aria-label="pause"><span class="pa">❚❚</span><span class="pl">▶</span></button><button data-c="next" aria-label="next">→</button>
-    <button data-c="full">⛶ ${esc(T("tvFull"))}</button><button data-c="lang">${ln === "auto" ? `RU/EN · ${esc(T("tvAuto"))}` : ln.toUpperCase()}</button><button data-c="exit">✕ ${esc(T("tvExit"))}</button>
-    <div class="tv-help mono">${esc(T("tvHelp"))}</div>`;
-  $(".tv-ctl", root).querySelectorAll("[data-c]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); act(b.dataset.c); }));
-  $(".tv-pause", root).textContent = `❚❚ ${T("tvPaused")}`;
+  const ln = tvLang(), full = !!document.fullscreenElement;
+  // пульт как в макете: назад · пауза · вперёд | экран · язык · выход | музыка этого устройства
+  $(".tv-ctl", root).innerHTML =
+    ib({ ic: "back", label: "tvPrev", title: "tvPrevT", attrs: { "data-c": "prev" } }) +
+    ib({ ic: "pause", icOn: "play", label: "tvPause", labelOn: "tvPlay", title: paused ? "tvPlayT" : "tvPauseT", pressed: paused, attrs: { "data-c": "pause" } }) +
+    ib({ ic: "next", label: "tvNext", title: "tvNextT", attrs: { "data-c": "next" } }) +
+    `<span class="tv-vsep" aria-hidden="true"></span>` +
+    ib({ ic: "fullscreen", label: "tvFullscreen", labelOn: "tvFullscreenExit", title: full ? "tvFullExitT" : "tvFullT", pressed: full, cls: "b-toggle", attrs: { "data-c": "full" } }) +
+    ib({ ic: "lang", label: "tvLang", vars: { v: langName(ln) }, title: "tvLangT", cls: ln === "auto" ? "tv-auto" : "", attrs: { "data-c": "lang" } }) +
+    ib({ ic: "exit", label: "tvExit", title: "tvExitT", attrs: { "data-c": "exit" } }) +
+    `<span class="tv-vsep" aria-hidden="true"></span><span class="tv-mus"></span>`;
+  $(".tv-ctl", root).onclick = (e) => { const b = e.target.closest("[data-c]"); if (!b) return; e.stopPropagation(); act(b.dataset.c, b); };
+  $(".tv-pause", root).innerHTML = `${ic("pause")}<span>${esc(T("tvPaused"))}</span>`;
+  paintMusic();
+  if (had) $(`.tv-ctl [data-c="${had}"]`, root)?.focus({ preventScroll: true });
   ticker();
   clock();
+}
+// title кнопок-переключателей: со своей клавишей в обоих состояниях
+function syncTitles() {
+  if (!root) return;
+  const p = $('[data-c="pause"]', root), f = $('[data-c="full"]', root), m = $('[data-c="mplay"]', root);
+  if (p) { p.dataset.lblTitle = paused ? "lbl.tvPlayT" : "lbl.tvPauseT"; setPressed(p, paused); }
+  if (f) { const full = !!document.fullscreenElement; f.dataset.lblTitle = full ? "lbl.tvFullExitT" : "lbl.tvFullT"; setPressed(f, full); }
+  if (m) { m.dataset.lblTitle = mus.on ? "lbl.tvMusicOnT" : "lbl.tvMusicOffT"; setPressed(m, mus.on); }
 }
 function ticker() {
   const it = STRAINS.filter((s) => !sold(s)).map((s) => `${esc(s.name)} <b>${s.price}฿</b>`);
@@ -540,7 +562,8 @@ function ticker() {
   const parts = [];
   it.forEach((x, i) => { parts.push(x); if (i % 4 === 3) parts.push(`<u>${esc(T("tvTick")[(i / 4) % T("tvTick").length | 0])}</u>`); });
   parts.push(...pr, `<u>${esc(moonText())}</u>`);
-  const line = parts.map((x) => `<span>${x}</span><em>✺</em>`).join("");
+  const sep = `<em>${ic("spark")}</em>`;
+  const line = parts.map((x) => `<span>${x}</span>${sep}`).join("");
   const t = $(".tv-tick", root);
   t.innerHTML = `<div class="tv-tickin">${line}${line}</div>`;
   t.firstChild.style.animationDuration = `${Math.max(40, parts.length * 4.2)}s`;
@@ -555,16 +578,22 @@ function clock() {
   clockT = setTimeout(clock, 1000 - (Date.now() % 1000) + 20);
 }
 
-function act(c) {
+function act(c, btn) {
   if (c === "next") go(idx + 1, 1);
   else if (c === "prev") go(idx - 1, -1);
   else if (c === "pause") setPaused(!paused);
   else if (c === "full") toggleFull();
   else if (c === "lang") {
     const order = ["auto", "ru", "en"], n = order[(order.indexOf(tvLang()) + 1) % 3];
-    localStorage.setItem(LKEY, n);
+    try { localStorage.setItem(LKEY, n); } catch {}
     if (n !== "auto" && n !== lang) setLang(n); else chrome();
+    // значок языка один на все режимы — подсказка показывает, что выбрано
+    const b = $('[data-c="lang"]', root);
+    if (b) showTip(b);
   } else if (c === "exit") leave();
+  else if (c === "mpick") pickMusic();
+  else if (c === "mplay") toggleMusic(true);
+  else if (c === "mdel") clearMusic(btn);
   wakeUi();
 }
 function toggleFull() {
@@ -573,23 +602,28 @@ function toggleFull() {
 }
 function keys(e) {
   if (!root || e.metaKey || e.ctrlKey || e.altKey) return;
+  // пробел/Enter на кнопке пульта — это нажатие самой кнопки, а не горячая клавиша ТВ
+  if ((e.key === " " || e.key === "Enter") && e.target instanceof Element && e.target.closest(".tv-ctl, .tv-mstart")) return;
+  if (e.target instanceof HTMLInputElement) return; // ползунок громкости — свои стрелки
   const k = e.key;
   if (k === "ArrowRight" || k === "PageDown") act("next");
   else if (k === "ArrowLeft" || k === "PageUp") act("prev");
   else if (k === " " || k === "k" || k === "K") act("pause");
   else if (k === "f" || k === "F") act("full");
   else if (k === "l" || k === "L") act("lang");
+  else if ((k === "m" || k === "M") && mus.url) toggleMusic(true);
   else if (k === "Escape" && !document.fullscreenElement) act("exit");
   else return;
   e.preventDefault();
   e.stopPropagation();
 }
-// курсор и панель прячутся, пока мышь не шевелится
+// курсор и панель прячутся, пока мышь не шевелится (но не из-под фокуса клавиатуры)
+const kbFocus = () => { const a = document.activeElement; return !!(a && root && root.contains(a) && a.closest(".tv-ctl") && a.matches(":focus-visible")); };
 function wakeUi() {
   if (!root) return;
   root.classList.remove("idle");
   clearTimeout(idleT);
-  idleT = setTimeout(() => root && !paused && root.classList.add("idle"), 2600);
+  idleT = setTimeout(() => root && !paused && !kbFocus() && root.classList.add("idle"), 2600);
 }
 let sx = null;
 function bindTouch() {
@@ -597,16 +631,217 @@ function bindTouch() {
   root.addEventListener("touchend", (e) => {
     if (sx == null) return;
     const dx = e.changedTouches[0].clientX - sx; sx = null;
-    if (Math.abs(dx) > 50) act(dx < 0 ? "next" : "prev"); else wakeUi();
+    if (Math.abs(dx) > 50 && !(e.target instanceof Element && e.target.closest(".tv-ctl"))) act(dx < 0 ? "next" : "prev"); else wakeUi();
   });
   root.addEventListener("mousemove", wakeUi);
-  root.addEventListener("dblclick", toggleFull);
+  // двойной клик по экрану — полный экран; по кнопкам пульта — нет (быстрое «вперёд-вперёд»)
+  root.addEventListener("dblclick", (e) => { if (!(e.target instanceof Element && e.target.closest(".tv-ctl, .tv-mstart"))) toggleFull(); });
+  root.addEventListener("focusin", wakeUi);
+  // музыка заиграла сама (автозапуск разрешён) — пульс подключаем с первым касанием
+  root.addEventListener("pointerdown", () => { if (mus.on && !mus.src) graph(true); }, { capture: true, passive: true });
 }
+function onFull() { if (root) { syncTitles(); onResize(); } }
 
 async function wakeLock() {
   try { if (!wake && navigator.wakeLock) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => (wake = null)); } } catch { wake = null; }
 }
 function onVis() { if (root && document.visibilityState === "visible") wakeLock(); }
+
+// ——— музыка этого устройства ———
+const MDB = "stone-tv", MST = "music", MKEY = "track", VKEY = "stone.tvVol";
+const AUDIO_EXT = /\.(mp3|m4a|aac|mp4|oga|ogg|opus|wav|flac|webm|weba)$/i;
+const mus = { audio: null, url: "", name: "", on: false, need: false, ctx: null, an: null, src: null, data: null, raf: 0, lvl: 0, avg: 0, peak: 0, last: 0, armT: 0, seq: 0 };
+const rmq = matchMedia("(prefers-reduced-motion: reduce)");
+
+function idb() {
+  return new Promise((res, rej) => {
+    if (!window.indexedDB) return rej(new Error("no indexedDB"));
+    const r = indexedDB.open(MDB, 1);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains(MST)) r.result.createObjectStore(MST); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+    r.onblocked = () => rej(new Error("indexedDB blocked"));
+  });
+}
+async function idbDo(mode, fn) {
+  const db = await idb();
+  try {
+    return await new Promise((res, rej) => {
+      const tx = db.transaction(MST, mode), q = fn(tx.objectStore(MST));
+      tx.oncomplete = () => res(q ? q.result : undefined);
+      tx.onerror = tx.onabort = () => rej(tx.error || new Error("transaction aborted"));
+    });
+  } finally { db.close(); }
+}
+const trackGet = () => idbDo("readonly", (s) => s.get(MKEY));
+const trackPut = (rec) => idbDo("readwrite", (s) => s.put(rec, MKEY));
+const trackDel = () => idbDo("readwrite", (s) => s.delete(MKEY));
+
+const vol = () => { try { const v = parseFloat(localStorage.getItem(VKEY)); return Number.isFinite(v) ? clamp(v, 0, 1) : 0.8; } catch { return 0.8; } };
+function audioEl() {
+  if (mus.audio) return mus.audio;
+  const a = document.createElement("audio");
+  a.loop = true; a.preload = "auto"; a.volume = vol();
+  a.addEventListener("play", () => { mus.on = true; mus.need = false; hideStart(); syncTitles(); beat(); });
+  a.addEventListener("pause", () => { mus.on = false; syncTitles(); });
+  a.addEventListener("error", () => { if (mus.url) { mus.on = false; syncTitles(); toast(T("tvMusicErr")); } });
+  mus.audio = a;
+  return a;
+}
+function setTrack(blob, name) {
+  const a = audioEl();
+  if (mus.url) URL.revokeObjectURL(mus.url);
+  mus.url = URL.createObjectURL(blob); // blob: — живёт только в этой вкладке, по сети не ходит
+  mus.name = String(name || "").slice(0, 120);
+  a.src = mus.url;
+}
+// граф WebAudio: элемент → анализатор → выход. Только с запущенным контекстом:
+// подключённый к спящему контексту элемент молчал бы.
+function graph(gesture) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC || !mus.audio) return;
+  try {
+    if (!mus.ctx) mus.ctx = new AC();
+    if (mus.ctx.state === "suspended" && gesture) mus.ctx.resume().catch(() => {});
+    if (!mus.src && (gesture || mus.ctx.state === "running")) {
+      mus.src = mus.ctx.createMediaElementSource(mus.audio);
+      mus.an = mus.ctx.createAnalyser();
+      mus.an.fftSize = 1024; mus.an.smoothingTimeConstant = 0.6;
+      mus.data = new Uint8Array(mus.an.frequencyBinCount);
+      mus.src.connect(mus.an); mus.an.connect(mus.ctx.destination);
+    }
+  } catch (e) { console.warn("[tv] audio graph:", e && e.message); }
+}
+async function playMusic(gesture) {
+  if (!mus.url || !root) return;
+  graph(gesture);
+  try {
+    await mus.audio.play();
+    hideStart();
+  } catch (e) {
+    if (e && e.name === "NotAllowedError") { mus.need = true; showStart(); paintMusic(); }
+    else if (e && e.name !== "AbortError") { console.warn("[tv] music:", e && e.message); toast(T("tvMusicErr")); }
+  }
+}
+function toggleMusic(gesture) {
+  if (!mus.url) return pickMusic();
+  if (mus.on) mus.audio.pause(); else playMusic(gesture);
+}
+function pickMusic() {
+  const inp = $(".tv-mfile", root);
+  if (!inp) return;
+  graph(true); // контекст создаём в жесте нажатия — после выбора файла он уже «бежит»
+  inp.value = "";
+  inp.click();
+}
+async function onPicked(file) {
+  if (!file || !root) return;
+  if (!(file.type.startsWith("audio/") || AUDIO_EXT.test(file.name))) { toast(T("tvMusicBad")); return; }
+  const my = ++mus.seq;
+  setTrack(file, file.name);
+  playMusic(true);
+  let saved = true;
+  try { await trackPut({ blob: file, name: mus.name, type: file.type, size: file.size, at: Date.now() }); }
+  catch (e) { saved = false; console.warn("[tv] music not stored:", e && e.message); }
+  if (my === mus.seq) toast(T(saved ? "tvMusicSaved" : "tvMusicTemp"));
+  paintMusic();
+}
+function clearMusic(btn) {
+  // удаление — со второго нажатия: случайный тап гостя по экрану не сотрёт трек
+  if (!btn.classList.contains("is-armed")) {
+    btn.classList.add("is-armed");
+    setLabel(btn, "tvMusicClearQ");
+    showTip(btn);
+    clearTimeout(mus.armT);
+    mus.armT = setTimeout(() => { if (btn.isConnected) { btn.classList.remove("is-armed"); setLabel(btn, "tvMusicClear"); } }, 3200);
+    return;
+  }
+  clearTimeout(mus.armT);
+  mus.seq++;
+  stopMusic();
+  trackDel().catch((e) => console.warn("[tv] music delete:", e && e.message));
+  toast(T("tvMusicGone"));
+  paintMusic();
+}
+// остановить и отпустить трек (ТВ закрыт или трек удалён); файл в IndexedDB остаётся, если не удаляли
+function stopMusic() {
+  cancelAnimationFrame(mus.raf); mus.raf = 0;
+  if (mus.audio) { mus.audio.pause(); mus.audio.removeAttribute("src"); mus.audio.load(); }
+  if (mus.url) URL.revokeObjectURL(mus.url);
+  mus.url = ""; mus.name = ""; mus.on = false; mus.need = false;
+  hideStart();
+  setBeat(0);
+}
+function closeMusic() {
+  stopMusic();
+  try { mus.ctx && mus.ctx.close(); } catch {}
+  mus.ctx = mus.src = mus.an = mus.data = null; mus.audio = null;
+}
+async function restoreMusic() {
+  let rec = null;
+  try { rec = await trackGet(); } catch (e) { console.warn("[tv] music restore:", e && e.message); }
+  if (!root || !rec || !(rec.blob instanceof Blob) || mus.url) return paintMusic();
+  setTrack(rec.blob, rec.name);
+  paintMusic();
+  playMusic(false); // автозапуск со звуком браузер обычно не даёт — тогда ждём одно касание
+}
+// большая кнопка ▶: одно касание запускает музыку (политика автовоспроизведения)
+function showStart() {
+  if (!root || $(".tv-mstart", root)) return;
+  root.insertAdjacentHTML("beforeend", ib({ ic: "play", label: "tvMusicStart", cls: "b-primary tv-mstart", attrs: { "data-tip": "off" } }));
+  const b = $(".tv-mstart", root);
+  b.addEventListener("click", (e) => { e.stopPropagation(); playMusic(true); });
+}
+function hideStart() { root && $(".tv-mstart", root)?.remove(); }
+function paintMusic() {
+  const box = root && $(".tv-mus", root);
+  if (!box) return;
+  const has = !!mus.url, name = mus.name || "—";
+  box.innerHTML = (has
+    ? ib({ ic: "sound-off", icOn: "sound-on", label: "tvMusicOff", labelOn: "tvMusicOn", vars: { name }, title: mus.on ? "tvMusicOnT" : "tvMusicOffT", pressed: mus.on, attrs: { "data-c": "mplay" } }) +
+      `<input type="range" class="b-range tv-vol" min="0" max="1" step="0.05" value="${vol()}" style="--v:${Math.round(vol() * 100)}%" data-lbl="lbl.tvMusicVol" data-lbl-title="off" aria-label="${esc(lbl("tvMusicVol"))}">` +
+      ib({ ic: "file", label: "tvMusicReplace", attrs: { "data-c": "mpick" } }) +
+      ib({ ic: "del", label: "tvMusicClear", cls: "b-danger", attrs: { "data-c": "mdel" } })
+    : ib({ ic: "file", label: "tvMusicPick", attrs: { "data-c": "mpick" } })) +
+    `<input class="tv-mfile" type="file" accept="audio/*" hidden tabindex="-1">`;
+  $(".tv-mfile", box).addEventListener("change", (e) => onPicked(e.target.files && e.target.files[0]));
+  const r = $(".tv-vol", box);
+  if (r) r.addEventListener("input", () => {
+    const v = clamp(parseFloat(r.value) || 0, 0, 1);
+    if (mus.audio) mus.audio.volume = v;
+    r.style.setProperty("--v", `${Math.round(v * 100)}%`);
+    try { localStorage.setItem(VKEY, String(v)); } catch {}
+  });
+  root.classList.toggle("has-music", has);
+}
+// пульс неона: энергия низких частот (бочка, бас) относительно её же скользящего среднего
+function setBeat(v) {
+  if (!root) return;
+  const s = v.toFixed(3);
+  for (const n of root.querySelectorAll(".tv-neon, .tv-logo")) n.style.setProperty("--beat", s);
+}
+function beat() {
+  if (mus.raf || !mus.an || rmq.matches) return;
+  const tick = (t) => {
+    mus.raf = 0;
+    if (!root || !mus.on || !mus.an || rmq.matches) { setBeat(0); return; }
+    mus.raf = requestAnimationFrame(tick);
+    if (t - mus.last < 33) return; // ~30 кадров в секунду хватает глазу и бережёт ТВ
+    mus.last = t;
+    mus.an.getByteFrequencyData(mus.data);
+    const hz = mus.ctx.sampleRate / mus.an.fftSize, hi = Math.max(2, Math.round(160 / hz));
+    let e = 0;
+    for (let i = 1; i <= hi; i++) e += mus.data[i];
+    e /= hi * 255;
+    mus.avg += (e - mus.avg) * 0.04;
+    mus.peak = Math.max(e, mus.peak * 0.995, mus.avg + 0.05);
+    const k = clamp((e - mus.avg * 0.85) / Math.max(0.05, mus.peak - mus.avg * 0.85), 0, 1);
+    mus.lvl = k > mus.lvl ? k : mus.lvl * 0.86; // быстрый удар, плавный спад
+    setBeat(mus.lvl);
+  };
+  mus.raf = requestAnimationFrame(tick);
+}
+rmq.addEventListener?.("change", () => { if (rmq.matches) setBeat(0); else beat(); });
 
 async function open() {
   if (root) return;
@@ -614,10 +849,10 @@ async function open() {
   const ln = tvLang();
   if (ln !== "auto" && ln !== lang) setLang(ln);
   root = el("div", { class: "tv idle", id: "tv", role: "region", "aria-label": "Stone Shop TV" });
-  root.innerHTML = `<div class="tv-aura"></div><div class="tv-slides"></div><div class="tv-grain"></div>
+  root.innerHTML = `<div class="tv-bg" aria-hidden="true"></div><div class="tv-aura"></div><div class="tv-slides"></div><div class="tv-grain"></div><div class="tv-neon" aria-hidden="true"></div>
     <header class="tv-top"></header>
     <div class="tv-foot"><div class="tv-cnt mono"></div><div class="tv-bars"></div></div>
-    <div class="tv-tick"></div><div class="tv-pause mono"></div><div class="tv-ctl"></div>`;
+    <div class="tv-tick"></div><div class="tv-pause mono"></div><div class="tv-ctl b-frame" role="toolbar" aria-label="Stone Shop TV"></div>`;
   document.body.appendChild(root);
   document.body.classList.add("tv-on", "lock");
   paused = false;
@@ -627,7 +862,9 @@ async function open() {
   addEventListener("keydown", keys, true);
   addEventListener("resize", onResize);
   document.addEventListener("visibilitychange", onVis);
+  document.addEventListener("fullscreenchange", onFull);
   wakeLock();
+  restoreMusic();
   // подгон имён меряет шрифт — ждём Unbounded
   try { await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]); } catch {}
   if (!root) return;
@@ -646,6 +883,8 @@ function close() {
   removeEventListener("resize", onResize);
   clearTimeout(rzT);
   document.removeEventListener("visibilitychange", onVis);
+  document.removeEventListener("fullscreenchange", onFull);
+  closeMusic();
   try { wake && wake.release(); } catch {}
   wake = null;
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -659,6 +898,7 @@ function leave() { history.replaceState(history.state, "", location.pathname + l
 // ТВ стоит на Wi-Fi бара: просим сервис-воркер заранее положить в кэш 2K-снимки — обрыв сети не оставит слайды без фото
 function warmPhotos() {
   const urls = [...STRAINS, ...PRODUCTS].map((it) => it.photoFull).filter(Boolean);
+  urls.push("/stone/img/gtr-lounge-1600.webp", "/stone/img/gtr-lounge-bg.webp");
   try { navigator.serviceWorker?.controller?.postMessage({ type: "warm", urls }); } catch {}
 }
 
@@ -666,6 +906,6 @@ function route(h = location.hash) { if (h === "#tv") open(); else close(); }
 onReady(() => route());
 on("route", route);
 // смена языка: шапка, бегущая строка и текущий слайд — сразу (при авто-смене на круге go уже идёт)
-on("lang", () => { if (!root) return; chrome(); list = playlist(); destroy(nxt?.node ? nxt : null); nxt = null; if (!busy) go(Math.min(idx, list.length - 1)); else paintBars(); });
+on("lang", () => { if (!root) return; document.documentElement.lang = lang; chrome(); list = playlist(); destroy(nxt?.node ? nxt : null); nxt = null; if (!busy) go(Math.min(idx, list.length - 1)); else paintBars(); });
 // правки пульта (цены, наличие, хит) — новый плейлист со следующего слайда
 on("overrides", () => { if (!root) return; const s = list[idx]; list = playlist(); const k = list.findIndex((x) => x.kind === s.kind && x.it === s.it && x.cat === s.cat && x.page === s.page); idx = k >= 0 ? k : Math.min(idx, list.length - 1); destroy(nxt?.node ? nxt : null); nxt = null; paintBars(); ticker(); });

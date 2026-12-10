@@ -386,6 +386,34 @@ encoder_args = ["-preset", "ultrafast", "-crf", "28"]   # если процес�
 - **Алкотестер** можно докупить позже: драйвера для него пока нет, канал алкоголя на стенде
   работает от эмулятора.
 
+### Что из этого есть на Wildberries
+
+Проверено так же, по поисковой выдаче 10 декабря 2026 года. Поисковики видят каталог
+Wildberries хуже, чем Ozon: «не найден» здесь значит «не попался в выдаче», а не «точно
+нет» — такие позиции стоит ещё раз поискать на самом сайте по названию модуля.
+
+| Позиция | Есть на Wildberries? | Что брать | Цена в выдаче |
+|---|---|---|---|
+| Плата ТВ-приставки | Да | [X96 Max Plus, S905X3, 4/32 ГБ](https://www.wildberries.ru/catalog/281637255/detail.aspx) или [Vontar X3, 4/32 ГБ](https://www.wildberries.ru/catalog/70471555/detail.aspx) | 3 600–4 100 ₽ |
+| Мост USB – I2C и GPIO | MCP2221A — нет; CP2112 — да | [Модули CP2112](https://www.wildberries.ru/catalog/tags/cp2112-usb) | 470–2 200 ₽ |
+| Адаптер Bluetooth | Да | [TP-Link UB500](https://www.wildberries.ru/catalog/150662769/detail.aspx) | 900–1 300 ₽ |
+| USB-хаб с питанием | Да | [Активные хабы](https://www.wildberries.ru/catalog/tags/aktivnyi-usb-hub), например Transcend HUB3 (артикул 8682730) с блоком питания; в карточке смотреть строку «Питание» | не видна |
+| Экран | Да | [Дисплеи 5" для Raspberry Pi](https://www.wildberries.ru/catalog/tags/raspberry-pi-display); брать с входом HDMI, а не MIPI/DSI | не видна |
+| Камера | Да | [Defender Full HD 1080p](https://www.wildberries.ru/catalog/17060381/detail.aspx) или любая веб-камера USB 1080p | около 750 ₽ |
+| Тонометр | A&D с Bluetooth не найден | Брать на Ozon | — |
+| Алкотестер ZE29A | Не найден | Есть только полупроводниковый датчик MQ-3 и готовые алкотестеры — не подходят | — |
+| Переходник USB–UART | Да | [Модули на CP2102](https://www.wildberries.ru/catalog/elektronika/tags/cp2102) | 200–800 ₽ |
+| Термометр MLX90614 | Не найден | Брать на Ozon | — |
+| Датчик воздуха | Да | [GY-SHT31-D](https://www.wildberries.ru/catalog/537151122/detail.aspx) | не видна |
+| Датчик освещённости | Да | Модуль BH1750 (GY-302), искать по названию | 195–230 ₽ |
+| Концевик | Да | [KW11-3Z с рычагом](https://www.wildberries.ru/catalog/bytovaya-tehnika/tags/mikroperekluczateli) | 130–190 ₽ |
+| Карта памяти | Да | [SanDisk Ultra 32 ГБ, A1](https://www.wildberries.ru/catalog/tags/sandisk-ultra-microsd-hc-i) | около 600 ₽ |
+| Модем 4G (по желанию) | Да, но дороже | [Huawei E3372h-320](https://www.wildberries.ru/catalog/40940229/detail.aspx) | около 10 100 ₽ в одном из снимков |
+
+Как закупать: приставку и мелочь — на Wildberries (приставка там в полтора раза дешевле),
+тонометр A&D UA-911BT-C и модуль GY-906 — на Ozon, модуль алкотестера — у производителя
+или на AliExpress.
+
 ## Что изменится в серийном изделии
 
 Про выбор зарегистрированных приборов, их точность, поверку и подключение к программе —

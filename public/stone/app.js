@@ -12,7 +12,7 @@ import { ic, ib, ibEl, lbl, setLabel, setPressed, setNum, setBadge } from "./ui.
 extendLang({
   ru: {
     "lbl.scAdd1g": "Добавить 1 г в заказ: {name}", "lbl.scSoldItem": "Закончилось: {name}",
-    scIncl: "включено", scMax4: "Максимум 4 сорта", scSold: "Закончилось — скоро завезём",
+    scIncl: "включено", mgU: "мг", scMax4: "Максимум 4 сорта", scSold: "Закончилось — скоро завезём",
     scRating: "Рейтинг {r} · отзывов: {n}", scView: "Вид", scLamp: "Свет",
     scCopyFail: "Не получилось скопировать рецепт",
     s3l: "Выбери сорта, бумагу, фильтр, способ, добавки и топпинги — и смотри, как мы его крутим. Потом можно поджечь.",
@@ -22,7 +22,7 @@ extendLang({
   },
   en: {
     "lbl.scAdd1g": "Add 1 g to the order: {name}", "lbl.scSoldItem": "Sold out: {name}",
-    scIncl: "included", scMax4: "Max 4 strains", scSold: "Sold out — more coming soon",
+    mgU: "mg", scIncl: "included", scMax4: "Max 4 strains", scSold: "Sold out — more coming soon",
     scRating: "Rating {r} · {n} reviews", scView: "View", scLamp: "Light",
     scCopyFail: "Couldn’t copy the recipe",
     s3l: "Pick strains, paper, filter, method, add-ins and toppings — then watch us roll it. Then light it up.",
@@ -848,7 +848,7 @@ function updateSummary() {
   const sz = SIZES.find((x) => x.id === spec.size);
   $("#bGrams").textContent = spec.strains.length ? `${fmtG(fillG())} ${T("grams")} · ${isBong() ? T("jointNms").bong : sz.name}` : T("needStrain");
   const lv = level(), mg = Math.round(thcMg());
-  const nm = `${T("strength")}: ${T("lvl")[lv]} · ${T("thc")} ≈ ${mg} mg`;
+  const nm = `${T("strength")}: ${T("lvl")[lv]} · ${T("thc")} ≈ ${mg} ${T("mgU")}`;
   $("#bMeter").innerHTML = spec.strains.length ? `<span class="lv" role="img" aria-label="${esc(nm)}" title="${esc(nm)}" data-tip>${ic(LEVELS[lv].ic)}≈${mg} mg</span>` : "";
   const cap = spec.strains.length ? capIssue() : null;
   $("#bWarn").textContent = cap ? cap.msg : "";
@@ -1041,7 +1041,7 @@ function showResult(sp) {
   $("#sSkip").style.display = "none"; // прячем только когда есть чем заменить
   // главный ряд: поджечь · затяжка · в заказ с ценой; ниже — тихие действия одной сеткой
   // (builder-x.js добавляет в неё «сохранить» и «постер»)
-  R.innerHTML = `<div class="name"><small>${ic(LEVELS[lv].ic)}≈${mg} mg · ${fmtG(fillG())} ${T("grams")}</small>${name}</div>
+  R.innerHTML = `<div class="name"><small>${ic(LEVELS[lv].ic)}≈${mg} ${T("mgU")} · ${fmtG(fillG())} ${T("grams")}</small>${name}</div>
    <div class="level"><div class="pl" aria-hidden="true">${LEVELS.map((L, i) => `<i class="${i <= lv ? "on" : ""}">${ic(L.ic)}</i>`).join("")}</div><b>${lvName}</b></div>
    ${icList(b.fx.map((e) => [EFFECTS[e].ic, EFFECTS[e][lang]]), "fx-row")}
    <div class="r-actions">

@@ -151,6 +151,8 @@ input.b-range[type=range]:focus-visible { outline: 2px solid var(--gb-focus, #ff
 .mega { font-family: var(--display); font-weight: 900; text-transform: uppercase; line-height: 0.86; letter-spacing: -0.005em; font-size: clamp(56px, 17vw, 190px); margin: 10px 0 14px; }
 /* кириллица: Ц/Д/Щ свисают, у Й — бреве; при 0.86 строки цепляются друг за друга */
 html:lang(ru) .mega { line-height: 0.95; }
+/* слайд 3: у «Й» в «СВОЙ» бреве высокое — чуть больше воздуха, чтобы не касалось «У» строкой выше */
+html:lang(ru) .s3 .mega { line-height: 1.04; }
 /* контур: кромку рисует outline.js (SVG-маска, внутри прозрачно); без JS — заливка фоном + paint-order */
 .mega .o { --ow: 2px; --oc: var(--ink); color: var(--bg); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
 .mega .o.otx-on, .d-qtile-t em.otx-on, .dq-per .dq-o.otx-on { position: relative; display: inline-block; }
@@ -654,3 +656,23 @@ body:has(.drawer.on) .toast.on { transform: translate(-50%, 0); }
   .logo-t { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* телефон лёжа (низкий экран): первый экран = высота экрана (без min-height 560), строка и стрелки ниже,
+   заголовок по высоте экрана — не залезает под шапку, подпись в одну строку, кнопки в кадре */
+@media (max-height: 520px) and (orientation: landscape) {
+  .deck { min-height: 0; --tick-b: 58px; --tick-h: 28px; }
+  .deck-ui { bottom: 8px; }
+  .slide, .slide.s2 { padding-top: 64px; padding-bottom: calc(var(--tick-b) + var(--tick-h) + 10px); }
+  .slide .mega { font-size: clamp(28px, 12vh, 64px) !important; margin: 4px 0 6px; }
+  .s2 .mega { font-size: min(12vh, var(--fs2, 12vw), calc((100vw - 44px) * 0.54 / (var(--mw, 7) * 0.92))) !important; }
+  .slide .lead { font-size: 13px; line-height: 1.35; max-width: 460px; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .slide .cta { margin-top: 8px; }
+  .slide .stat-row { margin: 0; }
+  .slide > :not(.bgfx) { flex-shrink: 0; }
+  .s2 .lead { display: none; }
+  /* квиз — в правый верхний угол слайда (в колонке текста ему не хватает высоты) */
+  .slide > .d-herob { position: absolute; top: 72px; right: 22px; margin: 0; }
+  /* витринный джойнт — справа, не поверх заголовка */
+  .s3 canvas.teaser { left: 44%; right: auto; width: 54%; top: 60px; height: 46vh; }
+  .s3 .lead { max-width: 42%; }
+}

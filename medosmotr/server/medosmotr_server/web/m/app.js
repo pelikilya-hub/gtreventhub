@@ -559,12 +559,23 @@ function renderVerdict(view) {
   const acked = Boolean(d.acknowledged_at);
   // Пока работник не подтвердил ознакомление, id осмотра ещё нужен для запроса подписи.
   state.examId = acked ? null : view.id;
+  // Послерейсовый и послесменный осмотр не «допускают к работе»: по приказу 266н они фиксируют,
+  // выявлены ли признаки воздействия вредных факторов и опьянения.
+  const post = view.kind === "post_trip" || view.kind === "post_shift";
+  const big = post ? (admitted ? "Осмотр пройден" : "Выявлены признаки") : admitted ? "Допущен" : "Не допущен";
+  const sub = post
+    ? admitted
+      ? "Признаков не выявлено"
+      : ""
+    : admitted
+      ? "К исполнению трудовых обязанностей"
+      : "К работе приступать нельзя";
   screen(
     h("div", { class: `verdict ${admitted ? "ok" : "bad"}` },
-      h("div", { class: "big" }, admitted ? "Допущен" : "Не допущен"),
-      h("div", { class: "sub" }, admitted ? "К исполнению трудовых обязанностей" : "К работе приступать нельзя"),
+      h("div", { class: "big" }, big),
+      sub && h("div", { class: "sub" }, sub),
     ),
-    !admitted && d.reasons.length > 0 && h("div", { class: "notice bad" }, "Причина: ", d.reasons.map((reason) => reason.title).join("; "), d.comment ? `. ${d.comment}` : ""),
+    !admitted && d.reasons.length > 0 && h("div", { class: "notice bad" }, post ? "Выявленные признаки: " : "Причина: ", d.reasons.map((reason) => reason.title).join("; "), d.comment ? `. ${d.comment}` : ""),
     resultSummary(view),
     h("div", { class: "card" },
       h("dl", { class: "facts" },

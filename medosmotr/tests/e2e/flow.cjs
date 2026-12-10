@@ -31,7 +31,7 @@ async function staffLogin(page, url, login, password) {
 }
 
 // Водитель проходит осмотр до передачи данных медработнику. Возвращает страницу телефона.
-async function driverExam(phoneContext, kiosk, phoneNumber, tag, { complaint, repeat } = {}) {
+async function driverExam(phoneContext, kiosk, phoneNumber, tag, { complaint, repeat, kind } = {}) {
   await kiosk.waitForFunction(() => document.body.dataset.mode === "idle" && document.body.dataset.pairingUrl, null, { timeout: LONG });
   const pairingUrl = await kiosk.evaluate(() => document.body.dataset.pairingUrl);
   check(pairingUrl.startsWith(`${SERVER}/m/?t=`), `в QR-коде адрес приложения, а не ${pairingUrl}`);
@@ -45,8 +45,12 @@ async function driverExam(phoneContext, kiosk, phoneNumber, tag, { complaint, re
   await phone.getByRole("button", { name: "Получить код" }).click();
   await phone.getByRole("button", { name: "Войти" }).click();
 
-  await phone.getByRole("button", { name: "Согласен" }).click();
-  await phone.getByRole("heading", { name: "Начнём осмотр" }).waitFor();
+  // Согласие даётся один раз: у вернувшегося работника этого экрана уже нет.
+  const consent = phone.getByRole("button", { name: "Согласен" });
+  await consent.waitFor({ state: "visible", timeout: 10_000 }).then(() => consent.click()).catch(() => {});
+  await phone.getByRole("heading", { name: "Начнём осмотр" }).waitFor({ timeout: LONG });
+  // Переключатель вида осмотра: сам radio визуально скрыт, кликаем по его подписи.
+  if (kind) await phone.locator(`label:has(input[name="kind"][value="${kind}"])`).click();
   if (tag === "a") await shot(phone, "phone-2-start");
   await phone.getByRole("button", { name: "Начать осмотр" }).click();
 
@@ -149,7 +153,9 @@ async function main() {
   const phoneA = await browser.newContext({ ...devices["iPhone 13"], locale: "ru-RU", timezoneId: "Europe/Moscow" });
   const phoneB = await browser.newContext({ ...devices["Pixel 7"], locale: "ru-RU", timezoneId: "Europe/Moscow" });
   const phoneC = await browser.newContext({ ...devices["iPhone 13"], locale: "ru-RU", timezoneId: "Europe/Moscow" });
-  for (const context of [kioskContext, medicContext, adminContext, phoneA, phoneB, phoneC]) context.on("page", (page) => watch(page, page.url() || "страница"));
+  // Отдельный телефон для послерейсового осмотра: тот же работник, но свежая сессия (новый вход).
+  const phoneD = await browser.newContext({ ...devices["Pixel 7"], locale: "ru-RU", timezoneId: "Europe/Moscow" });
+  for (const context of [kioskContext, medicContext, adminContext, phoneA, phoneB, phoneC, phoneD]) context.on("page", (page) => watch(page, page.url() || "страница"));
 
   // --- администратор: эталонное фото водителя, чтобы медработнику было с чем сверять
   console.log("администратор готовит справочники");
@@ -279,6 +285,26 @@ async function main() {
   await medic.getByText("Смирнова Анна Олеговна: допущен").waitFor();
   await phone3.getByText("Допущен", { exact: true }).waitFor({ timeout: LONG });
 
+  // --- осмотр 4: послерейсовый. Выверенные формулировки: не «допуск к работе», а «признаки выявлены/нет».
+  console.log("осмотр 4: послерейсовый — выверенные формулировки");
+  const phone4 = await driverExam(phoneD, kiosk, "+7 999 000-00-01", "d", { kind: "post_trip" });
+
+  await medic.locator("#claim").click({ timeout: LONG });
+  await medic.getByRole("heading", { name: "Иванов Иван Иванович" }).waitFor();
+  await medic.locator("#admit:not([disabled])").waitFor();
+  // Кнопки медработника выверены под послерейсовый осмотр.
+  check((await medic.locator("#admit").innerText()).includes("Признаков нет"), "вместо «Допустить» — «Признаков нет»");
+  check((await medic.locator("#refuse").innerText()).includes("Выявлены признаки"), "вместо «Не допустить» — «Выявлены признаки»");
+  await shot(medic, "medic-7-card-post-trip");
+  await medic.locator("#admit").click();
+  await medic.getByText("Иванов Иван Иванович: признаков нет").waitFor();
+
+  // На телефоне водителя — тоже выверенная формулировка, без «Допущен».
+  await phone4.getByText("Осмотр пройден", { exact: true }).waitFor({ timeout: LONG });
+  await phone4.getByText("Признаков не выявлено", { exact: true }).waitFor();
+  check((await phone4.getByText("Допущен", { exact: true }).count()) === 0, "послерейсовый не говорит «Допущен»");
+  await shot(phone4, "phone-11-post-trip-done");
+
   // --- администратор: сводка, журнал, выгрузка, новый терминал
   console.log("администратор смотрит итоги");
   await admin.getByRole("tab", { name: "Сегодня" }).click();
@@ -286,18 +312,20 @@ async function main() {
   await shot(admin, "admin-1-today");
 
   await admin.getByRole("tab", { name: "Журнал" }).click();
-  await admin.locator("tbody tr").nth(2).waitFor();
-  check((await admin.locator("tbody tr").count()) === 3, "в журнале три осмотра");
+  await admin.locator("tbody tr").nth(3).waitFor();
+  check((await admin.locator("tbody tr").count()) === 4, "в журнале четыре осмотра");
   await shot(admin, "admin-2-journal");
   const [download] = await Promise.all([admin.waitForEvent("download"), admin.locator("#csv").click()]);
   const csv = fs.readFileSync(await download.path(), "utf8");
   check(csv.charCodeAt(0) === 0xfeff, "CSV начинается с метки UTF-8 — Excel откроет кириллицу");
-  check(csv.includes("Иванов Иван Иванович") && csv.includes("Не допущен"), "в CSV есть оба осмотра");
-  check(csv.trim().split("\r\n").length === 4, "в CSV заголовок и три строки");
-  check(csv.includes("прошел предсменный (предрейсовый) медицинский осмотр, к исполнению трудовых обязанностей НЕ допущен"), "запись в журнале — в формулировке приказа");
+  check(csv.includes("Иванов Иван Иванович") && csv.includes("Не допущен"), "в CSV есть осмотры и недопуск");
+  check(csv.trim().split("\r\n").length === 5, "в CSV заголовок и четыре строки");
+  check(csv.includes("прошел предсменный (предрейсовый) медицинский осмотр, к исполнению трудовых обязанностей НЕ допущен"), "запись предрейсового — в формулировке приказа");
+  check(csv.includes("прошел послесменный, послерейсовый медицинский осмотр"), "запись послерейсового — в формулировке приказа");
 
   await admin.getByRole("tab", { name: "Сотрудники" }).click();
-  await admin.locator("tr", { hasText: "Иванов Иван Иванович" }).locator(".badge.ok").waitFor();
+  // У Иванова теперь два пройденных осмотра (предрейсовый и послерейсовый) — берём любой «ОК»-бейдж.
+  await admin.locator("tr", { hasText: "Иванов Иван Иванович" }).locator(".badge.ok").first().waitFor();
   await shot(admin, "admin-3-employees");
 
   await admin.getByRole("tab", { name: "Терминалы" }).click();

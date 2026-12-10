@@ -636,6 +636,9 @@ function renderDecision() {
   if (!card || !state.exam) return;
   const view = state.exam;
   const draft = state.draft;
+  // Послерейсовый и послесменный осмотр по приказу 266н не «допускают к работе», а фиксируют,
+  // выявлены ли признаки. Решение то же (admitted/not_admitted) — меняются только формулировки.
+  const post = view.kind === "post_trip" || view.kind === "post_shift";
   const critical = view.flags.filter((flag) => flag.severity === "critical");
   const noVideo = view.require_video && !view.video_ready;
   const cannotSign = state.me.signing !== "dev";
@@ -646,11 +649,13 @@ function renderDecision() {
     const hint = cannotSign
       ? "Электронная подпись не подключена"
       : noVideo
-        ? "Без видеозаписи допустить нельзя — только не допустить или вернуть в очередь"
+        ? post
+          ? "Без видеозаписи «признаков нет» не подтвердить — только зафиксировать признаки или вернуть в очередь"
+          : "Без видеозаписи допустить нельзя — только не допустить или вернуть в очередь"
         : "Решение подписывается и отправляется работнику сразу";
     nodes.push(
       h("div", { class: "main" },
-        action("Допустить", "big admit", () => (critical.length ? setDraft({ mode: "admit", comment: "" }) : submit("admitted")), {
+        action(post ? "Признаков нет" : "Допустить", "big admit", () => (critical.length ? setDraft({ mode: "admit", comment: "" }) : submit("admitted")), {
           id: "admit",
           disabled: guarded || cannotSign || noVideo,
         }),
@@ -661,25 +666,25 @@ function renderDecision() {
             reasons: new Set(view.flags.map((flag) => FLAG_REASONS[flag.code]).filter(Boolean)),
             comment: "",
           }),
-        }, "Не допустить"),
+        }, post ? "Выявлены признаки" : "Не допустить"),
       ),
       h("div", { class: "foot" }, h("span", null, hint), action("Вернуть в очередь", "ghost small", release)),
     );
   } else if (draft.mode === "admit") {
     nodes.push(
       h("div", { class: "notice bad" },
-        h("b", null, "Есть отклонения. Допустить всё равно?"),
+        h("b", null, post ? "Есть отклонения. Подтвердить, что признаков нет?" : "Есть отклонения. Допустить всё равно?"),
         h("ul", { style: "margin:6px 0 0;padding-left:20px" }, critical.map((flag) => h("li", null, flag.message))),
       ),
-      commentBox(draft, "Почему допускаете (необязательно)"),
+      commentBox(draft, post ? "Почему признаков нет (необязательно)" : "Почему допускаете (необязательно)"),
       h("div", { class: "main", style: "margin-top:12px" },
-        action("Да, допустить", "big admit", () => submit("admitted"), { id: "admit-confirm" }),
+        action(post ? "Да, признаков нет" : "Да, допустить", "big admit", () => submit("admitted"), { id: "admit-confirm" }),
         h("button", { class: "btn big", type: "button", onclick: () => setDraft(null) }, "Назад"),
       ),
     );
   } else {
     nodes.push(
-      h("h3", null, "Причина недопуска"),
+      h("h3", null, post ? "Выявленные признаки" : "Причина недопуска"),
       h("div", { class: "reasons", style: "margin-top:8px" },
         view.reasons_catalog.map((reason) =>
           h("label", null,
@@ -693,7 +698,7 @@ function renderDecision() {
       ),
       commentBox(draft, "Комментарий (необязательно)"),
       h("div", { class: "main", style: "margin-top:12px" },
-        action("Подписать: не допущен", "big danger", () => submit("not_admitted"), { id: "refuse-confirm" }),
+        action(post ? "Подписать: выявлены признаки" : "Подписать: не допущен", "big danger", () => submit("not_admitted"), { id: "refuse-confirm" }),
         h("button", { class: "btn big", type: "button", onclick: () => setDraft(null) }, "Назад"),
       ),
     );
@@ -721,19 +726,24 @@ async function sign(_payload) {
 async function submit(decision) {
   const view = state.exam;
   const draft = state.draft;
+  const post = view.kind === "post_trip" || view.kind === "post_shift";
   const reasons = decision === "not_admitted" ? [...draft.reasons] : [];
   if (decision === "not_admitted" && !reasons.length) {
-    toast("Отметьте хотя бы одну причину недопуска", "bad");
+    toast(post ? "Отметьте хотя бы один выявленный признак" : "Отметьте хотя бы одну причину недопуска", "bad");
     return;
   }
   const base = `/api/medic/exams/${view.id}/decision`;
   const prepared = await api(`${base}/prepare`, { method: "POST", body: { decision, reasons, comment: draft ? draft.comment : "" } });
   const signature = await sign(prepared.payload);
   const done = await api(`${base}/commit`, { method: "POST", body: { payload_sha256: prepared.sha256, signature } });
-  toast(
-    `${view.employee.full_name}: ${decision === "admitted" ? "допущен" : "не допущен"}. Заключение № ${done.decision.conclusion_no}`,
-    decision === "admitted" ? "" : "bad",
-  );
+  const outcome = post
+    ? decision === "admitted"
+      ? "признаков нет"
+      : "выявлены признаки"
+    : decision === "admitted"
+      ? "допущен"
+      : "не допущен";
+  toast(`${view.employee.full_name}: ${outcome}. Заключение № ${done.decision.conclusion_no}`, decision === "admitted" ? "" : "bad");
   closeExam();
 }
 

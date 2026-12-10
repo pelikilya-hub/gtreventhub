@@ -1,0 +1,15 @@
+"""Ошибки предметной области. Сообщение — готовый текст для человека на русском."""
+
+from __future__ import annotations
+
+
+class DomainError(Exception):
+    def __init__(self, code: str, message: str, status: int = 409) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status = status
+
+
+def not_found(what: str = "Запись не найдена") -> DomainError:
+    return DomainError("not_found", what, 404)

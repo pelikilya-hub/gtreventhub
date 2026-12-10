@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Терминал медосмотра</title>
+<style>
+  :root {
+    --bg: #0d1f24; --panel: #13303a; --ink: #f2f7f8; --muted: #9db4ba;
+    --accent: #35c2a1; --warn: #ffb648; --bad: #ff6b5e; --ok: #35c2a1;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink); overflow: hidden; cursor: none; user-select: none;
+    font: 400 2.6vmin/1.35 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  }
+  .screen { display: none; height: 100%; padding: 5vmin 6vmin; }
+  body[data-mode="starting"] #starting, body[data-mode="idle"] #idle, body[data-mode="exam"] #exam,
+  body[data-mode="blocked"] #problem, body[data-mode="offline"] #problem { display: flex; }
+
+  h1 { font-size: 6.2vmin; line-height: 1.1; margin: 0 0 3vmin; font-weight: 700; letter-spacing: -0.01em; }
+  .muted { color: var(--muted); }
+  .serial { position: fixed; left: 6vmin; bottom: 3.5vmin; color: var(--muted); font-size: 2.1vmin; }
+
+  /* Ожидание: слева — что делать, справа — QR */
+  #idle { align-items: center; gap: 6vmin; }
+  #idle .how { flex: 1; min-width: 0; }
+  ol { margin: 0; padding: 0; list-style: none; counter-reset: n; }
+  ol li { counter-increment: n; display: flex; gap: 2.4vmin; align-items: baseline; font-size: 3.4vmin; margin: 2.2vmin 0; }
+  ol li::before {
+    content: counter(n); flex: none; width: 5.4vmin; height: 5.4vmin; border-radius: 50%;
+    background: var(--panel); color: var(--accent); font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center; transform: translateY(0.4vmin);
+  }
+  .qr { flex: none; width: 58vmin; background: #fff; border-radius: 3vmin; padding: 2vmin; }
+  .qr svg { display: block; width: 100%; height: auto; }
+  .qr-note { text-align: center; color: #45575c; font-size: 2vmin; margin-top: 0.6vmin; }
+
+  /* Осмотр */
+  #exam { flex-direction: column; }
+  .who { font-size: 3.2vmin; color: var(--muted); }
+  .who b { color: var(--ink); font-weight: 600; }
+  .steps { display: flex; gap: 2vmin; margin: 4vmin 0; }
+  .step { flex: 1; background: var(--panel); border-radius: 2vmin; padding: 2.4vmin 2.6vmin; font-size: 2.8vmin;
+          border: 0.4vmin solid transparent; display: flex; align-items: center; gap: 1.6vmin; }
+  .step i { flex: none; width: 3.2vmin; height: 3.2vmin; border-radius: 50%; border: 0.4vmin solid var(--muted); }
+  .step[data-status="running"] { border-color: var(--accent); }
+  .step[data-status="running"] i { border-color: var(--accent); border-top-color: transparent; animation: spin 0.9s linear infinite; }
+  .step[data-status="done"] i { background: var(--ok); border-color: var(--ok); }
+  .step[data-status="failed"] i { background: var(--bad); border-color: var(--bad); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .now { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  .now .label { color: var(--accent); font-size: 3vmin; font-weight: 600; min-height: 4vmin; }
+  .now .text { font-size: 6.4vmin; line-height: 1.15; font-weight: 700; margin-top: 1.5vmin; }
+  .bar { height: 1.6vmin; background: var(--panel); border-radius: 1vmin; overflow: hidden; margin-top: 4vmin; visibility: hidden; }
+  .bar.on { visibility: visible; }
+  .bar div { height: 100%; width: 0; background: var(--accent); border-radius: 1vmin; transition: width 0.5s ease; }
+
+  /* Неисправность и отсутствие связи */
+  #problem, #starting { flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #problem h1 { color: var(--warn); }
+  #problem p { font-size: 3.4vmin; max-width: 30em; margin: 0; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 8vmin; transform: translate(-50%, 4vmin); opacity: 0;
+    transition: opacity 0.3s, transform 0.3s; background: var(--panel); border-radius: 2vmin;
+    padding: 2.4vmin 4vmin; font-size: 3.4vmin; font-weight: 600; max-width: 90vw; text-align: center;
+    border-left: 1.2vmin solid var(--accent);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast[data-kind="bad"] { border-left-color: var(--bad); }
+  .toast[data-kind="ok"] { border-left-color: var(--ok); }
+</style>
+</head>
+<body data-mode="starting">
+
+<section class="screen" id="starting">
+  <h1>Подключение…</h1>
+  <p class="muted">Терминал связывается с сервером</p>
+</section>
+
+<section class="screen" id="idle">
+  <div class="how">
+    <h1>Медицинский осмотр</h1>
+    <ol>
+      <li>Наведите камеру телефона на QR-код</li>
+      <li>Войдите по номеру телефона</li>
+      <li>Следуйте подсказкам на экране телефона</li>
+    </ol>
+  </div>
+  <div class="qr">
+    <div id="qr"></div>
+    <div class="qr-note">Код обновляется каждую минуту</div>
+  </div>
+</section>
+
+<section class="screen" id="exam">
+  <div class="who"><b id="who"></b> · <span id="kind"></span></div>
+  <div class="steps" id="steps"></div>
+  <div class="now">
+    <div class="label" id="label"></div>
+    <div class="text" id="text"></div>
+    <div class="bar" id="bar"><div></div></div>
+  </div>
+</section>
+
+<section class="screen" id="problem">
+  <h1 id="problem-title">Терминал не принимает осмотры</h1>
+  <p id="problem-text"></p>
+</section>
+
+<div class="serial">Терминал <span id="serial"></span></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let version = 0;
+let toastTimer = null;
+
+function render(state) {
+  document.body.dataset.mode = state.mode;
+  // Ссылка из QR — в атрибуте, чтобы осмотр можно было пройти и в автотесте, без камеры.
+  document.body.dataset.pairingUrl = state.pairing_url || "";
+  $("serial").textContent = state.serial || "";
+  // SVG приходит от локального агента терминала, а не из сети.
+  if ($("qr").dataset.url !== (state.pairing_url || "")) {
+    $("qr").innerHTML = state.qr_svg || "";
+    $("qr").dataset.url = state.pairing_url || "";
+  }
+
+  if (state.mode === "exam" && state.exam) {
+    const exam = state.exam;
+    $("who").textContent = exam.employee_name;
+    $("kind").textContent = exam.kind_title;
+    const steps = $("steps");
+    steps.replaceChildren(...exam.steps.map((step) => {
+      const el = document.createElement("div");
+      el.className = "step";
+      el.dataset.status = step.status;
+      el.append(document.createElement("i"), step.title);
+      return el;
+    }));
+    $("label").textContent = exam.step_title || "";
+    $("text").textContent = exam.text || "";
+    const hasPercent = typeof exam.percent === "number";
+    $("bar").classList.toggle("on", hasPercent);
+    $("bar").firstElementChild.style.width = (hasPercent ? exam.percent : 0) + "%";
+  }
+
+  if (state.mode === "blocked" || state.mode === "offline") {
+    $("problem-title").textContent = state.mode === "offline" ? "Нет связи" : "Терминал не принимает осмотры";
+    $("problem-text").textContent = state.message || "";
+  }
+
+  const toast = state.toast;
+  const left = toast ? (toast.until - state.now) * 1000 : 0;
+  clearTimeout(toastTimer);
+  if (toast && left > 0) {
+    $("toast").textContent = toast.text;
+    $("toast").dataset.kind = toast.kind;
+    $("toast").classList.add("show");
+    toastTimer = setTimeout(() => $("toast").classList.remove("show"), left);
+  } else {
+    $("toast").classList.remove("show");
+  }
+}
+
+async function loop() {
+  for (;;) {
+    try {
+      const response = await fetch(`/state?v=${version}&wait=20`, { cache: "no-store" });
+      const state = await response.json();
+      version = state.version;
+      render(state);
+    } catch (error) {
+      // Агент перезапускается — подождём и попробуем снова.
+      document.body.dataset.mode = "starting";
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  }
+}
+loop();
+</script>
+</body>
+</html>

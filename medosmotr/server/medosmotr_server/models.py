@@ -1,0 +1,295 @@
+"""Модель данных.
+
+Связи между таблицами намеренно не объявлены как relationship: в асинхронном
+SQLAlchemy ленивые подгрузки запрещены, и явные запросы читаются проще.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime, timezone
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.types import TypeDecorator
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def new_id() -> str:
+    return str(uuid.uuid4())
+
+
+class UTCDateTime(TypeDecorator):
+    """Время всегда хранится в UTC и всегда возвращается с часовым поясом.
+
+    SQLite пояс не хранит, поэтому без этой обёртки в разработке и в проде
+    получались бы разные типы.
+    """
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Any) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            raise ValueError("время без часового пояса в базу не пишем")
+        return value.astimezone(timezone.utc)
+
+    def process_result_value(self, value: datetime | None, dialect: Any) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+
+JsonType = JSON().with_variant(JSONB(), "postgresql")
+BigIntPk = BigInteger().with_variant(Integer(), "sqlite")
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Organization(Base):
+    """Работодатель (автопредприятие), чьи водители проходят осмотры."""
+
+    __tablename__ = "organizations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(300))
+    inn: Mapped[str | None] = mapped_column(String(12))
+    timezone: Mapped[str] = mapped_column(String(64), default="Europe/Moscow")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Employee(Base):
+    """Водитель. Заводится работодателем заранее: самому зарегистрироваться нельзя."""
+
+    __tablename__ = "employees"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    full_name: Mapped[str] = mapped_column(String(300))
+    birth_date: Mapped[date | None] = mapped_column(Date)
+    sex: Mapped[str | None] = mapped_column(String(1))  # 'м' / 'ж'
+    personnel_no: Mapped[str | None] = mapped_column(String(64))
+    position: Mapped[str | None] = mapped_column(String(200))
+    phone: Mapped[str] = mapped_column(String(20), unique=True)
+    # Эталонное фото для сверки личности медработником.
+    photo_key: Mapped[str | None] = mapped_column(String(300))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    consent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    consent_version: Mapped[str | None] = mapped_column(String(32))
+    # Индивидуальные границы нормы, которые задаёт медработник: {"sys_max": 150, ...}
+    norms: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class StaffUser(Base):
+    """Медработник или администратор."""
+
+    __tablename__ = "staff_users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    login: Mapped[str] = mapped_column(String(100), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(300))
+    full_name: Mapped[str] = mapped_column(String(300))
+    role: Mapped[str] = mapped_column(String(20))  # 'medic' | 'admin'
+    # Отпечаток сертификата УКЭП медработника.
+    cert_thumbprint: Mapped[str | None] = mapped_column(String(100))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Device(Base):
+    """Терминал медосмотра."""
+
+    __tablename__ = "devices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    serial: Mapped[str] = mapped_column(String(64), unique=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    location: Mapped[str] = mapped_column(String(300), default="")
+    key_hash: Mapped[str] = mapped_column(String(64))
+    model: Mapped[str] = mapped_column(String(100), default="")
+    sw_version: Mapped[str] = mapped_column(String(50), default="")
+    # Что терминал сообщил о своих приборах: модель, заводской номер, срок поверки.
+    instruments: Mapped[list[Any]] = mapped_column(JsonType, default=list)
+    last_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Действующий код из QR на экране терминала и предыдущий, который ещё доживает
+    # свой срок. Код одноразовый и доказывает, что человек стоит у прибора.
+    pair_hash: Mapped[str | None] = mapped_column(String(64), index=True)
+    pair_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    pair_prev_hash: Mapped[str | None] = mapped_column(String(64), index=True)
+    pair_prev_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Номер последней команды, которую терминал подтвердил.
+    cmd_ack: Mapped[int] = mapped_column(BigIntPk, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class OtpCode(Base):
+    __tablename__ = "otp_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    phone: Mapped[str] = mapped_column(String(20), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class AuthSession(Base):
+    """Сессия водителя или сотрудника. В базе лежит только хеш токена."""
+
+    __tablename__ = "auth_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    subject_type: Mapped[str] = mapped_column(String(20))  # 'employee' | 'staff'
+    subject_id: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class Exam(Base):
+    """Один медосмотр от сканирования QR до подписанного заключения."""
+
+    __tablename__ = "exams"
+    __table_args__ = (
+        Index("ix_exams_state_submitted", "state", "submitted_at"),
+        Index("ix_exams_employee_created", "employee_id", "created_at"),
+        Index("ix_exams_org_created", "org_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    kind: Mapped[str] = mapped_column(String(20))  # pre_trip | post_trip | pre_shift | post_shift
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"))
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
+    # in_progress → finishing → awaiting_medic → in_review → completed; либо cancelled / expired
+    state: Mapped[str] = mapped_column(String(20), default="in_progress")
+    # Растёт при каждом изменении: по нему клиенты понимают, что пора перерисоваться.
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    device_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    submitted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    claimed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    medic_id: Mapped[int | None] = mapped_column(ForeignKey("staff_users.id"))
+    # {"has_complaints": bool, "text": str}
+    complaints: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
+    # Последние результаты по каждому измерению — чтобы журнал не собирать из сырых записей.
+    results: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
+    flags: Mapped[list[Any]] = mapped_column(JsonType, default=list)
+    decision: Mapped[str | None] = mapped_column(String(20))  # admitted | not_admitted
+    decision_reasons: Mapped[list[Any]] = mapped_column(JsonType, default=list)
+    decision_comment: Mapped[str] = mapped_column(Text, default="")
+    conclusion_no: Mapped[str | None] = mapped_column(String(40), unique=True)
+    # Точный текст, который подписал медработник, его хеш и сама подпись.
+    signed_payload: Mapped[str | None] = mapped_column(Text)
+    signed_hash: Mapped[str | None] = mapped_column(String(64))
+    signature: Mapped[str | None] = mapped_column(Text)
+    signature_format: Mapped[str | None] = mapped_column(String(30))
+    cancel_reason: Mapped[str | None] = mapped_column(String(50))
+
+
+class ExamStep(Base):
+    """Измерение, которое выполняет терминал в рамках осмотра."""
+
+    __tablename__ = "exam_steps"
+    __table_args__ = (UniqueConstraint("exam_id", "kind"),)
+
+    id: Mapped[int] = mapped_column(BigIntPk, primary_key=True)
+    exam_id: Mapped[str] = mapped_column(ForeignKey("exams.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(30))
+    position: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending|running|done|failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(String(300))
+    # Что сейчас происходит на приборе: {"stage": "...", "message": "...", "percent": 40}
+    progress: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class Measurement(Base):
+    """Сырой результат измерения. Хранятся все попытки, а не только последняя."""
+
+    __tablename__ = "measurements"
+
+    id: Mapped[int] = mapped_column(BigIntPk, primary_key=True)
+    exam_id: Mapped[str] = mapped_column(ForeignKey("exams.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(30))
+    attempt: Mapped[int] = mapped_column(Integer)
+    data: Mapped[dict[str, Any]] = mapped_column(JsonType)
+    # Каким прибором измерено: модель, заводской номер, срок поверки.
+    instrument: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
+    taken_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    received_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Media(Base):
+    """Видеозапись осмотра или фото."""
+
+    __tablename__ = "media"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    exam_id: Mapped[str] = mapped_column(ForeignKey("exams.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # video | photo
+    content_type: Mapped[str] = mapped_column(String(100))
+    storage_key: Mapped[str] = mapped_column(String(300))
+    size: Mapped[int | None] = mapped_column(BigInteger)
+    sha256: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    uploaded_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, index=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class DeviceCommand(Base):
+    """Очередь команд терминалу. Терминал забирает их долгим запросом."""
+
+    __tablename__ = "device_commands"
+
+    id: Mapped[int] = mapped_column(BigIntPk, primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
+    exam_id: Mapped[str | None] = mapped_column(String(36))
+    type: Mapped[str] = mapped_column(String(30))
+    payload: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class AuditEvent(Base):
+    """Журнал действий: кто, что и когда сделал с осмотром."""
+
+    __tablename__ = "audit_events"
+
+    id: Mapped[int] = mapped_column(BigIntPk, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    actor_type: Mapped[str] = mapped_column(String(20))  # device | employee | staff | system
+    actor_id: Mapped[int | None] = mapped_column(Integer)
+    action: Mapped[str] = mapped_column(String(50))
+    exam_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    data: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)

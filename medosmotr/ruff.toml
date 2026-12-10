@@ -1,0 +1,13 @@
+line-length = 120
+# Агент терминала должен работать на Python 3.10 (Ubuntu 22.04 на одноплатниках).
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+  "E501",   # длину строк держит форматтер
+  "B008",   # Depends(...) в параметрах — штатный приём FastAPI
+]
+
+[lint.isort]
+known-first-party = ["medosmotr_server", "medosmotr_device", "conftest", "helpers"]

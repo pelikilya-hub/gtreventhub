@@ -55,7 +55,7 @@ export async function qrSvg(text, o = {}) {
   const { create } = await loadQR();
   const m = qrMatrix(create, text, o.ecl || "M");
   const n = m.length, mg = o.margin ?? 4, N = n + mg * 2;
-  const fg = o.fg || "#0b0710", bg = o.bg || "#fff7d6";
+  const fg = o.fg || "#0a0b0d", bg = o.bg || "#fff7d6";
   // искатели (три больших квадрата) рисуем отдельно — скруглёнными, это фирменно и не мешает чтению
   const finder = (x, y) => (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
   let d = "";
@@ -168,7 +168,7 @@ const palmsSvg = `<svg class="qc-palms" viewBox="0 0 100 40" preserveAspectRatio
 
 async function card(n, theme) {
   const url = tableUrl(n);
-  const svg = await qrSvg(url, { ecl: "Q", fg: theme === "day" ? "#0b0710" : "#07050b", bg: theme === "day" ? "#ffffff" : "#fff7d6", margin: 3 });
+  const svg = await qrSvg(url, { ecl: "Q", fg: theme === "day" ? "#0a0b0d" : "#0a0b0d", bg: theme === "day" ? "#ffffff" : "#fff7d6", margin: 3 });
   const num = String(n).padStart(2, "0");
   return `<article class="qc">
     <div class="qc-in">

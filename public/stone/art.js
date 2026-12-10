@@ -134,7 +134,7 @@ const ART = {
     const R = rng(3);
     for (let i = 0; i < 9; i++) { g.fillStyle = R() < 0.5 ? "#fff8e6" : "#4a2a14"; g.beginPath(); g.arc(34 + R() * 32, 46 + R() * 28, 2.2, 0, Math.PI * 2); g.fill(); }
     g.fillStyle = "rgba(255,255,255,0.8)"; g.beginPath(); g.arc(68, 30, 7, 0, Math.PI * 2); g.fill();
-    g.fillStyle = "#0b0710"; g.beginPath(); g.arc(71, 28, 6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#0a0b0d"; g.beginPath(); g.arc(71, 28, 6, 0, Math.PI * 2); g.fill();
   },
   glass(g, a) {
     const top = 30, bot = 86;
@@ -254,10 +254,10 @@ const ART = {
     g.fillStyle = "#fff2a8"; g.beginPath(); g.moveTo(50, 13); g.quadraticCurveTo(54, 20, 50, 24); g.quadraticCurveTo(46, 20, 50, 13); g.fill();
   },
   tray(g) {
-    g.fillStyle = lin(g, 14, 40, 86, 84, [[0, "#2a1f3a"], [1, "#120c1a"]]);
+    g.fillStyle = lin(g, 14, 40, 86, 84, [[0, "#2a2b30"], [1, "#101114"]]);
     g.beginPath(); g.roundRect(14, 40, 72, 44, 6); g.fill();
-    g.strokeStyle = "#c6ff3d"; g.lineWidth = 1.2; g.stroke();
+    g.strokeStyle = "#e5231b"; g.lineWidth = 1.2; g.stroke();
     g.fillStyle = "#fff7d6"; g.beginPath(); g.arc(66, 54, 8, 0, Math.PI * 2); g.fill();
-    g.fillStyle = "#c6ff3d"; g.font = "900 6px Unbounded, sans-serif"; g.fillText("STONE", 22, 72);
+    g.fillStyle = "#ff3427"; g.font = "900 6px Unbounded, sans-serif"; g.fillText("STONE", 22, 72);
   },
 };

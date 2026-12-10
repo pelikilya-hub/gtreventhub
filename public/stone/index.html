@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#07050b">
+<meta name="theme-color" content="#0a0b0d">
 <meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -11,7 +11,11 @@
 <link rel="manifest" href="/stone/manifest.webmanifest">
 <link rel="icon" href="/stone/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/stone/icons/apple-touch-icon.png">
+<!-- GTR icon sprite: ui.js fetches it once and inlines it at the top of <body> so <use href="#ic-…"> works -->
+<link rel="preload" href="/stone/gtr-icons.svg" as="fetch" type="image/svg+xml" crossorigin>
 <link rel="stylesheet" href="/stone/stone.css">
+<link rel="stylesheet" href="/stone/gtr-icons.css">
+<link rel="stylesheet" href="/stone/buttons.css">
 <link rel="stylesheet" href="/stone/order.css">
 <link rel="stylesheet" href="/stone/photos.css">
 <link rel="stylesheet" href="/stone/discover.css">
@@ -25,10 +29,12 @@
 <div class="noise"></div>
 
 <header class="top">
-  <a class="logo" href="#top" aria-label="Stone Shop"><span><b>Stone</b> Shop</span><small>BY GTR</small></a>
+  <!-- GTR lockup: symbol inlined from /brand/GTR_symbol_dark.svg (production serves no /brand/) -->
+  <a class="logo" href="#top" aria-label="Stone Shop by GTR"><svg class="logo-mark" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><path d="M286 34 L318 34 L304 478 L272 478 Z" fill="#E5231B"/><path d="M60 60H452V452H60Z M91 91V421H421V91Z" fill="#FFFFFF" fill-rule="evenodd"/><g fill="#FFFFFF" transform="translate(149.072,0) scale(1.08,1)"><path d="M772 -24C1185 -24 1460 229 1460 617V832H784V535H1054C1050 415 956 336 787 336C572 336 460 479 460 744C460 1009 570 1154 781 1154C924 1154 1004 1087 1025 976H1449C1422 1300 1127 1514 764 1514C357 1514 40 1242 40 744C40 273 328 -24 772 -24Z" transform="translate(0.000,355.000) scale(0.129395,-0.129395)"/></g></svg><span class="logo-t" aria-hidden="true"><b><span>Stone</span> <span>Shop</span></b><small>by GTR</small></span></a>
   <div class="sp"></div>
-  <button class="pill" id="lang">EN</button>
-  <button class="pill" id="cartBtn" aria-label="cart">🛒 <span class="n" id="cartN">0</span></button>
+  <!-- icon-only header controls: names come from ui.js lbl.* (aria-label + title, re-translated on language switch) -->
+  <button class="b b-ic b-ghost" id="lang" type="button" data-lbl="lbl.lang"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-lang"/></svg></button>
+  <button class="b b-ic b-ghost" id="cartBtn" type="button" data-lbl="lbl.cart" data-lbl-vars='{"n":0}'><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-cart"/></svg><span class="b-badge" id="cartN" data-n="0"></span></button>
 </header>
 
 <main id="top">
@@ -38,8 +44,8 @@
     <div class="deck-ui">
       <div class="count mono"><b id="dIdx">01</b> / <span id="dTot">03</span></div>
       <div class="bars" id="dBars"></div>
-      <button class="arrow" id="dPrev" aria-label="prev">←</button>
-      <button class="arrow" id="dNext" aria-label="next">→</button>
+      <button class="b b-ic b-glass" id="dPrev" type="button" data-lbl="lbl.slidePrev"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-prev"/></svg></button>
+      <button class="b b-ic b-glass" id="dNext" type="button" data-lbl="lbl.slideNext"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-next"/></svg></button>
     </div>
   </section>
 
@@ -48,7 +54,7 @@
   <div class="foot" id="foot"></div>
 </main>
 
-<button class="fab" id="fab">🌀 <span data-t="fab"></span></button>
+<button class="b b-fab fab" id="fab" type="button" data-lbl="lbl.fab"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-roll"/></svg></button>
 
 <div class="ov" id="ov"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
@@ -56,37 +62,46 @@
 <div class="macro" id="macro">
   <canvas id="macroCv"></canvas>
   <div class="vign"></div>
-  <svg class="reticle" viewBox="0 0 120 120" fill="none" stroke="#c6ff3d" stroke-width="1"><path d="M0 20V0h20M100 0h20v20M120 100v20h-20M20 120H0v-20"/><circle cx="60" cy="60" r="2"/></svg>
+  <svg class="reticle" viewBox="0 0 120 120" fill="none" stroke="#ff3427" stroke-width="1"><path d="M0 20V0h20M100 0h20v20M120 100v20h-20M20 120H0v-20"/><circle cx="60" cy="60" r="2"/></svg>
   <div class="hud">
-    <button class="pill" id="mClose">✕</button>
-    <div class="ttl"><div class="t" id="mTitle"></div><div class="z" id="mZoom">×1.0 · 100mm macro</div></div>
+    <button class="b b-ic b-glass" id="mClose" type="button" data-lbl="lbl.close"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-close"/></svg></button>
+    <div class="ttl"><div class="t" id="mTitle"></div><div class="z mono" id="mZoom">×1.0</div></div>
+    <div class="b-seg b-glass-group m-mode" id="mMode" role="radiogroup" hidden>
+      <button class="b b-ic" type="button" role="radio" aria-checked="true" data-m="photo" data-lbl="lbl.modePhoto"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-photo"/></svg></button>
+      <button class="b b-ic" type="button" role="radio" aria-checked="false" data-m="proc" data-lbl="lbl.mode3d"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-3d"/></svg></button>
+    </div>
   </div>
   <div class="help" id="mHelp"></div>
   <div class="bot">
     <div class="tri" id="mTri"></div>
-    <div class="zoomrow"><span class="mono">−</span><input type="range" id="mRange" min="0" max="1" step="0.001" value="0"><span class="mono">+</span></div>
-    <div class="lamps" id="mLamps"></div>
+    <div class="zoomrow">
+      <button class="b b-ic b-glass" id="mOut" type="button" data-lbl="lbl.zoomOut"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-zoom-out"/></svg></button>
+      <input type="range" class="b-range" id="mRange" min="0" max="1" step="0.001" value="0" data-lbl="lbl.zoom" data-lbl-title="off">
+      <button class="b b-ic b-glass" id="mIn" type="button" data-lbl="lbl.zoomIn"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-zoom-in"/></svg></button>
+    </div>
+    <div class="b-seg b-glass-group m-lamps" id="mLamps" role="radiogroup"></div>
   </div>
 </div>
 
 <div class="builder" id="builder">
   <div class="b-head">
-    <button class="pill" id="bClose">✕</button>
+    <button class="b b-ic b-ghost" id="bClose" type="button" data-lbl="lbl.close"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-close"/></svg></button>
     <div class="t"><span data-t="builderTitle"></span><small data-t="builderSub"></small></div>
-    <button class="pill" id="bReset" data-t="reset"></button>
+    <button class="b b-ic b-ghost" id="bReset" type="button" data-lbl="lbl.builderReset"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-reset"/></svg></button>
   </div>
-  <div class="steps" id="bSteps"></div>
+  <div class="b-steps" id="bSteps" role="tablist"></div>
   <div class="b-prev"><canvas id="bPrev"></canvas><div class="meter" id="bMeter"></div><div class="warn" id="bWarn"></div></div>
   <div class="b-body"><div class="wrap" id="bBody"></div></div>
   <div class="b-foot">
-    <button class="pill" id="bBack">←</button>
+    <button class="b b-ic b-ghost lg" id="bBack" type="button" data-lbl="lbl.stepPrev"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-back"/></svg></button>
     <div class="sum"><b id="bPrice">0 ฿</b><small id="bGrams"></small></div>
-    <button class="btn lime" id="bNext"></button>
+    <button class="b b-ic b-primary lg" id="bNext" type="button" data-lbl="lbl.stepNext"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-next"/></svg></button>
   </div>
 </div>
 
 <div class="stage" id="stage">
-  <button class="pill skip" id="sSkip" data-t="skip"></button>
+  <button class="b b-ic b-glass skip" id="sSkip" type="button" data-lbl="lbl.skip"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-skip"/></svg></button>
+  <button class="b b-ic b-glass s-x" id="sX" type="button" data-lbl="lbl.close"><svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-close"/></svg></button>
   <div class="cap" id="sCap"></div>
   <canvas id="sCv"></canvas>
   <div class="result" id="sRes"></div>
@@ -97,6 +112,8 @@
 <div class="toast" id="toast"></div>
 
 <!-- правки пульта (цены, наличие, хит) — до app.js, чтобы меню сразу рисовалось с ними -->
+<!-- ui.js first: icon sprite, accessible labels (lbl.*), icon-button helpers, long-press tips -->
+<script type="module" src="/stone/ui.js"></script>
 <script type="module" src="/stone/overrides.js"></script>
 <script type="module" src="/stone/app.js"></script>
 <script type="module" src="/stone/shell.js"></script>

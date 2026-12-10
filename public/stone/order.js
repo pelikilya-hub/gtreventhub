@@ -3,10 +3,12 @@
 //  • на order:placed шлёт заказ и показывает живой статус прямо на чеке;
 //  • без сети или при сбое кладёт заказ в очередь (localStorage) и досылает
 //    сам — по событию online, при возврате во вкладку и по таймеру с бэкоффом;
-//  • в корзину добавляет «🙋 Позвать бармена» (и полоску статуса последнего заказа).
+//  • в корзину добавляет кнопку «Позвать бармена» (ic-call) рядом с полем столика,
+//    полоску статуса последнего заказа и настоящие фото в миниатюрах.
 // Повтор безопасен: у заказа есть id, сервер второй раз в чат не пишет.
-import { T, lang, on, onReady, extendLang, $, el, toast, buzz, strainById, fmtG } from "./core.js";
-import { METHODS, SIZES, PAPERS, WRAPS, FILTERS, ADDONS, TOPPINGS } from "./data.js";
+import { T, lang, on, onReady, extendLang, $, el, toast, buzz, strainById, fmtG, api } from "./core.js";
+import { METHODS, SIZES, PAPERS, WRAPS, FILTERS, ADDONS, TOPPINGS, PRODUCTS } from "./data.js";
+import { ic, ib, setLabel, setNum, showTip } from "./ui.js";
 
 const API = "/api/stone-order";
 const QKEY = "stone.outbox"; // очередь неотправленного
@@ -20,29 +22,35 @@ const BACKOFF = [3, 8, 20, 45, 90, 180, 300]; // секунды
 extendLang({
   ru: {
     osSending: "Отправляем бармену…", osSendingS: "Обычно пара секунд",
-    osDone: "Бармен получил заказ ✓", osDoneS: "Готовим — принесём к столику",
+    osDone: "Бармен получил заказ", osDoneS: "Готовим — принесём к столику",
     osShow: "Покажите номер на баре", osNc: "Бармен примет заказ по номеру",
     osOffline: "Нет сети — отправим сами, как только появится", osRetry: "Бар не ответил — повторим сами…",
-    osToast: "Заказ #{no} у бармена ✓", osStripDone: "у бармена ✓", osStripWait: "ждёт отправки", osStripNc: "покажите номер на баре",
+    osToast: "Заказ #{no} у бармена", osStripDone: "у бармена", osStripWait: "ждёт отправки", osStripSending: "отправляем…", osStripNc: "покажите номер на баре",
     osOrder: "Заказ", osRetryBtn: "Повторить",
     osPart: "Бармен получил заказ — но не весь", osPartS: "Слишком длинный — покажите номер на баре, сверим остальное",
     callBtn: "Позвать бармена", callHint: "Лёд, зажигалка, вопрос по меню — позовём к столику",
-    callSending: "Зовём…", callDone: "Бармен уже идёт ✓", callWait: "Ещё раз — через {s} с",
-    callFail: "Не дозвались — помашите бару 👋", callNoTable: "Напишите номер столика или имя",
-    callLimit: "Бармен уже в курсе — чуть подождите 🙏",
+    callSending: "Зовём…", callDone: "Бармен уже идёт", callWait: "Ещё раз — через {s} с",
+    callFail: "Не дозвались — помашите бару", callNoTable: "Напишите номер столика или имя",
+    // 429 со scope:"table" — этот столик уже звал, бармен в курсе
+    callLimit: "Бармен уже в курсе — чуть подождите",
+    // 429 со scope:"ip" (или без scope) — перегружен сервис, а не «бармен в курсе»
+    callBusy: "Сервис занят — подойдите, пожалуйста, к бару",
+    "lbl.oPlace": "Оформить заказ на {p} ฿", "lbl.oRetry": "Отправить заказ ещё раз",
   },
   en: {
     osSending: "Sending to the bar…", osSendingS: "Usually takes a second",
-    osDone: "The bartender got your order ✓", osDoneS: "We’re on it — we’ll bring it over",
+    osDone: "The bartender got your order", osDoneS: "We’re on it — we’ll bring it over",
     osShow: "Show this number at the bar", osNc: "The bartender will take it by number",
     osOffline: "Offline — we’ll send it as soon as you’re back", osRetry: "No answer from the bar — retrying…",
-    osToast: "Order #{no} reached the bar ✓", osStripDone: "at the bar ✓", osStripWait: "waiting to send", osStripNc: "show the number at the bar",
+    osToast: "Order #{no} reached the bar", osStripDone: "at the bar", osStripWait: "waiting to send", osStripSending: "sending…", osStripNc: "show the number at the bar",
     osOrder: "Order", osRetryBtn: "Retry",
     osPart: "The bar got your order — not all of it", osPartS: "It’s a long one — show the number at the bar so we check the rest",
     callBtn: "Call the bartender", callHint: "Ice, a lighter, a menu question — we’ll come over",
-    callSending: "Calling…", callDone: "The bartender is on the way ✓", callWait: "Again in {s}s",
-    callFail: "Couldn’t reach the bar — give us a wave 👋", callNoTable: "Enter your table number or name",
-    callLimit: "The bar already knows — hang on a sec 🙏",
+    callSending: "Calling…", callDone: "The bartender is on the way", callWait: "Again in {s}s",
+    callFail: "Couldn’t reach the bar — give us a wave", callNoTable: "Enter your table number or name",
+    callLimit: "The bar already knows — hang on a sec",
+    callBusy: "Service is busy — please come to the bar",
+    "lbl.oPlace": "Place order for {p} ฿", "lbl.oRetry": "Send the order again",
   },
 });
 
@@ -106,7 +114,8 @@ async function post(body) {
     const j = await res.json().catch(() => ({}));
     if (res.ok && j.delivered) return { kind: "done", partial: !!j.partial };
     if (j.reason === "not-configured") return { kind: "final", reason: "nc" };
-    if (res.status === 429) return { kind: "retry", reason: "limit" };
+    // лимит: scope "table" — этот столик уже звал/заказывал, "ip" — общий лимит с адреса (сервис занят)
+    if (res.status === 429) return { kind: "retry", reason: "limit", scope: j.scope === "table" || j.scope === "ip" ? j.scope : "" };
     if (res.status === 409) return { kind: "retry" }; // этот заказ прямо сейчас шлёт другая вкладка — повторим и получим dup
     // прочие 4xx — кривой заказ или ручки нет (статика без сервера), 501 — то же: ждать нечего
     if ((res.status >= 400 && res.status < 500 && res.status !== 408) || res.status === 501) return { kind: "final", reason: "nc" };
@@ -131,14 +140,8 @@ function setStatus(id, no, st) {
   if ((st === "done" || st === "part") && prev !== st && !ticketShows(id)) toast(fmt(T("osToast"), { no }));
 }
 
-const ICON = {
-  sending: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="trk"/><path d="M12 3a9 9 0 0 1 9 9" class="arc"/></svg>`,
-  done: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" class="ring"/><path d="M7 12.5l3.2 3.2L17.5 8.5" class="chk"/></svg>`,
-  part: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" class="ring"/><path d="M12 7v6"/><circle cx="12" cy="16.6" r="1.2" class="dot"/></svg>`,
-  nc: `<svg viewBox="0 0 24 24"><path d="M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/><path d="M3 20h18"/></svg>`,
-  offline: `<svg viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5.5 12.4a10 10 0 0 1 13 0"/><path d="M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1.2" class="dot"/><path d="M3 3l18 18" class="cut"/></svg>`,
-  retry: `<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>`,
-};
+// иконки статуса — из спрайта GTR (ic-*)
+const ICON = { sending: "spinner", done: "check", part: "warning", nc: "bar", offline: "offline", retry: "again" };
 const TEXT = {
   sending: ["osSending", "osSendingS"],
   done: ["osDone", "osDoneS"],
@@ -165,7 +168,7 @@ function paintTicket(id) {
   const [a, b] = TEXT[st];
   box.dataset.st = st;
   box.dataset.lang = lang;
-  box.innerHTML = `<i class="ost-ic">${ICON[st]}</i><div class="ost-tx"><b>${esc(T(a)).replace(/ ✓$/, "&nbsp;✓")}</b><small>${esc(T(b))}</small></div>`;
+  box.innerHTML = `<i class="ost-ic">${ic(ICON[st])}</i><div class="ost-tx"><b>${esc(T(a))}</b><small>${esc(T(b))}</small></div>`;
   // статус заменяет подсказку «покажите номер» под итогом
   tk.classList.add("ost-on");
   tk.classList.toggle("ost-ok", st === "done");
@@ -245,6 +248,7 @@ on("order:placed", (o) => {
 });
 
 // ——— полоска статуса и «Позвать бармена» в корзине ———
+const STRIP_IC = { done: "check", part: "warning", nc: "bar", offline: "offline", retry: "again", sending: "spinner" };
 function paintStrip() {
   const D = $("#drawer");
   if (!D || !D.firstElementChild) return;
@@ -253,80 +257,112 @@ function paintStrip() {
   const fresh = last && Date.now() - last.at < (last.st === "done" ? 45 * 60_000 : MAX_AGE);
   if (!fresh) { s?.remove(); return; }
   if (!s) {
-    s = el("div", { class: "ostrip" });
+    s = el("div", { class: "ostrip", role: "status" });
     const hd = $(".hd", D);
     hd ? hd.after(s) : D.prepend(s);
   }
   const st = ST.get(last.id) || last.st;
   const wait = st === "offline" || st === "retry" || st === "sending";
-  const label = st === "done" ? T("osStripDone") : st === "nc" || st === "part" ? T("osStripNc") : T("osStripWait");
+  const queued = wait && queue().some((e) => e.id === last.id);
+  const label = st === "done" ? T("osStripDone") : st === "nc" || st === "part" ? T("osStripNc") : st === "sending" ? T("osStripSending") : T("osStripWait");
   s.dataset.st = st;
-  s.innerHTML = `<i class="ostrip-dot"></i><span><b>${esc(T("osOrder"))} <em>#${esc(last.no)}</em></b> · ${esc(label)}</span>${wait && queue().some((e) => e.id === last.id) ? `<button class="ostrip-btn" type="button">${esc(T("osRetryBtn"))}</button>` : ""}`;
+  // повтор — иконка без слов; пока заказ уходит, кнопка «занята» (aria-busy) и не жмётся
+  s.innerHTML = `<i class="ostrip-ic">${ic(STRIP_IC[st] || "dot")}</i><span><b>${esc(T("osOrder"))} <em>#${esc(last.no)}</em></b> · ${esc(label)}</span>${queued ? ib({ ic: "again", label: "lbl.oRetry", cls: "b-ghost ostrip-btn", busy: st === "sending", disabled: st === "sending" }) : ""}`;
   const b = $(".ostrip-btn", s);
   if (b) b.onclick = () => { ST.set(last.id, "sending"); paintStrip(); flush(true); };
 }
 
 let callTick = 0;
 let calling = false; // состояние в модуле: корзина может перерисоваться посреди вызова
+const callLeft = () => COOLDOWN - (Date.now() - Number(localStorage.getItem(CKEY) || 0));
 function paintCall() {
   const D = $("#drawer");
   if (!D || !D.firstElementChild) return;
-  let box = $(".ocall", D);
-  if (!box) {
+  let btn = $(".ocall-btn", D);
+  if (!btn) {
     const ft = $(".ft", D);
-    box = el("div", { class: "ocall" });
-    if (ft) ft.appendChild(box);
-    else {
-      // пустая корзина: свой подвал с полем столика
+    // ряд: [поле столика с ic-table][позвать бармена]; в корзине поле уже есть — переносим его, не пересоздаём
+    const row = el("div", { class: "ocall" });
+    if (ft) {
+      const f = $(".tbl-f", ft) || $("#tbl", ft)?.closest("label") || $("#tbl", ft);
+      if (f) { f.before(row); row.appendChild(f); } else ft.prepend(row);
+    } else {
+      // пустая корзина: свой подвал — подсказка и тот же ряд
       const wrap = el("div", { class: "ft ocall-ft" });
-      wrap.innerHTML = `<p class="ocall-hint"></p><input class="field" id="tblCall" autocomplete="off" enterkeyhint="send">`;
-      wrap.appendChild(box);
+      wrap.innerHTML = `<p class="ocall-hint"></p>`;
+      row.innerHTML = `<label class="b-field is-text tbl-f">${ic("table")}<input id="tblCall" maxlength="40" autocomplete="off" enterkeyhint="send"></label>`;
+      wrap.appendChild(row);
       D.appendChild(wrap);
       const inp = $("#tblCall", wrap);
       inp.value = localStorage.getItem("stone.table") || "";
-      inp.oninput = () => localStorage.setItem("stone.table", inp.value.trim());
+      inp.oninput = () => { localStorage.setItem("stone.table", inp.value.trim()); inp.closest(".b-field")?.classList.remove("is-error"); };
       inp.onkeydown = (e) => { if (e.key === "Enter") callBartender(); };
     }
-    box.innerHTML = `<button class="ocall-btn" type="button"><i class="ocall-fill"></i><span class="ocall-ic">🙋</span><span class="ocall-tx"></span></button>`;
-    $(".ocall-btn", box).onclick = callBartender;
+    row.insertAdjacentHTML("beforeend", ib({ ic: "call", label: "lbl.callBartender", cls: "b-ghost ocall-btn" }) );
+    btn = $(".ocall-btn", row);
+    btn.insertAdjacentHTML("beforeend", `<i class="ocall-fill" aria-hidden="true"></i>`);
+    btn.onclick = callBartender;
   }
   const hint = $(".ocall-hint", D);
   if (hint) hint.textContent = T("callHint");
-  const tblCall = $("#tblCall", D);
-  if (tblCall) tblCall.placeholder = T("table");
-  const btn = $(".ocall-btn", box);
-  const left = COOLDOWN - (Date.now() - Number(localStorage.getItem(CKEY) || 0));
+  for (const inp of [$("#tbl", D), $("#tblCall", D)]) {
+    if (!inp) continue;
+    inp.placeholder = T("table");
+    inp.setAttribute("aria-label", T("table"));
+    const f = inp.closest(".b-field");
+    if (f) f.title = T("table");
+  }
+  const left = callLeft();
+  const icon = $(":scope > .ic use", btn);
+  clearTimeout(callTick);
+  btn.classList.toggle("is-wait", !calling && left > 0);
   if (calling) {
-    btn.dataset.st = "sending";
+    btn.setAttribute("aria-busy", "true");
     btn.disabled = true;
-    $(".ocall-tx", btn).textContent = T("callSending");
+    btn.removeAttribute("aria-disabled");
+    setNum(btn, "");
+    btn.classList.replace("b-ic-num", "b-ic");
+    icon?.setAttribute("href", "#ic-call");
+    setLabel(btn, "lbl.calling");
   } else if (left > 0) {
-    btn.dataset.st = "done";
-    btn.disabled = true;
+    // бармен уже идёт: галочка + секунды до следующего вызова; кнопка остаётся в фокусе и с подсказкой
     const sec = Math.ceil(left / 1000);
-    $(".ocall-tx", btn).innerHTML = `${esc(T("callDone"))}<small>${esc(fmt(T("callWait"), { s: sec }))}</small>`;
+    btn.removeAttribute("aria-busy");
+    btn.disabled = false;
+    btn.setAttribute("aria-disabled", "true");
+    btn.classList.replace("b-ic", "b-ic-num");
+    icon?.setAttribute("href", "#ic-check");
+    setNum(btn, String(sec));
+    setLabel(btn, "lbl.callCooldown", { s: sec });
     $(".ocall-fill", btn).style.transform = `scaleX(${Math.max(0, left / COOLDOWN)})`;
-    clearTimeout(callTick);
     callTick = setTimeout(paintCall, 1000);
   } else {
-    btn.dataset.st = "";
+    btn.removeAttribute("aria-busy");
+    btn.removeAttribute("aria-disabled");
     btn.disabled = false;
+    setNum(btn, "");
+    btn.classList.replace("b-ic-num", "b-ic");
+    icon?.setAttribute("href", "#ic-call");
     $(".ocall-fill", btn).style.transform = "scaleX(0)";
-    $(".ocall-tx", btn).textContent = T("callBtn");
+    setLabel(btn, "lbl.callBartender");
   }
 }
 
 async function callBartender() {
   const D = $("#drawer");
   const inp = $("#tbl", D) || $("#tblCall", D);
+  const btn = $(".ocall-btn", D);
+  if (calling) return;
+  if (callLeft() > 0) { if (btn) showTip(btn); buzz(15); return; }
   const table = (inp?.value || "").trim();
   if (!table) {
     toast(T("callNoTable"));
-    if (inp) { inp.focus(); inp.classList.remove("oshake"); void inp.offsetWidth; inp.classList.add("oshake"); }
+    const f = inp?.closest(".b-field");
+    if (inp) inp.focus();
+    if (f) { f.classList.remove("is-error"); void f.offsetWidth; f.classList.add("is-error"); }
     buzz(30);
     return;
   }
-  if (calling) return;
   localStorage.setItem("stone.table", table);
   calling = true;
   paintCall();
@@ -336,10 +372,16 @@ async function callBartender() {
   let r = await post(body);
   if (r.kind === "retry" && r.reason !== "limit") { await new Promise((ok) => setTimeout(ok, 1500)); r = await post(body); }
   calling = false;
-  if (r.kind === "done" || r.reason === "limit") {
+  // «бармен в курсе» — только когда сервер сказал, что упёрся лимит именно этого столика
+  const tableLimit = r.reason === "limit" && r.scope === "table";
+  if (r.kind === "done" || tableLimit) {
     localStorage.setItem(CKEY, String(Date.now()));
     buzz([10, 50, 10]);
-    if (r.reason === "limit") toast(T("callLimit"));
+    if (tableLimit) toast(T("callLimit"));
+  } else if (r.reason === "limit") {
+    // общий лимит с адреса: вызов не дошёл — честно просим подойти к бару, без «кулдауна»
+    toast(T("callBusy"));
+    buzz(40);
   } else {
     toast(T("callFail"));
     buzz(40);
@@ -347,7 +389,35 @@ async function callBartender() {
   paintCall();
 }
 
+// ——— корзина: фото в миниатюрах и итог в имени кнопки отправки ———
+// Строки корзины идут в том же порядке, что api.getCart(). Холст app.js оставляем под фото:
+// если картинка не загрузится, останется нарисованная миниатюра.
+function decorateItems(D) {
+  const cart = api.getCart?.() || [];
+  D.querySelectorAll(".items .ci").forEach((row, i) => {
+    if (row.querySelector(":scope > .oci-th")) return;
+    const cv = row.querySelector(":scope > canvas");
+    if (!cv) return;
+    const th = el("span", { class: "oci-th" });
+    cv.replaceWith(th);
+    th.appendChild(cv);
+    const c = cart[i];
+    const it = c && c.kind !== "j" ? strainById(c.id) || PRODUCTS.find((p) => p.id === c.id) : null;
+    if (it?.photo) {
+      const img = el("img", { src: it.photo, alt: "", decoding: "async" });
+      img.onerror = () => img.remove();
+      th.appendChild(img);
+    }
+  });
+  const send = $("#dOrder", D);
+  const p = send?.querySelector(":scope > .b-num")?.firstChild?.textContent?.trim();
+  if (send && p && send.dataset.lbl !== "lbl.oPlace") setLabel(send, "lbl.oPlace", { p });
+}
+
 function decorateDrawer() {
+  const D = $("#drawer");
+  if (!D || !D.firstElementChild) return;
+  decorateItems(D);
   paintStrip();
   paintCall();
 }

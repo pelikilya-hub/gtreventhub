@@ -31,19 +31,50 @@ export function paperTexture(paper) {
   g.fillRect(0, 0, 256, 128);
   const fb = hexToRgb(paper.fiber);
   if (paper.leaf) {
-    // жилки табачного листа
-    for (let i = 0; i < 26; i++) {
-      g.strokeStyle = shade(fb, 0.8 + R() * 0.5, 0.35 + R() * 0.3);
-      g.lineWidth = 0.6 + R() * 1.8;
-      g.beginPath();
-      const y = R() * 128;
-      g.moveTo(-10, y);
-      g.bezierCurveTo(80, y + (R() - 0.5) * 30, 170, y + (R() - 0.5) * 30, 266, y + (R() - 0.5) * 20);
-      g.stroke();
+    // лист намотан спиралью: жилки идут по диагонали, светлее полотна, с тенью;
+    // каждый штрих рисуется со сдвигами ±256/±128 — тайл бесшовный (без «годовых колец»)
+    const bb = hexToRgb(paper.base);
+    const tile = (fn) => { for (const dx of [-256, 0, 256]) for (const dy of [-128, 0, 128]) { g.save(); g.translate(dx, dy); fn(); g.restore(); } };
+    // пятнистость листа
+    for (let i = 0; i < 24; i++) {
+      const x = R() * 256, y = R() * 128, rx = 16 + R() * 44, ry = 7 + R() * 16, k = 0.74 + R() * 0.5, a = 0.14 + R() * 0.16;
+      tile(() => {
+        const gr = g.createRadialGradient(x, y, 0, x, y, rx);
+        gr.addColorStop(0, shade(bb, k, a)); gr.addColorStop(1, shade(bb, k, 0));
+        g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, rx, ry, -0.6, 0, Math.PI * 2); g.fill();
+      });
     }
-    for (let i = 0; i < 900; i++) {
-      g.fillStyle = shade(fb, 0.7 + R() * 0.9, 0.18);
-      g.fillRect(R() * 256, R() * 128, 1 + R() * 3, 1 + R() * 2);
+    // тонкая продольная фактура вдоль жилок
+    for (let i = 0; i < 420; i++) {
+      const x = R() * 256, y = R() * 128, l = 4 + R() * 12;
+      g.strokeStyle = shade(bb, 0.7 + R() * 0.7, 0.1 + R() * 0.12);
+      g.lineWidth = 0.4 + R() * 0.5;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + l * 0.82, y - l * 0.57); g.stroke();
+    }
+    // главные жилки (диагональ ~35°) с боковыми ответвлениями
+    for (let i = 0; i < 5; i++) {
+      const sx = i * 51 + R() * 30, bend = (R() - 0.5) * 26, w = 1.1 + R() * 1.4;
+      const P = [sx, 140, sx + 70 + bend, 92, sx + 130 - bend, 40, sx + 196, -12];
+      const side = [];
+      for (let j = 0; j < 7; j++) {
+        const t = 0.08 + j * 0.13 + R() * 0.05, u = 1 - t;
+        const x = u * u * u * P[0] + 3 * u * u * t * P[2] + 3 * u * t * t * P[4] + t * t * t * P[6];
+        const y = u * u * u * P[1] + 3 * u * u * t * P[3] + 3 * u * t * t * P[5] + t * t * t * P[7];
+        const dir = j % 2 ? 1 : -1, l = 14 + R() * 22;
+        side.push([x, y, x + l * 0.95, y + dir * l * 0.28 - l * 0.2, x + l * 1.6, y + dir * l * 0.62 - l * 0.34]);
+      }
+      tile(() => {
+        const path = (ox, oy) => { g.beginPath(); g.moveTo(P[0] + ox, P[1] + oy); g.bezierCurveTo(P[2] + ox, P[3] + oy, P[4] + ox, P[5] + oy, P[6] + ox, P[7] + oy); };
+        g.lineCap = "round";
+        g.strokeStyle = shade(bb, 0.55, 0.45); g.lineWidth = w + 0.6; path(0.8, 1.2); g.stroke();
+        g.strokeStyle = shade(bb, 1.42, 0.62); g.lineWidth = w; path(0, 0); g.stroke();
+        g.strokeStyle = shade(bb, 1.25, 0.32); g.lineWidth = Math.max(0.5, w * 0.45);
+        for (const sv of side) { g.beginPath(); g.moveTo(sv[0], sv[1]); g.quadraticCurveTo(sv[2], sv[3], sv[4], sv[5]); g.stroke(); }
+      });
+    }
+    for (let i = 0; i < 700; i++) {
+      g.fillStyle = shade(fb, 0.7 + R() * 0.9, 0.16);
+      g.fillRect(R() * 256, R() * 128, 1 + R() * 2, 1 + R() * 1.5);
     }
   } else {
     // волокна
@@ -228,8 +259,8 @@ export function drawJoint(g, spec, o) {
     for (let i = -1; i < 4; i++) { g.beginPath(); g.moveTo(i * G.fl * 0.32, G.r0 * 1.1); g.lineTo(i * G.fl * 0.32 + G.fl * 0.38, -G.r0 * 1.1); g.stroke(); }
     g.globalAlpha = o.alpha ?? 1;
   }
-  // фильтр под бумагой чуть темнее/светлее
-  if (G.fl > 0) {
+  // фильтр под бумагой чуть темнее/светлее (под непрозрачным листом его не видно)
+  if (G.fl > 0 && paper.see > 0) {
     g.fillStyle = "rgba(255,255,255,0.08)";
     g.fillRect(0, -G.r1 * 2, G.fl, G.r1 * 4);
     g.fillStyle = "rgba(0,0,0,0.06)";
@@ -271,6 +302,7 @@ export function drawJoint(g, spec, o) {
 
   // торец фильтра
   drawFilterEnd(g, spec, G, mix);
+  if (spec.filter === "wood" && spec.method !== "bong") drawWoodTip(g, G);
 
   // прогоревший конец
   if (burn > 0) drawEmber(g, G, L, t, o.puff || 0, mix, o.ash);
@@ -297,6 +329,35 @@ function drawGlassTip(g, G, x0) {
   g.stroke();
   g.fillStyle = "rgba(255,255,255,0.35)";
   g.beginPath(); g.ellipse(x0 + r * 0.25, 0, r * 0.22, r * 0.8, 0, 0, Math.PI * 2); g.fill();
+}
+
+// деревянный мундштук: сужается к губам, продольные волокна, торец с отверстием
+function drawWoodTip(g, G) {
+  const r0 = G.r0 * 0.62, r1 = G.r0 * 0.5, p = Math.max(G.r0 * 1.15, 3);
+  const ex = (r) => Math.max(1.2, r * 0.32);
+  g.save();
+  const gr = g.createLinearGradient(0, -r0, 0, r0);
+  gr.addColorStop(0, "#5e3a1c"); gr.addColorStop(0.24, "#d9a76e"); gr.addColorStop(0.5, "#a87444"); gr.addColorStop(1, "#4a2a12");
+  g.beginPath();
+  g.moveTo(0, -r0); g.lineTo(-p, -r1);
+  g.ellipse(-p, 0, ex(r1), r1, 0, -Math.PI / 2, Math.PI / 2, true);
+  g.lineTo(0, r0); g.closePath();
+  g.fillStyle = gr; g.fill();
+  g.save(); g.clip();
+  g.strokeStyle = "rgba(70,38,14,0.35)"; g.lineWidth = Math.max(0.5, G.r0 * 0.04);
+  for (let i = -3; i <= 3; i++) {
+    const y0 = i * r0 * 0.27, y1 = i * r1 * 0.27;
+    g.beginPath(); g.moveTo(1, y0); g.bezierCurveTo(-p * 0.35, y0 + r0 * 0.06, -p * 0.7, y1 - r1 * 0.06, -p - 1, y1); g.stroke();
+  }
+  // кольцо-упор у обёртки
+  g.strokeStyle = "rgba(50,26,8,0.45)"; g.lineWidth = Math.max(0.6, G.r0 * 0.06);
+  g.beginPath(); g.ellipse(-p * 0.16, 0, ex(r0), r0 * 0.98, 0, -Math.PI / 2, Math.PI / 2, true); g.stroke();
+  g.restore();
+  // торец у губ
+  g.fillStyle = "#c08a52"; g.beginPath(); g.ellipse(-p, 0, ex(r1), r1, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = "rgba(60,32,10,0.6)"; g.lineWidth = Math.max(0.5, G.r0 * 0.04); g.stroke();
+  g.fillStyle = "#2a1709"; g.beginPath(); g.ellipse(-p, 0, ex(r1) * 0.42, r1 * 0.42, 0, 0, Math.PI * 2); g.fill();
+  g.restore();
 }
 
 function drawFilterEnd(g, spec, G, mix) {
@@ -339,10 +400,10 @@ function drawFilterEnd(g, spec, G, mix) {
     g.fillStyle = "#f2f2f2"; g.beginPath(); g.ellipse(0, 0, rx * 0.85, r * 0.85, 0, 0, Math.PI * 2); g.fill();
     g.fillStyle = "#222"; g.beginPath(); g.ellipse(0, 0, rx * 0.5, r * 0.5, 0, 0, Math.PI * 2); g.fill();
   } else if (f === "wood") {
-    g.fillStyle = "#b07c46"; g.fillRect(-rx, -r, rx * 2, r * 2);
-    g.strokeStyle = "rgba(90,50,20,0.6)"; g.lineWidth = 0.7;
-    for (let i = 1; i < 5; i++) { g.beginPath(); g.ellipse(0, 0, rx * i / 5, r * i / 5, 0, 0, Math.PI * 2); g.stroke(); }
-    g.fillStyle = "#3a2210"; g.beginPath(); g.ellipse(0, 0, rx * 0.28, r * 0.28, 0, 0, Math.PI * 2); g.fill();
+    // торец обёртки вокруг типса: кромка бумаги/листа и тень внутри (сам типс — drawWoodTip)
+    const pb = hexToRgb(paperOf(spec).base);
+    g.fillStyle = shade(pb, 0.92); g.fillRect(-rx, -r, rx * 2, r * 2);
+    g.fillStyle = shade(pb, 0.42); g.beginPath(); g.ellipse(0, 0, rx * 0.8, r * 0.8, 0, 0, Math.PI * 2); g.fill();
   } else if (f === "glass") {
     g.fillStyle = "rgba(200,240,255,0.25)"; g.fillRect(-rx, -r, rx * 2, r * 2);
   } else {
@@ -1045,14 +1106,14 @@ export class RollScene {
     // поднос начинается под полосой подписи (верхний край тонет в её градиенте)
     const y0 = this.top > 0 ? Math.max(m, this.top - 26) : m, Hs = this.Hs ?? H, ty = this.top || 0;
     const gr = g.createLinearGradient(0, y0, W, H);
-    gr.addColorStop(0, "#1b1424"); gr.addColorStop(0.5, "#241a33"); gr.addColorStop(1, "#140f1c");
+    gr.addColorStop(0, "#17181c"); gr.addColorStop(0.5, "#1e1e22"); gr.addColorStop(1, "#101114"); // GTR graphite tray
     g.fillStyle = gr;
     g.beginPath(); g.roundRect(m, y0, W - m * 2, H - y0 - m, 22); g.fill();
     g.strokeStyle = "rgba(255,255,255,0.08)"; g.lineWidth = 2; g.stroke();
     // принт подноса: целиком в ширину подноса
     g.save();
     g.beginPath(); g.roundRect(m, y0, W - m * 2, H - y0 - m, 22); g.clip();
-    g.fillStyle = "#c6ff3d";
+    g.fillStyle = "#ff3427"; // tray print in GTR red
     g.textAlign = "center";
     const maxW = (W - m * 2) * 0.86, bot = H - m - 14;
     // текст в свободной полосе [y0, y1]: две строки, если влезают, иначе одна; совсем тесно — без принта
@@ -1576,7 +1637,7 @@ export class RollScene {
   drawHint(g) {
     const p = this.hintPos();
     const a = 0.4 + 0.4 * Math.sin(this.time * 4);
-    g.strokeStyle = `rgba(198,255,61,${a})`;
+    g.strokeStyle = `rgba(255,52,39,${a})`; // UI hint ring: GTR neon red
     g.lineWidth = 2;
     g.beginPath(); g.arc(p.x, p.y, 14 + 4 * Math.sin(this.time * 4), 0, Math.PI * 2); g.stroke();
   }

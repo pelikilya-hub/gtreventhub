@@ -6,32 +6,69 @@
 //  • SOLD OUT: у позиции stock:false — серая карточка, штамп, покупка выключена.
 // Встраивается через шину (menu:rendered — заново после смены языка), app.js не трогает.
 // Отладка: ?soldout=gelato-41,c-mojito — пометить позиции как закончившиеся.
-import { STRAINS, PRODUCTS, CATS, TERPS, EFFECTS, COMMUNITY, FEEL } from "./data.js";
+import { STRAINS, PRODUCTS, CATS, TERPS, EFFECTS, COMMUNITY, FEEL, QUIZ, QUICK } from "./data.js";
 import { lang, T, tr, $, el, baht, buzz, toast, extendLang, on, onReady, api, readJSON } from "./core.js";
+import { ic, ib, lbl, setLabel, setPressed, setBadge, setNum } from "./ui.js";
 import { budThumb } from "./bud.js";
 import { productArt } from "./art.js";
 
+// Кнопки — только иконки (ui.js ib()): название действия живёт в aria-label + title (lbl.*),
+// слова — в заголовках и подписях рядом, не внутри кнопок и чипов.
 extendLang({
   ru: {
-    dSearch: "Поиск", dSearchPh: "Сорт, вкус, эффект, терпен…", dCancel: "Отмена", dQuick: "Быстрый поиск", dRecent: "Недавние", dClear: "очистить",
-    dFound: ["находка", "находки", "находок"], dLayout: "Показали по «{q}» — раскладка", dSoldT: "Sold out",
+    dSearchPh: "Сорт, вкус, эффект, терпен…", dQuick: "Быстрый поиск", dRecent: "Недавние",
+    dFound: ["находка", "находки", "находок"], dLayout: "Показали по «{q}» — раскладка",
     dNone: ["Пусто, как Хаад Рин в 7 утра после Full Moon.", "Ничего. Даже под макро-объективом.", "Такого нет даже в заначке у бармена.", "Мимо. Попробуй другой вайб."],
     dNoneS: "Попробуй: манго, сон, лимонен, коктейль", dHint: "Ищем по названию, вкусу, эффекту, терпенам и описанию — на русском и английском.",
     dIn: { name: "Название", alias: "Название", type: "Тип", cat: "Раздел", fx: "Эффект", terp: "Терпен", terpn: "Терпен", flavor: "Вкус", comm: "Смокеры", origin: "Генетика", desc: "Описание" },
-    dQ: [["🍋", "лимон"], ["🥭", "манго"], ["😴", "сон"], ["🎨", "креатив"], ["🟣", "индика"], ["🌲", "пинен"], ["🍹", "коктейль"], ["🍫", "шоколад"], ["🌊", "расслабон"], ["🔥", "розин"]],
-    dAll: "Все", dFilters: "ТГК · цена", dSortL: "Сорт.", dSort: { rating: "★ Рейтинг", thc: "ТГК", price: "Цена", az: "А–Я" },
-    dShown: "{n} из {t}", dReset: "Сбросить", dPrice: "Цена за грамм",
-    dEmptyT: ["Таких шишек нет. Пока.", "Слишком строгий фейс-контроль.", "Даже Thai Stick сюда не прошёл."], dEmptyS: "Убери пару фильтров — и всё найдётся.", dEmptyB: "Сбросить фильтры",
-    dHitsK: "НЕДЕЛЯ {w} · ПО ОЦЕНКАМ СМОКЕРОВ", dHitsT: "Хиты недели", dRev: "отз.", dAdd1: "+ 1 г",
-    dQK: "4 ВОПРОСА · 20 СЕКУНД", dQT: ["Подбери под", "настроение"], dQP: "Скажи, какой вайб, — подберём три сорта, напиток к ним и сразу скрутим.", dQGo: "🔮 Начать", dQHero: "Подбери под настроение",
-    dCmp: "Сравнить", dCmpMax: "Максимум 3 сорта — убери один", dCmpN: "Сравнение", dCmpOf: "{n} из 3", dCmpMore: "Добавь ещё один сорт ⚖️", dCmpGo: "Сравнить",
-    dCmpT: "Сравнение", dCmpClear: "Очистить", dCmpRadar: "Терпеновый профиль", dCmpPot: "ТГК / КБД", dCmpSpec: "Индика ↔ Сатива", dCmpFx: "Эффекты", dCmpComm: "Смокеры", dCmpPrice: "Цена за грамм",
-    dCmpFl: "Вкус", dCmpBest: "выгоднее", dCmpTop: "сильнее", dCmpOpen: "Открыть", dCmpMix: "🌀 Скрутить микс", dCmpShared: "общее", dCmpAdd: "⚖️ Сравнить", dCmpIn: "✓ В сравнении",
-    dSoldShort: "Закончилось", dSoldNote: "Эта банка закончилась — спроси бармена, когда завезут новую партию.", dSoldToast: "Закончилось — скоро завезём",
+    dShown: "{n} из {t}", dPrice: "Цена за грамм", dSortL: "Сорт.",
+    dEmptyT: ["Таких шишек нет. Пока.", "Слишком строгий фейс-контроль.", "Даже Thai Stick сюда не прошёл."], dEmptyS: "Убери пару фильтров — и всё найдётся.",
+    dHitsK: "НЕДЕЛЯ {w} · ПО ОЦЕНКАМ СМОКЕРОВ", dHitsT: "Хиты недели", dRev: "отз.",
+    dQK: "4 ВОПРОСА · 20 СЕКУНД", dQT: ["Подбери под", "настроение"], dQP: "Скажи, какой вайб, — подберём три сорта, напиток к ним и сразу скрутим.",
+    dCmpMax: "Максимум 3 сорта — убери один", dCmpN: "Сравнение", dCmpOf: "{n} из 3", dCmpMore: "Добавь ещё один сорт",
+    dCmpT: "Сравнение", dCmpRadar: "Терпеновый профиль", dCmpPot: "ТГК / КБД", dCmpFx: "Эффекты", dCmpComm: "Смокеры", dCmpPrice: "Цена за грамм",
+    dCmpFl: "Вкус", dCmpBest: "Выгоднее всех", dCmpTop: "Сильнее всех", dCmpShared: "общее",
+    dSoldNote: "Эта банка закончилась — спроси бармена, когда завезут новую партию.", dSoldToast: "Закончилось — скоро завезём",
+    // имена кнопок и групп этого модуля (aria-label + title)
+    "lbl.dSearchKey": "Поиск ( / )", "lbl.dType": "Тип", "lbl.dFx": "Эффекты", "lbl.dSort": "Сортировка",
+    "lbl.dSrtRatingA": "По рейтингу: лучшие сначала", "lbl.dSrtRatingD": "По рейтингу: с конца списка",
+    "lbl.dSrtThcA": "По ТГК: сильные сначала", "lbl.dSrtThcD": "По ТГК: мягкие сначала",
+    "lbl.dSrtPriceA": "По цене: дешёвые сначала", "lbl.dSrtPriceD": "По цене: дорогие сначала",
+    "lbl.dSrtNameA": "По алфавиту: А–Я", "lbl.dSrtNameD": "По алфавиту: Я–А",
+    "lbl.dAdd1g": "{name}: 1 г в заказ за {p} ฿", "lbl.dRating": "Рейтинг {r} из 5",
+    "lbl.dCmpOpenN": "Сравнить сорта: {n} из 3",
+    "lbl.dQuizGo": "Начать квиз «Подбери под настроение»", "lbl.dAddItem": "В заказ: {name} за {p} ฿", "lbl.dAdded": "В заказе: {name}",
+  },
+  en: {
+    dSearchPh: "Strain, flavor, effect, terpene…", dQuick: "Quick search", dRecent: "Recent",
+    dFound: ["result", "results", "results"], dLayout: "Showing «{q}» — keyboard layout fixed",
+    dNone: ["Emptier than Haad Rin at 7am after Full Moon.", "Nothing. Not even under the macro lens.", "Not even in the bartender’s stash.", "Missed. Try another vibe."],
+    dNoneS: "Try: mango, sleep, limonene, cocktail", dHint: "We search names, flavors, effects, terpenes and descriptions — in English and Russian.",
+    dIn: { name: "Name", alias: "Name", type: "Type", cat: "Section", fx: "Effect", terp: "Terpene", terpn: "Terpene", flavor: "Flavor", comm: "Smokers", origin: "Genetics", desc: "Description" },
+    dShown: "{n} of {t}", dPrice: "Price per gram", dSortL: "Sort",
+    dEmptyT: ["No buds like that. Yet.", "Door policy too strict.", "Even Thai Stick didn’t get in."], dEmptyS: "Drop a filter or two and it’ll show up.",
+    dHitsK: "WEEK {w} · RATED BY SMOKERS", dHitsT: "Hits of the week", dRev: "rev.",
+    dQK: "4 QUESTIONS · 20 SECONDS", dQT: ["Match my", "mood"], dQP: "Tell us the vibe — we’ll pick three strains, a drink to go with them, and roll it right away.",
+    dCmpMax: "Max 3 strains — remove one first", dCmpN: "Compare", dCmpOf: "{n} of 3", dCmpMore: "Add one more strain",
+    dCmpT: "Compare", dCmpRadar: "Terpene profile", dCmpPot: "THC / CBD", dCmpFx: "Effects", dCmpComm: "Smokers", dCmpPrice: "Price per gram",
+    dCmpFl: "Flavor", dCmpBest: "Best deal", dCmpTop: "Strongest", dCmpShared: "shared",
+    dSoldNote: "This jar is empty — ask the bartender when the next batch lands.", dSoldToast: "Sold out — more coming soon",
+    "lbl.dSearchKey": "Search ( / )", "lbl.dType": "Type", "lbl.dFx": "Effects", "lbl.dSort": "Sorting",
+    "lbl.dSrtRatingA": "By rating: best first", "lbl.dSrtRatingD": "By rating: lowest first",
+    "lbl.dSrtThcA": "By THC: strongest first", "lbl.dSrtThcD": "By THC: mildest first",
+    "lbl.dSrtPriceA": "By price: cheapest first", "lbl.dSrtPriceD": "By price: priciest first",
+    "lbl.dSrtNameA": "Alphabetical: A–Z", "lbl.dSrtNameD": "Alphabetical: Z–A",
+    "lbl.dAdd1g": "{name}: add 1 g for {p} ฿", "lbl.dRating": "Rated {r} out of 5",
+    "lbl.dCmpOpenN": "Compare strains: {n} of 3",
+    "lbl.dQuizGo": "Start the “Match my mood” quiz", "lbl.dAddItem": "Add to order: {name} for {p} ฿", "lbl.dAdded": "In your order: {name}",
+  },
+});
+// квиз: свои тексты (вопросы, персоны, советы) — отдельно, чтобы не путать с подписями меню
+extendLang({
+  ru: {
     dq: {
-      next: "Дальше →", swipe: "свайпай или жми", restart: "↺ Заново", toMenu: "В меню", match: "мэтч", yourMatch: "ТВОЙ МЭТЧ",
-      roll: "🌀 Скрутить из этого", open: "Открыть", addDrink: "+ в заказ", drink: "Напиток к нему", added: "В заказе: {n}",
-      edT: "А если съесть", drT: "Без дыма — что выпить", strT: "Сорта под твой вайб", alt: "сорта, если захочется",
+      swipe: "свайпай или жми", match: "мэтч", yourMatch: "ТВОЙ МЭТЧ", drink: "Напиток к нему", added: "В заказе: {n}",
+      edT: "А если съесть", drT: "Без дыма — что выпить", strT: "Сорта под твой вайб", alt: "Сорта, если захочется",
       first: "Первый раз? Пара затяжек — и подожди 10 минут. Вода рядом, бармен тоже.", edible: "Съедобное накрывает через 45–90 минут — не добавляй раньше времени.",
       nonalc: "Новичкам — без алкоголя: так мягче и предсказуемее.",
       thcSoft: "ТГК {t}% — мягко", thcMid: "ТГК {t}% — в самый раз", thcHard: "ТГК {t}% — мощно",
@@ -52,25 +89,9 @@ extendLang({
     },
   },
   en: {
-    dSearch: "Search", dSearchPh: "Strain, flavor, effect, terpene…", dCancel: "Cancel", dQuick: "Quick search", dRecent: "Recent", dClear: "clear",
-    dFound: ["result", "results", "results"], dLayout: "Showing «{q}» — keyboard layout fixed", dSoldT: "Sold out",
-    dNone: ["Emptier than Haad Rin at 7am after Full Moon.", "Nothing. Not even under the macro lens.", "Not even in the bartender’s stash.", "Missed. Try another vibe."],
-    dNoneS: "Try: mango, sleep, limonene, cocktail", dHint: "We search names, flavors, effects, terpenes and descriptions — in English and Russian.",
-    dIn: { name: "Name", alias: "Name", type: "Type", cat: "Section", fx: "Effect", terp: "Terpene", terpn: "Terpene", flavor: "Flavor", comm: "Smokers", origin: "Genetics", desc: "Description" },
-    dQ: [["🍋", "lemon"], ["🥭", "mango"], ["😴", "sleep"], ["🎨", "creative"], ["🟣", "indica"], ["🌲", "pinene"], ["🍹", "cocktail"], ["🍫", "chocolate"], ["🌊", "relaxed"], ["🔥", "rosin"]],
-    dAll: "All", dFilters: "THC · price", dSortL: "Sort", dSort: { rating: "★ Rating", thc: "THC", price: "Price", az: "A–Z" },
-    dShown: "{n} of {t}", dReset: "Reset", dPrice: "Price per gram",
-    dEmptyT: ["No buds like that. Yet.", "Door policy too strict.", "Even Thai Stick didn’t get in."], dEmptyS: "Drop a filter or two and it’ll show up.", dEmptyB: "Reset filters",
-    dHitsK: "WEEK {w} · RATED BY SMOKERS", dHitsT: "Hits of the week", dRev: "rev.", dAdd1: "+ 1 g",
-    dQK: "4 QUESTIONS · 20 SECONDS", dQT: ["Match my", "mood"], dQP: "Tell us the vibe — we’ll pick three strains, a drink to go with them, and roll it right away.", dQGo: "🔮 Start", dQHero: "Match my mood",
-    dCmp: "Compare", dCmpMax: "Max 3 strains — remove one first", dCmpN: "Compare", dCmpOf: "{n} of 3", dCmpMore: "Add one more strain ⚖️", dCmpGo: "Compare",
-    dCmpT: "Compare", dCmpClear: "Clear", dCmpRadar: "Terpene profile", dCmpPot: "THC / CBD", dCmpSpec: "Indica ↔ Sativa", dCmpFx: "Effects", dCmpComm: "Smokers", dCmpPrice: "Price per gram",
-    dCmpFl: "Flavor", dCmpBest: "best deal", dCmpTop: "strongest", dCmpOpen: "Open", dCmpMix: "🌀 Roll a mix", dCmpShared: "shared", dCmpAdd: "⚖️ Compare", dCmpIn: "✓ Comparing",
-    dSoldShort: "Sold out", dSoldNote: "This jar is empty — ask the bartender when the next batch lands.", dSoldToast: "Sold out — more coming soon",
     dq: {
-      next: "Next →", swipe: "swipe or tap", restart: "↺ Retake", toMenu: "Back to menu", match: "match", yourMatch: "YOUR MATCH",
-      roll: "🌀 Roll this", open: "Open", addDrink: "+ add", drink: "Drink pairing", added: "Added: {n}",
-      edT: "Rather eat it", drT: "No smoke — what to sip", strT: "Strains for your vibe", alt: "strains, if you change your mind",
+      swipe: "swipe or tap", match: "match", yourMatch: "YOUR MATCH", drink: "Drink pairing", added: "Added: {n}",
+      edT: "Rather eat it", drT: "No smoke — what to sip", strT: "Strains for your vibe", alt: "Strains, if you change your mind",
       first: "First time? Two puffs, then wait 10 minutes. Water’s close, so is the bartender.", edible: "Edibles kick in after 45–90 minutes — don’t double up early.",
       nonalc: "First-timers go alcohol-free: smoother and more predictable.",
       thcSoft: "THC {t}% — gentle", thcMid: "THC {t}% — just right", thcHard: "THC {t}% — heavy",
@@ -112,8 +133,8 @@ new URLSearchParams(location.search).get("soldout")?.split(",").forEach((id) => 
 
 // неоновый ореол как у карточек меню
 const glowOf = (it) => {
-  if (it.bud) return it.bud.purple > 0.4 ? "rgba(139,92,255,0.38)" : it.type === "sativa" ? "rgba(198,255,61,0.26)" : "rgba(0,229,255,0.24)";
-  return { drinks: "rgba(255,178,46,0.28)", cocktails: "rgba(255,63,164,0.3)", hash: "rgba(200,140,60,0.28)", edibles: "rgba(255,122,26,0.25)", prerolls: "rgba(198,255,61,0.22)" }[it.cat] || "rgba(139,92,255,0.25)";
+  if (it.bud) return { indica: "rgba(255,90,78,0.26)", sativa: "rgba(245,184,61,0.22)" }[it.type] || "rgba(217,219,224,0.18)";
+  return { drinks: "rgba(255,178,46,0.28)", cocktails: "rgba(229,35,27,0.3)", hash: "rgba(200,140,60,0.28)", edibles: "rgba(255,122,26,0.25)", prerolls: "rgba(255,52,39,0.22)" }[it.cat] || "rgba(229,35,27,0.15)";
 };
 // миниатюра: фото или готовая (кешированная) отрисовка из bud.js / art.js
 function thumb(it, px = 56) {
@@ -126,7 +147,17 @@ function thumb(it, px = 56) {
   g.drawImage(src, 0, 0, n, n);
   return c;
 }
-const stamp = () => `<span class="d-stamp" aria-label="sold out"><b>SOLD OUT</b></span>`;
+const stamp = () => `<span class="d-stamp" aria-hidden="true"><b>SOLD OUT</b></span>`;
+// звёзды рейтинга из спрайта: целые, половинка, пустые (янтарь — в CSS)
+function starsHTML(r) {
+  const full = Math.floor(r + 0.25), half = r - full >= 0.25 && r - full < 0.75 ? 1 : 0;
+  const ids = [...Array(5)].map((_, i) => (i < full ? "star" : i === full && half ? "star-half" : "star-outline"));
+  return `<span class="d-stars" role="img" aria-label="${esc(lbl("dRating", { r: r.toFixed(1) }))}">${ids.map((id) => ic(id)).join("")}</span>`;
+}
+// плашка-иконка без слов: имя — в aria-label и title, на тач — долгое нажатие (data-tip)
+const plaque = (icon, name, cls = "") => `<span class="d-ip${cls ? " " + cls : ""}" role="img" aria-label="${esc(name)}" title="${esc(name)}" data-tip="${esc(name)}">${ic(icon)}</span>`;
+// ib() внутри <button class="card"> нельзя (кнопка в кнопке) — тот же вид на span role=button
+const asSpan = (html) => html.replace(/^<button type="button"/, '<span role="button" tabindex="0"').replace(/<\/button>$/, "</span>");
 
 // эффекты сорта: свои + из отзывов (по-разному названные — приводим к EFFECTS)
 const FEEL2FX = { talkative: "social", uplifted: "happy" };
@@ -270,12 +301,14 @@ function searchEl() {
   let d = $("#dSearch");
   if (d) return d;
   d = el("div", { class: "d-sp", id: "dSearch", role: "dialog", "aria-modal": "true" });
-  d.innerHTML = `<div class="d-sp-glow"></div><div class="d-sp-head"><label class="d-sp-field"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="d-sp-clr" aria-label="clear">✕</button></label><button class="d-sp-x"></button></div><div class="d-sp-body"></div>`;
+  // ← закрыть · [⌕ поле ✕]: слева стрелка, справа в поле — очистка строки
+  d.innerHTML = `<div class="d-sp-glow"></div><div class="d-sp-head">${ib({ ic: "back", label: "searchClose", cls: "b-ghost d-sp-x" })}<label class="b-field is-text d-sp-field">${ic("search")}<input type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" data-lbl="lbl.search" data-lbl-title="off">${ib({ ic: "close", label: "searchClear", cls: "d-sp-clr" })}</label></div><div class="d-sp-body"></div>`;
   document.body.appendChild(d);
   const inp = $("input", d);
+  setLabel(inp, "search");
   inp.addEventListener("input", () => { S.q = inp.value; renderResults(); });
   inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { remember(S.q); inp.blur(); } });
-  $(".d-sp-clr", d).onclick = () => { inp.value = S.q = ""; renderResults(); inp.focus(); };
+  $(".d-sp-clr", d).onclick = (e) => { e.preventDefault(); inp.value = S.q = ""; renderResults(); inp.focus(); };
   $(".d-sp-x", d).onclick = closeSearch;
   $(".d-sp-body", d).addEventListener("click", (e) => {
     const q = e.target.closest("[data-q]");
@@ -297,7 +330,6 @@ function remember(q) {
 function labelSearch() {
   const d = searchEl();
   $("input", d).placeholder = T("dSearchPh");
-  $(".d-sp-x", d).textContent = T("dCancel");
 }
 function openSearch(q) {
   const d = searchEl();
@@ -321,13 +353,18 @@ function resultRow(r, toks) {
     sub = `<em>${T("dIn")[b.f.k]}</em> ${mark(show, [b.tok], 90)}${b.f.k === "cat" || b.f.k === "type" ? " · " + def : ""}`;
   }
   const price = `${it.price} ฿${it.bud || it.unit ? `<small>${T("perG")}</small>` : ""}`;
-  const row = el("button", { class: "d-res" + (sold(it) ? " d-sold" : ""), "data-id": it.id });
+  // строка выдачи — ссылка на позицию (название = содержимое), не «кнопка со словами»
+  const row = el("button", { type: "button", class: "d-res" + (sold(it) ? " d-sold" : ""), "data-id": it.id });
   row.style.setProperty("--glow", glowOf(it));
   const th = el("span", { class: "d-res-th" }); th.appendChild(thumb(it, 56));
   row.appendChild(th);
   row.insertAdjacentHTML("beforeend", `<span class="d-res-tx"><b>${nameHTML}</b><small>${sub}</small></span><span class="d-res-r">${sold(it) ? `<i class="d-mini-sold">SOLD OUT</i>` : it.bud ? `<span class="tag ${it.type}">${T(it.type)}</span>` : ""}<span class="mono">${price}</span></span>`);
   return row;
 }
+// быстрый поиск: чипы-иконки (лимон, манго, сон…), слово запроса — в aria-label / title
+const quickChips = (n = QUICK.length) => QUICK.slice(0, n).map((q) => ib({ ic: q.ic, label: "quick", vars: { q: q[lang] }, cls: "b-chip", attrs: { "data-q": q[lang] } })).join("");
+// недавнее: это запросы самого гостя (его текст, не подпись интерфейса) — показываем как есть
+const recentChip = (w) => `<button type="button" class="b b-chip d-rc" data-q="${esc(w)}" data-lbl="lbl.recent" data-lbl-vars="${esc(JSON.stringify({ q: w }))}" aria-label="${esc(lbl("recent", { q: w }))}" title="${esc(lbl("recent", { q: w }))}">${ic("undo")}<span>${esc(w)}</span></button>`;
 function renderResults() {
   const body = $("#dSearch .d-sp-body");
   if (!body) return;
@@ -335,9 +372,9 @@ function renderResults() {
   const q = S.q.trim();
   body.innerHTML = "";
   if (!q) {
-    body.innerHTML = `<div class="d-sp-sec"><div class="lbl">${T("dQuick")}</div><div class="d-sp-chips">${T("dQ").map(([e, w]) => `<button class="chip" data-q="${esc(w)}">${e} ${esc(w)}</button>`).join("")}</div></div>
-      ${S.recent.length ? `<div class="d-sp-sec"><div class="lbl">${T("dRecent")} <button class="d-sp-clrr" data-clr>${T("dClear")}</button></div><div class="d-sp-chips">${S.recent.map((w) => `<button class="chip d-rc" data-q="${esc(w)}">↺ ${esc(w)}</button>`).join("")}</div></div>` : ""}
-      <div class="d-sp-sec"><div class="lbl">🔥 ${T("dHitsT")}</div><div class="d-sp-list" id="dSpHits"></div></div>
+    body.innerHTML = `<div class="d-sp-sec"><div class="lbl">${T("dQuick")}</div><div class="d-sp-chips">${quickChips()}</div></div>
+      ${S.recent.length ? `<div class="d-sp-sec"><div class="lbl">${T("dRecent")}${ib({ ic: "clear", label: "recentClear", cls: "b-ghost d-sp-clrr", attrs: { "data-clr": true } })}</div><div class="d-sp-chips">${S.recent.map(recentChip).join("")}</div></div>` : ""}
+      <div class="d-sp-sec"><div class="lbl">${ic("hits")}${T("dHitsT")}</div><div class="d-sp-list" id="dSpHits"></div></div>
       <p class="d-sp-hint">${T("dHint")}</p>`;
     const L = $("#dSpHits", body);
     STRAINS.filter((x) => !sold(x)).sort(byRating).slice(0, 4).forEach((s) => L.appendChild(resultRow({ it: s, best: null }, [])));
@@ -347,7 +384,7 @@ function renderResults() {
   if (!res.length) { const alt = swapLayout(q); const r2 = search(alt); if (r2.length) { res = r2; shownQ = alt; } }
   const toks = tokens(shownQ || q);
   if (!res.length) {
-    body.innerHTML = `<div class="d-none"><div class="d-none-ufo">🛸</div><b>${pick(T("dNone"))}</b><p>${T("dNoneS")}</p><div class="d-sp-chips" style="justify-content:center">${T("dQ").slice(0, 5).map(([e, w]) => `<button class="chip" data-q="${esc(w)}">${e} ${esc(w)}</button>`).join("")}</div></div>`;
+    body.innerHTML = `<div class="d-none"><div class="d-none-ufo">${ic("ufo")}<i></i></div><b>${pick(T("dNone"))}</b><p>${T("dNoneS")}</p><div class="d-sp-chips">${quickChips(5)}</div></div>`;
     return;
   }
   body.insertAdjacentHTML("beforeend", `<div class="d-sp-count"><b>${res.length}</b> ${plural(res.length, T("dFound"))}${shownQ ? ` · <span>${fmt(T("dLayout"), { q: esc(shownQ) })}</span>` : ""}</div>`);
@@ -361,21 +398,22 @@ function renderResults() {
   for (const id of order) {
     const c = CATS.find((x) => x.id === id);
     const sec = el("div", { class: "d-sp-sec" });
-    sec.innerHTML = `<div class="lbl">${c.e} ${c[lang]} <span>${groups.get(id).length}</span></div>`;
+    sec.innerHTML = `<div class="lbl">${ic(c.ic)}${c[lang]} <span>${groups.get(id).length}</span></div>`;
     const list = el("div", { class: "d-sp-list" });
     for (const r of groups.get(id)) { const row = resultRow(r, toks); row.style.animationDelay = Math.min(n++, 10) * 22 + "ms"; list.appendChild(row); }
     sec.appendChild(list);
     body.appendChild(sec);
   }
 }
-// кнопка поиска, прилипшая к левому краю ленты категорий
+// кнопка поиска: чип-иконка, прилипший к левому краю ленты категорий. Подложку (сплошной фон слева
+// до края экрана + короткое затухание справа) несёт обёртка .d-sbox — у .b оба псевдоэлемента заняты
 function injectSearchBtn() {
   const nav = $("#cats");
-  if (!nav || nav.querySelector(".d-sbtn")) return;
-  const b = el("button", { class: "d-sbtn", "aria-label": T("dSearch") });
-  b.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><span class="d-sbtn-l">${T("dSearch")}</span><span class="d-sbtn-ph">${T("dSearchPh")}</span><kbd>/</kbd>`;
-  b.onclick = () => { buzz(); openSearch(); };
-  nav.prepend(b);
+  if (!nav || nav.querySelector(".d-sbox")) return;
+  const box = el("span", { class: "d-sbox" });
+  box.innerHTML = ib({ ic: "search", label: "searchHint", title: "dSearchKey", num: "/", cls: "b-chip d-sbtn" }) + `<span class="d-sbox-sep" aria-hidden="true"></span>`;
+  $(".d-sbtn", box).onclick = () => { buzz(); openSearch(); };
+  nav.prepend(box);
 }
 
 /* ════════════════ ФИЛЬТРЫ ШИШЕК ════════════════ */
@@ -419,26 +457,35 @@ function ordered() {
 }
 
 function rangeHTML(k, label, unit) {
-  const [a, b] = RNG[k], step = k === "price" ? 10 : 1;
+  const [a, b] = RNG[k], step = k === "price" ? 10 : 1, L = k === "price" ? ["priceMin", "priceMax"] : ["thcMin", "thcMax"];
   // гистограмма: сколько сортов в каждой «корзинке»
   const N = 12, bins = Array(N).fill(0);
   STRAINS.forEach((s) => bins[Math.min(N - 1, Math.floor(((s[k] - a) / (b - a || 1)) * N))]++);
   const mx = Math.max(...bins);
-  return `<div class="d-range" data-k="${k}"><div class="d-range-h"><span>${label}</span><b></b></div>
+  const inp = (e) => `<input type="range" min="${a}" max="${b}" step="${step}" value="${F[k][e]}" data-e="${e}" data-lbl="lbl.${L[e]}" data-lbl-title="off" aria-label="${esc(lbl(L[e]))}">`;
+  return `<div class="d-range" data-k="${k}"><div class="d-range-h">${ic(k === "price" ? "cheap" : "thc")}<span>${label}</span><b></b></div>
     <div class="d-hist">${bins.map((n, i) => `<i data-i="${i}" style="height:${n ? 18 + (n / mx) * 82 : 6}%"></i>`).join("")}</div>
-    <div class="d-range-t"><div class="d-range-fill"></div><input type="range" min="${a}" max="${b}" step="${step}" value="${F[k][0]}" data-e="0" aria-label="${label} min"><input type="range" min="${a}" max="${b}" step="${step}" value="${F[k][1]}" data-e="1" aria-label="${label} max"></div>
+    <div class="d-range-t"><div class="d-range-fill"></div>${inp(0)}${inp(1)}</div>
     <div class="d-range-s mono"><span>${a}${unit}</span><span>${b}${unit}</span></div></div>`;
 }
+// сортировки: иконка + стрелка направления у активной; у «А–Я» стрелка и есть иконка
+const SORT_IC = { rating: "star", thc: "thc", price: "cheap", az: "sort-down" };
+const SORT_LBL = { rating: "sortRating", thc: "sortThc", price: "sortPrice", az: "sortName" };
+const SORT_ON = { rating: "dSrtRating", thc: "dSrtThc", price: "dSrtPrice", az: "dSrtName" };
+const TYPES = [["", "menu", "typeAll"], ["indica", "type-indica", "typeIndica"], ["sativa", "type-sativa", "typeSativa"], ["hybrid", "type-hybrid", "typeHybrid"]];
+const grpAttr = (key) => `data-lbl="lbl.${key}" data-lbl-title="off" aria-label="${esc(lbl(key))}"`;
 function fbarHTML() {
-  return `<div class="d-seg" role="tablist">${["", "indica", "sativa", "hybrid"].map((t) => `<button data-type="${t}" class="${t}">${t ? T(t) : T("dAll")}</button>`).join("")}<i class="d-seg-i"></i></div>
-    <div class="d-fx">${Object.entries(EFFECTS).map(([k, e]) => `<button class="chip" data-fx="${k}">${e.e} ${e[lang]}<small></small></button>`).join("")}</div>
-    <div class="d-row">
-      <button class="chip d-more" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>${T("dFilters")}<em></em></button>
-      <span class="d-row-l mono">${T("dSortL")}</span>
-      ${Object.entries(T("dSort")).map(([k, n]) => `<button class="chip d-sortb" data-sort="${k}">${n}<i></i></button>`).join("")}
-    </div>
-    <div class="d-ranges"><div>${rangeHTML("thc", T("thc"), "%")}${rangeHTML("price", T("dPrice"), " ฿")}</div></div>
-    <div class="d-stat"><span class="mono"></span><button class="d-reset">✕ ${T("dReset")}</button></div>`;
+  // ряд 1: тип (сегмент) · ТГК/цена (раскрывает ползунки, бейдж = сколько задано) · сброс
+  const seg = TYPES.map(([t, icon, key]) => ib({ ic: icon, label: key, cls: "d-t-" + (t || "all"), attrs: { role: "radio", "aria-checked": "false", "data-type": t } })).join("");
+  const fx = Object.entries(EFFECTS).map(([k, e]) => ib({ ic: e.ic, label: "effect", vars: { name: e[lang], n: 0 }, cls: "b-chip", pressed: false, count: 0, attrs: { "data-fx": k } })).join("");
+  const sorts = Object.keys(SORT_IC).map((k) => ib({ ic: SORT_IC[k], label: SORT_LBL[k], cls: "b-chip d-sortb", pressed: false, attrs: { "data-sort": k } }).replace(/<\/button>$/, `${ic("sort-down", "d-dir")}</button>`)).join("");
+  return `<div class="d-frow"><div class="b-seg d-tseg" role="radiogroup" ${grpAttr("dType")}>${seg}</div><span class="d-gap"></span>
+      ${ib({ ic: "sliders", label: "thcPrice", cls: "b-toggle d-more", pressed: false, badge: 0, attrs: { "aria-expanded": "false", "aria-controls": "dRanges" } })}
+      ${ib({ ic: "reset", label: "resetFilters", cls: "b-ghost d-reset", disabled: true })}</div>
+    <div class="d-fx" role="group" ${grpAttr("dFx")}>${fx}</div>
+    <div class="d-row" role="group" ${grpAttr("dSort")}><span class="d-row-l mono" aria-hidden="true">${T("dSortL")}</span>${sorts}</div>
+    <div class="d-ranges" id="dRanges"><div>${rangeHTML("thc", T("thc"), "%")}${rangeHTML("price", T("dPrice"), " ฿")}</div></div>
+    <div class="d-stat mono"></div>`;
 }
 function injectFilters(sec) {
   if (sec.querySelector(".d-fbar")) return;
@@ -454,7 +501,7 @@ function injectFilters(sec) {
   if (window.IntersectionObserver) new IntersectionObserver(([e]) => document.body.classList.toggle("d-empty-in", e.isIntersecting && empty.classList.contains("on"))).observe(empty);
   bar.addEventListener("click", (e) => {
     const t = e.target.closest("button");
-    if (!t) return;
+    if (!t || t.disabled) return;
     if (t.dataset.type != null) F.type = t.dataset.type;
     else if (t.dataset.fx) F.fx.has(t.dataset.fx) ? F.fx.delete(t.dataset.fx) : F.fx.add(t.dataset.fx);
     else if (t.dataset.sort) { if (F.sort === t.dataset.sort) F.dir *= -1; else { F.sort = t.dataset.sort; F.dir = 1; } }
@@ -463,6 +510,14 @@ function injectFilters(sec) {
     else return;
     buzz();
     applyFilters();
+  });
+  // сегмент типа — радиогруппа: стрелки ← → двигают выбор (как у системных радио)
+  $(".d-tseg", bar).addEventListener("keydown", (e) => {
+    const k = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (!k) return;
+    e.preventDefault();
+    const bs = $$(".d-tseg > .b", bar), i = (bs.findIndex((b) => b.dataset.type === F.type) + k + bs.length) % bs.length;
+    F.type = bs[i].dataset.type; buzz(); applyFilters(); bs[i].focus();
   });
   // делегирование: ползунки перерисовываются при смене цен (syncRng), слушатель остаётся
   bar.addEventListener("input", (e) => {
@@ -484,30 +539,40 @@ function resetFilters() {
   buzz(12);
   applyFilters();
 }
-// состояние панели: активные чипы, счётчики фасетов, диапазоны
+// состояние панели: выбор — aria (checked/pressed), счётчики фасетов, диапазоны
 function syncBar() {
   const bar = $(".d-fbar");
   if (!bar) return;
-  const segs = $$(".d-seg button", bar), on = segs.findIndex((b) => b.dataset.type === F.type);
-  segs.forEach((b, i) => b.classList.toggle("on", i === on));
-  const ind = $(".d-seg-i", bar);
-  ind.style.transform = `translateX(${on * 100}%)`;
-  ind.dataset.t = F.type;
-  // сколько сортов останется, если добавить эффект
+  // тип: одна выбранная, в табуляции только она (roving tabindex)
+  $$(".d-tseg > .b", bar).forEach((b) => { const on = b.dataset.type === F.type; b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; });
+  bar.dataset.type = F.type;
+  // эффекты: число = сколько сортов будет с этим эффектом; ноль — тусклый чип
   $$(".d-fx [data-fx]", bar).forEach((b) => {
     const k = b.dataset.fx, act = F.fx.has(k);
     const n = STRAINS.filter((s) => passBase(s) && passFx(s, act ? null : k)).length;
-    b.classList.toggle("on", act);
-    b.classList.toggle("dim", !act && !n);
-    b.querySelector("small").textContent = act ? "✓" : n;
+    setPressed(b, act);
+    b.classList.toggle("is-empty", !act && !n);
+    const cnt = b.querySelector(".b-n"); if (cnt && cnt.textContent !== String(n)) cnt.textContent = n;
+    setLabel(b, "effect", { name: EFFECTS[k][lang], n });
   });
-  $$(".d-sortb", bar).forEach((b) => { const a = b.dataset.sort === F.sort; b.classList.toggle("on", a); b.querySelector("i").textContent = a ? (F.dir > 0 ? (b.dataset.sort === "price" || b.dataset.sort === "az" ? "↑" : "↓") : b.dataset.sort === "price" || b.dataset.sort === "az" ? "↓" : "↑") : ""; });
-  const more = $(".d-more", bar), rangesOn = F.thc[0] !== RNG.thc[0] || F.thc[1] !== RNG.thc[1] || F.price[0] !== RNG.price[0] || F.price[1] !== RNG.price[1];
-  more.classList.toggle("on", F.open);
-  more.classList.toggle("act", rangesOn);
-  more.setAttribute("aria-expanded", F.open);
-  $("em", more).textContent = rangesOn ? `${F.thc[0]}–${F.thc[1]}% · ${F.price[0]}–${F.price[1]}฿` : "";
+  // сортировки: активная — красная рамка + полоса снизу, стрелка показывает направление
+  $$(".d-sortb", bar).forEach((b) => {
+    const k = b.dataset.sort, a = k === F.sort, up = F.dir < 0;
+    setPressed(b, a);
+    setLabel(b, a ? SORT_ON[k] + (up ? "D" : "A") : SORT_LBL[k]);
+    // рейтинг и ТГК по умолчанию «сверху больше», цена и А–Я — «сверху меньше»
+    const desc = (k === "rating" || k === "thc") !== up;
+    const use = b.querySelector(".d-dir use"); if (use) use.setAttribute("href", desc ? "#ic-sort-down" : "#ic-sort-up");
+    if (k === "az") b.querySelector(".ic:not(.d-dir) use")?.setAttribute("href", a && up ? "#ic-sort-up" : "#ic-sort-down");
+  });
+  const more = $(".d-more", bar);
+  const nOn = (F.thc[0] !== RNG.thc[0] || F.thc[1] !== RNG.thc[1] ? 1 : 0) + (F.price[0] !== RNG.price[0] || F.price[1] !== RNG.price[1] ? 1 : 0);
+  setPressed(more, F.open);
+  more.setAttribute("aria-expanded", String(F.open));
+  setBadge(more, nOn);
+  setLabel(more, nOn ? "thcPriceOn" : "thcPrice", nOn ? { n: nOn } : undefined);
   bar.classList.toggle("open", F.open);
+  $(".d-ranges", bar).inert = !F.open; // свёрнутые ползунки не ловят Tab
   $$(".d-range", bar).forEach((r) => {
     const k = r.dataset.k, [a, b] = RNG[k], u = k === "price" ? " ฿" : "%";
     $(".d-range-h b", r).textContent = `${F[k][0]}${u} — ${F[k][1]}${u}`;
@@ -517,8 +582,10 @@ function syncBar() {
     $$(".d-hist i", r).forEach((h) => { const i = +h.dataset.i, lo = a + ((b - a) * i) / 12, hi = a + ((b - a) * (i + 1)) / 12; h.classList.toggle("in", hi > F[k][0] && lo <= F[k][1]); });
   });
   const list = STRAINS.filter(match);
-  $(".d-stat span", bar).innerHTML = fmt(T("dShown"), { n: `<b>${list.length}</b>`, t: STRAINS.length });
-  $(".d-stat", bar).classList.toggle("on", !!isDirty());
+  $(".d-stat", bar).innerHTML = fmt(T("dShown"), { n: `<b>${list.length}</b>`, t: STRAINS.length });
+  const dirty = !!isDirty();
+  $(".d-stat", bar).classList.toggle("on", dirty);
+  $(".d-reset", bar).disabled = !dirty;
 }
 // FLIP: запомнили, где были карточки → переставили → анимируем из старых мест
 function applyFilters(animate = true) {
@@ -563,28 +630,31 @@ function applyFilters(animate = true) {
     const was = empty.classList.contains("on");
     empty.classList.toggle("on", !list.length);
     if (list.length) document.body.classList.remove("d-empty-in");
-    if (!list.length && !was) empty.innerHTML = `<div class="d-empty-ufo"><span>🛸</span><i></i></div><b>${pick(T("dEmptyT"))}</b><p>${T("dEmptyS")}</p><button class="btn lime">✕ ${T("dEmptyB")}</button>`;
+    if (!list.length && !was) empty.innerHTML = `<div class="d-empty-ufo">${ic("ufo")}<i></i></div><b>${pick(T("dEmptyT"))}</b><p>${T("dEmptyS")}</p>${ib({ ic: "reset", label: "resetFilters", cls: "b-primary lg" })}`;
   }
 }
 
 /* ════════════════ ХИТЫ НЕДЕЛИ ════════════════ */
+const hitAdd = (s) => sold(s)
+  ? ib({ ic: "sold-out", label: "soldOut", cls: "b-ghost d-hit-add", attrs: { "aria-disabled": "true" } })
+  : ib({ ic: "cart-add", label: "dAdd1g", vars: { name: s.name, p: s.price }, num: s.price, cur: "฿", cls: "b-primary d-hit-add" });
 function injectHits(sec) {
   if (sec.querySelector(".d-hits")) return;
   const list = STRAINS.filter((s) => COMMUNITY[s.id]).sort(byRating).slice(0, 6);
   const box = el("div", { class: "d-hits" });
-  box.innerHTML = `<div class="d-hits-h"><div><div class="kicker">${fmt(T("dHitsK"), { w: week() })}</div><h3>🔥 ${T("dHitsT")}</h3></div><div class="d-arr"><button class="arrow" data-d="-1" aria-label="prev">←</button><button class="arrow" data-d="1" aria-label="next">→</button></div></div><div class="d-hits-track"></div><div class="d-dots">${list.map(() => "<i></i>").join("")}</div>`;
+  box.innerHTML = `<div class="d-hits-h"><div><div class="kicker">${fmt(T("dHitsK"), { w: week() })}</div><h3>${ic("hits")}${T("dHitsT")}</h3></div><div class="d-arr">${ib({ ic: "back", label: "scrollPrev", cls: "b-ghost", attrs: { "data-d": "-1" } })}${ib({ ic: "next", label: "scrollNext", cls: "b-ghost", attrs: { "data-d": "1" } })}</div></div><div class="d-hits-track"></div><div class="d-dots">${list.map(() => "<i></i>").join("")}</div>`;
   const track = $(".d-hits-track", box);
   list.forEach((s, i) => {
     const c = COMMUNITY[s.id];
-    const card = el("article", { class: "d-hit" + (sold(s) ? " d-sold" : ""), "data-id": s.id, tabindex: "0" });
+    const card = el("article", { class: "d-hit" + (sold(s) ? " d-sold" : ""), "data-id": s.id, tabindex: "0", "aria-label": s.name });
     card.style.setProperty("--glow", glowOf(s));
     const art = el("div", { class: "d-hit-art" });
     art.appendChild(thumb(s, 260));
-    art.insertAdjacentHTML("beforeend", `<span class="d-rank">${String(i + 1).padStart(2, "0")}</span>${i === 0 ? `<span class="d-crown">👑 #1</span>` : ""}<span class="tag ${s.type}">${T(s.type)}</span>${sold(s) ? stamp() : ""}`);
+    art.insertAdjacentHTML("beforeend", `<span class="d-rank">${String(i + 1).padStart(2, "0")}</span>${i === 0 ? `<span class="d-crown" role="img" aria-label="${esc(lbl("hitOfWeek"))}" title="${esc(lbl("hitOfWeek"))}" data-tip="${esc(lbl("hitOfWeek"))}">${ic("crown")}<b>1</b></span>` : ""}<span class="tag ${s.type}">${T(s.type)}</span>${sold(s) ? stamp() : ""}`);
     card.appendChild(art);
-    card.insertAdjacentHTML("beforeend", `<div class="d-hit-b"><div class="d-hit-rate"><span class="d-stars" style="--r:${c.rating}"></span><b>${c.rating.toFixed(1)}</b><small>${kfmt(c.reviews)} ${T("dRev")}</small></div>
+    card.insertAdjacentHTML("beforeend", `<div class="d-hit-b"><div class="d-hit-rate">${starsHTML(c.rating)}<b>${c.rating.toFixed(1)}</b><small>${kfmt(c.reviews)} ${T("dRev")}</small></div>
       <div class="d-hit-nm">${esc(s.name)}</div><div class="d-hit-fl">${esc(tr(s.flavor))}</div>
-      <div class="d-hit-row"><span class="mono">${T("thc")} <b>${s.thc}%</b></span><button class="d-hit-add"${sold(s) ? " disabled" : ""}>${sold(s) ? T("dSoldShort") : `${T("dAdd1")} · ${baht(s.price)}`}</button></div></div>`);
+      <div class="d-hit-row"><span class="mono">${ic("thc")}<b>${s.thc}%</b></span>${hitAdd(s)}</div></div>`);
     track.appendChild(card);
   });
   // после шапки раздела и подзаголовка
@@ -593,11 +663,12 @@ function injectHits(sec) {
   track.addEventListener("click", (e) => {
     const card = e.target.closest(".d-hit"); if (!card) return;
     const s = byId(card.dataset.id);
-    if (e.target.closest(".d-hit-add")) {
-      if (sold(s)) return toast(T("dSoldToast"));
+    const b = e.target.closest(".d-hit-add");
+    if (b) {
+      if (sold(s)) { buzz(30); return toast(T("dSoldToast")); }
       api.addToCart({ key: s.id + "@1", kind: "s", id: s.id, name: `${s.name} · 1 ${T("grams")}`, price: s.price });
       toast(`${T("added")}: ${s.name}`);
-      const b = e.target.closest(".d-hit-add"); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
+      b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
       return;
     }
     api.openSheet(s);
@@ -610,41 +681,41 @@ function injectHits(sec) {
     dots.forEach((d, k) => d.classList.toggle("on", k === i));
   };
   track.addEventListener("scroll", () => requestAnimationFrame(sync), { passive: true });
-  box.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { const w = track.firstElementChild.getBoundingClientRect().width + 12; track.scrollBy({ left: +b.dataset.d * w, behavior: "smooth" }); }));
+  box.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { const w = track.firstElementChild.getBoundingClientRect().width + 12; track.scrollBy({ left: +b.dataset.d * w, behavior: still ? "auto" : "smooth" }); }));
   sync();
 }
 
 /* ════════════════ ПЛИТКА КВИЗА ════════════════ */
+// карточка-баннер: слова — в заголовке и подводке, нажимается иконка-кнопка (и вся карточка мышью/тапом)
 function injectQuizTile(sec) {
   if (sec.querySelector(".d-qtile")) return;
-  const t = el("button", { class: "d-qtile", "data-quiz": "" });
-  t.innerHTML = `<span class="d-qtile-orb"><i>🪩</i><i>🌅</i><i>🎨</i><i>😴</i><i>💬</i><b>97<small>%</small></b></span>
-    <span class="kicker">${T("dQK")}</span><span class="d-qtile-t">${T("dQT")[0]}<br><em>${T("dQT")[1]}</em></span><span class="d-qtile-p">${T("dQP")}</span><span class="btn pink">${T("dQGo")}</span>`;
+  const t = el("div", { class: "d-qtile", "data-quiz": "" });
+  const orb = ["party", "sunset", "creative", "sleep", "social"].map((v) => `<i>${ic(QUIZ.vibe[v].ic)}</i>`).join("");
+  t.innerHTML = `<span class="d-qtile-bg" aria-hidden="true"></span><span class="d-qtile-orb" aria-hidden="true">${orb}<b>97<small>%</small></b></span>
+    <span class="kicker">${T("dQK")}</span><h3 class="d-qtile-t">${T("dQT")[0]}<br><em>${T("dQT")[1]}</em></h3><p class="d-qtile-p">${T("dQP")}</p>${ib({ ic: "quiz", label: "dQuizGo", cls: "b-primary lg d-qgo", attrs: { "data-quiz": true } })}`;
   (sec.querySelector(".d-hits") || sec.querySelector("p.sub") || sec.querySelector("h2")).after(t);
 }
-// бейдж над заголовком первого слайда — ряд кнопок не переносится
+// значок над заголовком первого слайда — иконка-кнопка, ряд кнопок слайда не переносится
 function injectHeroBtn() {
   const k = $("#slides .s1 .kicker");
   if (!k || k.parentElement.querySelector(".d-herob")) return;
-  k.insertAdjacentHTML("beforebegin", `<button class="d-herob" data-quiz><span class="d-herob-o">🔮</span>${T("dQHero")}<i>→</i></button>`);
+  k.insertAdjacentHTML("beforebegin", ib({ ic: "quiz", label: "quiz", cls: "b-glass d-herob", attrs: { "data-quiz": true } }));
 }
 
-/* ════════════════ SOLD OUT + ⚖️ на карточках ════════════════ */
+/* ════════════════ SOLD OUT + сравнение на карточках ════════════════ */
+const cmpBtn = (id, cls) => ib({ ic: "compare", label: "compare", labelOn: "comparing", pressed: cmp.includes(id), badge: 0, cls: "b-toggle " + cls, attrs: { "data-cmp": id } });
 function decorateCards(menu) {
   menu.querySelectorAll(".card[data-id]").forEach((c) => {
     const it = byId(c.dataset.id), art = c.querySelector(".art");
     if (!it || !art) return;
     c.classList.toggle("d-sold", sold(it));
     if (sold(it) && !art.querySelector(".d-stamp")) art.insertAdjacentHTML("beforeend", stamp());
-    if (it.bud && !art.querySelector(".d-cmp")) {
-      const b = el("span", { class: "d-cmp", role: "button", tabindex: "0", "data-cmp": it.id, title: T("dCmp") });
-      b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3.2 3.2 0 0 0 6 0L5 7Zm14 0-3 7a3.2 3.2 0 0 0 6 0l-3-7Z"/></svg><span class="d-cmp-ok">✓</span>`;
-      art.appendChild(b);
-    }
+    // карточка — <button>, поэтому переключатель — span role=button того же вида (.b)
+    if (it.bud && !art.querySelector(".d-cmp")) art.insertAdjacentHTML("beforeend", asSpan(cmpBtn(it.id, "b-glass d-cmp")));
   });
   syncCmp();
 }
-// перехват кликов раньше app.js: ⚖️ не открывает шторку, «+» у закончившегося молчит
+// перехват кликов раньше app.js: «сравнить» не открывает шторку, «+» у закончившегося молчит
 document.addEventListener("click", (e) => {
   const cb = e.target.closest(".d-cmp");
   if (cb) { e.stopPropagation(); e.preventDefault(); toggleCmp(cb.dataset.cmp, cb); return; }
@@ -652,25 +723,26 @@ document.addEventListener("click", (e) => {
   if (add) { e.stopPropagation(); e.preventDefault(); toast(T("dSoldToast")); buzz(30); const s = add.closest(".card").querySelector(".d-stamp"); s && s.animate([{ transform: "translate(-50%,-50%) rotate(-12deg) scale(1)" }, { transform: "translate(-50%,-50%) rotate(-12deg) scale(1.18)" }, { transform: "translate(-50%,-50%) rotate(-12deg) scale(1)" }], { duration: 380 }); return; }
 }, true);
 document.addEventListener("keydown", (e) => {
-  if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("d-cmp")) { e.preventDefault(); toggleCmp(e.target.dataset.cmp, e.target); }
-});
+  if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("d-cmp")) { e.preventDefault(); e.stopPropagation(); toggleCmp(e.target.dataset.cmp, e.target); }
+}, true);
 document.addEventListener("click", (e) => { if (e.target.closest("[data-quiz]")) { buzz(); openQuiz(); } });
 
-// шторка товара: ⚖️ и SOLD OUT
+// шторка товара: переключатель «сравнить» и SOLD OUT
 on("sheet:open", ({ item, el: Sh }) => {
   const body = Sh.querySelector(".sh-body");
   if (item.bud && body && !body.querySelector(".d-shcmp")) {
-    const b = el("button", { class: "chip d-shcmp", "data-shcmp": item.id });
-    (body.querySelector(":scope > .tag") || body.querySelector("h3")).after(b);
+    (body.querySelector(":scope > .tag") || body.querySelector("h3")).insertAdjacentHTML("afterend", cmpBtn(item.id, "d-shcmp"));
+    const b = body.querySelector(".d-shcmp");
     b.onclick = () => { toggleCmp(item.id, b); };
     syncCmp();
   }
   if (sold(item)) {
     const art = Sh.querySelector(".sh-art");
     if (art && !art.querySelector(".d-stamp")) art.insertAdjacentHTML("beforeend", stamp());
-    for (const id of ["#shAdd", "#shJ"]) { const b = Sh.querySelector(id); if (b) { b.disabled = true; b.classList.add("d-soldbtn"); b.dataset.sold = id === "#shAdd" ? T("dSoldShort") : b.textContent; } }
+    // покупка выключена; слов в кнопку не дописываем — имя «Закончилось» в aria-label / title
+    for (const id of ["#shAdd", "#shJ"]) { const b = Sh.querySelector(id); if (b) { b.disabled = true; b.classList.add("d-soldbtn"); setLabel(b, "soldOut"); } }
     const act = Sh.querySelector(".sh-actions");
-    if (act && !Sh.querySelector(".d-soldnote")) act.insertAdjacentHTML("beforebegin", `<div class="d-soldnote">⛔ ${T("dSoldNote")}</div>`);
+    if (act && !Sh.querySelector(".d-soldnote")) act.insertAdjacentHTML("beforebegin", `<div class="d-soldnote">${ic("sold-out")}<span>${T("dSoldNote")}</span></div>`);
   }
 });
 // конструктор: закончившийся сорт не добавить (разметку строит app.js, мы только помечаем)
@@ -692,7 +764,7 @@ onReady(() => {
 
 /* ════════════════ СРАВНЕНИЕ ════════════════ */
 let cmp = (() => { try { return JSON.parse(localStorage.getItem("stone.cmp") || "[]").filter((id) => STRAINS.some((s) => s.id === id)).slice(0, 3); } catch { return []; } })();
-const CMPC = ["#c6ff3d", "#ff3fa4", "#00e5ff"];
+const CMPC = ["#ff3427", "#f5a623", "#e8e9ec"]; // GTR: red / amber / white — three slots must stay distinguishable
 function toggleCmp(id, src) {
   const i = cmp.indexOf(id);
   if (i >= 0) cmp.splice(i, 1);
@@ -707,33 +779,44 @@ function toggleCmp(id, src) {
   if ($(".d-cs.on")) cmp.length ? renderCompare() : closeCompare();
 }
 function syncCmp() {
-  $$(".d-cmp").forEach((b) => { const k = cmp.indexOf(b.dataset.cmp); b.classList.toggle("on", k >= 0); b.style.setProperty("--cc", k >= 0 ? CMPC[k] : ""); });
-  $$(".d-shcmp").forEach((b) => { const a = cmp.includes(b.dataset.shcmp); b.classList.toggle("on", a); b.textContent = a ? T("dCmpIn") : T("dCmpAdd"); });
+  // выбран: красная рамка + полоса снизу (b-toggle) и номер места в цвете слота
+  $$(".d-cmp, .d-shcmp").forEach((b) => {
+    const k = cmp.indexOf(b.dataset.cmp);
+    setPressed(b, k >= 0);
+    setBadge(b, k >= 0 ? k + 1 : 0);
+    b.style.setProperty("--cc", k >= 0 ? CMPC[k] : "");
+  });
   renderTray();
 }
+const clearCmp = () => { cmp = []; localStorage.setItem("stone.cmp", "[]"); buzz(); syncCmp(); };
 function trayEl() {
   let t = $(".d-tray");
   if (t) return t;
-  t = el("div", { class: "d-tray", role: "region" });
+  t = el("div", { class: "d-tray", role: "region", "data-lbl-title": "off" });
   document.body.appendChild(t);
   t.addEventListener("click", (e) => {
-    if (e.target.closest(".d-tray-x")) { cmp = []; localStorage.setItem("stone.cmp", "[]"); buzz(); syncCmp(); return; }
+    if (e.target.closest(".d-tray-x")) return clearCmp();
     const sl = e.target.closest("[data-rm]");
     if (sl) return toggleCmp(sl.dataset.rm);
-    if (e.target.closest(".d-tray-go") || e.target.closest(".d-tray-tx")) openCompare();
+    const go = e.target.closest(".d-tray-go");
+    if ((go && !go.disabled) || e.target.closest(".d-tray-tx")) openCompare();
   });
   return t;
 }
 function renderTray() {
   const t = trayEl();
   t.classList.toggle("on", cmp.length > 0 && !$(".d-cs.on") && scrollY > innerHeight * 0.6);
+  t.inert = !t.classList.contains("on");
+  setLabel(t, "dCmpOpenN", { n: cmp.length });
   document.body.classList.toggle("d-tray-on", cmp.length > 0);
   const slots = [0, 1, 2].map((i) => {
     const s = cmp[i] && byId(cmp[i]);
-    return s ? `<button class="d-slot" data-rm="${s.id}" style="--cc:${CMPC[i]}" title="${esc(s.name)}"></button>` : `<span class="d-slot d-slot-e">+</span>`;
+    // занятое место — кнопка «убрать» с миниатюрой; свободное — плашка «+»
+    return s ? ib({ ic: "close", label: "cmpRemove", vars: { name: s.name }, cls: "d-slot", attrs: { "data-rm": s.id, style: `--cc:${CMPC[i]}` } })
+      : `<span class="d-slot d-slot-e" role="img" aria-label="${esc(lbl("cmpSlotEmpty"))}">${ic("plus")}</span>`;
   }).join("");
-  t.innerHTML = `<div class="d-slots">${slots}</div><div class="d-tray-tx"><b>⚖️ ${T("dCmpN")}</b><small>${cmp.length < 2 ? T("dCmpMore") : fmt(T("dCmpOf"), { n: cmp.length })}</small></div><button class="btn lime d-tray-go"${cmp.length < 2 ? " disabled" : ""}>${T("dCmpGo")} →</button><button class="d-tray-x" aria-label="clear">✕</button>`;
-  $$(".d-slot[data-rm]", t).forEach((b) => b.appendChild(thumb(byId(b.dataset.rm), 44)));
+  t.innerHTML = `<div class="d-slots">${slots}</div><div class="d-tray-tx"><b>${T("dCmpN")}</b><small>${cmp.length < 2 ? T("dCmpMore") : fmt(T("dCmpOf"), { n: cmp.length })}</small></div>${ib({ ic: "compare", label: "cmpOpen", num: `${cmp.length}/3`, cls: "b-primary d-tray-go", disabled: cmp.length < 2 })}${ib({ ic: "clear", label: "cmpClear", cls: "b-ghost d-tray-x" })}`;
+  $$(".d-slot[data-rm]", t).forEach((b) => b.prepend(thumb(byId(b.dataset.rm), 44)));
 }
 // миниатюра «летит» с карточки в лоток
 function flyToTray(id, src) {
@@ -749,14 +832,14 @@ function flyToTray(id, src) {
     document.body.appendChild(f);
     const x0 = from.left + from.width / 2 - 30, y0 = from.top + Math.min(from.height, from.width) / 2 - 30;
     const x1 = to.x + to.width / 2 - 30, y1 = to.y + to.height / 2 - 30;
-    f.animate([{ transform: `translate(${x0}px,${y0}px) scale(1.6)`, opacity: 0.2 }, { transform: `translate(${(x0 + x1) / 2}px,${Math.min(y0, y1) - 80}px) scale(1.1)`, opacity: 1, offset: 0.45 }, { transform: `translate(${x1}px,${y1}px) scale(0.7)`, opacity: 1 }], { duration: 640, easing: "cubic-bezier(.5,0,.3,1)" }).onfinish = () => { f.remove(); slot.animate([{ transform: "scale(1.3)" }, { transform: "scale(1)" }], { duration: 300, easing: "cubic-bezier(.2,.9,.3,1.4)" }); };
+    f.animate([{ transform: `translate(${x0}px,${y0}px) scale(1.6)`, opacity: 0.2 }, { transform: `translate(${(x0 + x1) / 2}px,${Math.min(y0, y1) - 80}px) scale(1.1)`, opacity: 1, offset: 0.45 }, { transform: `translate(${x1}px,${y1}px) scale(0.7)`, opacity: 1 }], { duration: 640, easing: "cubic-bezier(.5,0,.3,1)" }).onfinish = () => { f.remove(); slot.animate([{ transform: "scale(1.18)" }, { transform: "scale(1)" }], { duration: 300, easing: "cubic-bezier(.2,.9,.3,1.4)" }); };
   });
 }
 function compareEl() {
   let d = $(".d-cs");
   if (d) return d;
   const ov = el("div", { class: "d-cs-ov" });
-  d = el("div", { class: "d-cs", role: "dialog", "aria-modal": "true" });
+  d = el("div", { class: "d-cs", role: "dialog", "aria-modal": "true", "data-lbl-title": "off" });
   document.body.append(ov, d);
   ov.onclick = closeCompare;
   d.addEventListener("click", (e) => {
@@ -764,7 +847,7 @@ function compareEl() {
     if (!t) return;
     const a = t.dataset.a, id = t.dataset.id;
     if (a === "x") closeCompare();
-    else if (a === "clear") { cmp = []; localStorage.setItem("stone.cmp", "[]"); syncCmp(); closeCompare(); }
+    else if (a === "clear") { clearCmp(); closeCompare(); }
     else if (a === "rm") toggleCmp(id);
     else if (a === "open") api.openSheet(byId(id));
     else if (a === "mix") {
@@ -782,6 +865,7 @@ function openCompare() {
   d.scrollTop = 0;
   d.classList.add("on"); $(".d-cs-ov").classList.add("on");
   syncLock(); renderTray(); buzz(15);
+  requestAnimationFrame(() => $("[data-a='x']", d)?.focus({ preventScroll: true }));
 }
 function closeCompare() { const d = $(".d-cs"); if (!d) return; d.classList.remove("on"); $(".d-cs-ov").classList.remove("on"); syncLock(); renderTray(); }
 function renderCompare() {
@@ -791,19 +875,20 @@ function renderCompare() {
   const fxCount = {};
   list.forEach((s) => s.effects.forEach((e) => (fxCount[e] = (fxCount[e] || 0) + 1)));
   const col = (fn) => `<div class="d-cs-cols">${list.map((s, i) => `<div class="d-cs-c" style="--cc:${CMPC[i]}">${fn(s, i)}</div>`).join("")}</div>`;
-  const bar = (v, max, i, lbl) => `<div class="d-bar"><span>${lbl}</span><i><b style="width:${(v / max) * 100}%;background:${CMPC[i]};box-shadow:0 0 12px ${CMPC[i]}"></b></i><em>${v}%</em></div>`;
+  const bar = (v, max, i, lb) => `<div class="d-bar"><span>${lb}</span><i><b style="width:${(v / max) * 100}%;background:${CMPC[i]};box-shadow:0 0 12px ${CMPC[i]}"></b></i><em>${v}%</em></div>`;
   d.style.setProperty("--n", n);
-  d.innerHTML = `<div class="grab"></div><div class="d-cs-h"><div><div class="kicker">⚖️ ${n} / 3</div><h3>${T("dCmpT")}</h3></div><button class="pill" data-a="clear">${T("dCmpClear")}</button><button class="pill" data-a="x" aria-label="close">✕</button></div>
-    <div class="d-cs-heads">${col((s, i) => `<button class="d-cs-rm" data-a="rm" data-id="${s.id}" aria-label="remove">✕</button><div class="d-cs-th" data-a="open" data-id="${s.id}" style="--glow:${glowOf(s)}"></div><div class="d-cs-nm">${esc(s.name)}</div><span class="tag ${s.type}">${T(s.type)}</span>${sold(s) ? `<i class="d-mini-sold">SOLD OUT</i>` : ""}`)}</div>
-    ${n < 2 ? `<div class="d-cs-more">${T("dCmpMore")}</div>` : ""}
+  setLabel(d, "dCmpOpenN", { n });
+  d.innerHTML = `<div class="grab"></div><div class="d-cs-h"><div><div class="kicker">${ic("compare")}${n} / 3</div><h3>${T("dCmpT")}</h3></div>${ib({ ic: "clear", label: "cmpClear", cls: "b-ghost", attrs: { "data-a": "clear" } })}${ib({ ic: "close", label: "cmpClose", cls: "b-ghost", attrs: { "data-a": "x" } })}</div>
+    <div class="d-cs-heads">${col((s) => `${ib({ ic: "close", label: "cmpRemove", vars: { name: s.name }, cls: "b-ghost d-cs-rm", attrs: { "data-a": "rm", "data-id": s.id } })}<button type="button" class="d-cs-th" data-a="open" data-id="${s.id}" style="--glow:${glowOf(s)}" aria-label="${esc(lbl("openItem", { name: s.name }))}" title="${esc(lbl("openItem", { name: s.name }))}"></button><div class="d-cs-nm">${esc(s.name)}</div><span class="tag ${s.type}">${T(s.type)}</span>${sold(s) ? `<i class="d-mini-sold">SOLD OUT</i>` : ""}`)}</div>
+    ${n < 2 ? `<div class="d-cs-more">${ic("plus")}${T("dCmpMore")}</div>` : ""}
     <div class="d-cs-sec"><div class="lbl">${T("dCmpRadar")}</div><div class="d-radar"><canvas></canvas></div><div class="d-legend">${list.map((s, i) => `<span style="--cc:${CMPC[i]}"><i></i>${esc(s.name)}</span>`).join("")}</div></div>
-    <div class="d-cs-sec"><div class="lbl">${T("dCmpPot")}</div>${col((s, i) => `${bar(s.thc, 30, i, T("thc"))}${bar(s.cbd, 1, i, T("cbd"))}${n > 1 && s === top ? `<span class="d-badge">💪 ${T("dCmpTop")}</span>` : ""}`)}</div>
-    <div class="d-cs-sec"><div class="lbl">${T("dCmpSpec")}</div><div class="spec-l"><span>${T("indica")}</span><span>${T("sativa")}</span></div><div class="spectrum d-spec">${list.map((s, i) => `<i style="left:${s.sativa}%;--cc:${CMPC[i]}"><b>${s.sativa}</b></i>`).join("")}</div></div>
-    <div class="d-cs-sec"><div class="lbl">${T("dCmpFx")}</div>${col((s) => s.effects.map((e) => `<span class="chip${n > 1 && fxCount[e] > 1 ? " shared" : ""}">${EFFECTS[e].e} ${EFFECTS[e][lang]}</span>`).join(""))}${n > 1 && Object.values(fxCount).some((v) => v > 1) ? `<div class="d-cs-note"><i></i> ${T("dCmpShared")}</div>` : ""}</div>
-    <div class="d-cs-sec"><div class="lbl">${T("dCmpComm")}</div>${col((s) => { const c = COMMUNITY[s.id]; return c ? `<div class="d-cs-rate"><span class="d-stars" style="--r:${c.rating}"></span><b>${c.rating.toFixed(1)}</b><small>${kfmt(c.reviews)} ${T("dRev")}</small></div><p class="d-cs-say">${esc(tr(c.say))}</p>` : "—"; })}</div>
-    <div class="d-cs-sec"><div class="lbl">${T("dCmpPrice")}</div>${col((s) => `<div class="d-cs-price">${s.price}<small> ฿${T("perG")}</small></div>${n > 1 && s === cheap ? `<span class="d-badge lime">💸 ${T("dCmpBest")}</span>` : ""}`)}</div>
+    <div class="d-cs-sec"><div class="lbl">${T("dCmpPot")}</div>${col((s, i) => `${bar(s.thc, 30, i, T("thc"))}${bar(s.cbd, 1, i, T("cbd"))}${n > 1 && s === top ? plaque("strong", T("dCmpTop"), "d-badge") : ""}`)}</div>
+    <div class="d-cs-sec"><div class="lbl d-spec-l">${T("indica")}${ic("spectrum")}${T("sativa")}</div><div class="spectrum d-spec">${list.map((s, i) => `<i style="left:${s.sativa}%;--cc:${CMPC[i]}"><b>${s.sativa}</b></i>`).join("")}</div></div>
+    <div class="d-cs-sec"><div class="lbl">${T("dCmpFx")}</div>${col((s) => `<div class="d-fxs">${s.effects.map((e) => plaque(EFFECTS[e].ic, EFFECTS[e][lang], n > 1 && fxCount[e] > 1 ? "shared" : "")).join("")}</div>`)}${n > 1 && Object.values(fxCount).some((v) => v > 1) ? `<div class="d-cs-note"><i></i> ${T("dCmpShared")}</div>` : ""}</div>
+    <div class="d-cs-sec"><div class="lbl">${T("dCmpComm")}</div>${col((s) => { const c = COMMUNITY[s.id]; return c ? `<div class="d-cs-rate">${starsHTML(c.rating)}<b>${c.rating.toFixed(1)}</b><small>${kfmt(c.reviews)} ${T("dRev")}</small></div><p class="d-cs-say">${esc(tr(c.say))}</p>` : `<span class="d-cs-na">—</span>`; })}</div>
+    <div class="d-cs-sec"><div class="lbl">${T("dCmpPrice")}</div>${col((s) => `<div class="d-cs-price">${s.price}<small> ฿${T("perG")}</small></div>${n > 1 && s === cheap ? plaque("cheap", T("dCmpBest"), "d-badge") : ""}`)}</div>
     <div class="d-cs-sec"><div class="lbl">${T("dCmpFl")}</div>${col((s) => `<p class="d-cs-fl">${esc(tr(s.flavor))}</p>`)}</div>
-    <div class="d-cs-act">${col((s) => `<button class="btn" data-a="open" data-id="${s.id}">${T("dCmpOpen")}</button>`)}${n > 1 ? `<button class="btn lime wide" data-a="mix">${T("dCmpMix")}</button>` : ""}</div>`;
+    <div class="d-cs-act">${col((s) => ib({ ic: "arrow-right", label: "openItem", vars: { name: s.name }, cls: "b-ghost wide", attrs: { "data-a": "open", "data-id": s.id } }))}${n > 1 ? ib({ ic: "mix", label: "rollMix", cls: "b-primary lg wide d-cs-mix", attrs: { "data-a": "mix" } }) : ""}</div>`;
   $$(".d-cs-th", d).forEach((t) => t.appendChild(thumb(byId(t.dataset.id), 120)));
   requestAnimationFrame(() => radar($(".d-radar canvas", d), list));
 }
@@ -842,7 +927,7 @@ function radar(cv, list) {
       else { tx = Math.max(4, lx - 9 - tw); ty = ly + (Math.abs(sn) > 0.3 ? sn * 4 : 0); dx = tx + tw + 7; dy = ty; }
       g.fillStyle = TERPS[k].color;
       g.beginPath(); g.arc(dx, dy, 2.5, 0, 7); g.fill();
-      g.fillStyle = "rgba(246,241,255,0.8)";
+      g.fillStyle = "rgba(255,255,255,0.8)";
       g.fillText(txt, tx, ty);
     });
     // сорта
@@ -867,20 +952,14 @@ function radar(cv, list) {
 
 /* ════════════════ КВИЗ «ПОДБЕРИ ПОД НАСТРОЕНИЕ» ════════════════ */
 const QK = ["vibe", "exp", "time", "format"];
-const QE = {
-  vibe: { party: "🪩", sunset: "🌅", creative: "🎨", sleep: "😴", social: "💬" },
-  exp: { first: "🌱", regular: "🌿", heavy: "🦍" },
-  time: { day: "☀️", evening: "🌇", night: "🌕" },
-  format: { joint: "🌀", spliff: "🚬", bong: "💧", edible: "🍪", drink: "🍹" },
-};
 // цвет фона на каждом слайде
-const QCOL = [["#ff3fa4", "#8b5cff"], ["#c6ff3d", "#00e5ff"], ["#ff7a1a", "#ff3fa4"], ["#00e5ff", "#8b5cff"]];
+const QCOL = [["#e5231b", "#7d1510"], ["#ff3427", "#f5a623"], ["#ff7a1a", "#e5231b"], ["#8a8d93", "#7d1510"]];
 const VIBES = {
-  party: { fx: { euphoric: 1, energetic: 1, social: 0.8, happy: 0.6, giggly: 0.6, aroused: 0.4, creative: 0.2 }, terp: { limonene: 1, terpinolene: 0.9, ocimene: 0.6, pinene: 0.5, caryophyllene: 0.2 }, sat: 72, c: ["#ff3fa4", "#8b5cff"] },
-  sunset: { fx: { relaxed: 1, happy: 0.85, euphoric: 0.6, giggly: 0.45, creative: 0.35, social: 0.3 }, terp: { myrcene: 0.8, ocimene: 0.7, limonene: 0.6, linalool: 0.5, caryophyllene: 0.4 }, sat: 50, c: ["#ff7a1a", "#ff3fa4"] },
-  creative: { fx: { creative: 1, focused: 0.85, euphoric: 0.55, energetic: 0.5, happy: 0.3 }, terp: { terpinolene: 1, pinene: 0.9, limonene: 0.7, ocimene: 0.4 }, sat: 75, c: ["#00e5ff", "#c6ff3d"] },
-  sleep: { fx: { sleepy: 1, relaxed: 0.9, hungry: 0.35, happy: 0.2 }, terp: { myrcene: 1, linalool: 1, caryophyllene: 0.6, humulene: 0.4 }, sat: 12, c: ["#8b5cff", "#00e5ff"] },
-  social: { fx: { social: 1, giggly: 0.9, happy: 0.8, euphoric: 0.55, relaxed: 0.3 }, terp: { limonene: 1, ocimene: 0.6, caryophyllene: 0.5, linalool: 0.3 }, sat: 60, c: ["#c6ff3d", "#ff3fa4"] },
+  party: { fx: { euphoric: 1, energetic: 1, social: 0.8, happy: 0.6, giggly: 0.6, aroused: 0.4, creative: 0.2 }, terp: { limonene: 1, terpinolene: 0.9, ocimene: 0.6, pinene: 0.5, caryophyllene: 0.2 }, sat: 72, c: ["#e5231b", "#7d1510"] },
+  sunset: { fx: { relaxed: 1, happy: 0.85, euphoric: 0.6, giggly: 0.45, creative: 0.35, social: 0.3 }, terp: { myrcene: 0.8, ocimene: 0.7, limonene: 0.6, linalool: 0.5, caryophyllene: 0.4 }, sat: 50, c: ["#ff7a1a", "#e5231b"] },
+  creative: { fx: { creative: 1, focused: 0.85, euphoric: 0.55, energetic: 0.5, happy: 0.3 }, terp: { terpinolene: 1, pinene: 0.9, limonene: 0.7, ocimene: 0.4 }, sat: 75, c: ["#f5a623", "#ff3427"] },
+  sleep: { fx: { sleepy: 1, relaxed: 0.9, hungry: 0.35, happy: 0.2 }, terp: { myrcene: 1, linalool: 1, caryophyllene: 0.6, humulene: 0.4 }, sat: 12, c: ["#7d1510", "#8a8d93"] },
+  social: { fx: { social: 1, giggly: 0.9, happy: 0.8, euphoric: 0.55, relaxed: 0.3 }, terp: { limonene: 1, ocimene: 0.6, caryophyllene: 0.5, linalool: 0.3 }, sat: 60, c: ["#ff3427", "#f5a623"] },
 };
 const EXP = { first: { thc: 18, sd: 3, g: 0.3 }, regular: { thc: 22, sd: 3.5, g: 0.5 }, heavy: { thc: 27, sd: 3, g: 0.8 } };
 const TIMEQ = { day: { sat: 15 }, evening: { sat: 0 }, night: { sat: -22 } };
@@ -967,12 +1046,15 @@ export function computeQuiz(a) {
 }
 
 const Q = { idx: 0, ans: {}, res: null };
+const qText = (i) => DQ().qs[i].t.join(" ");
 function quizEl() {
   let d = $("#dQuiz");
   if (d) return d;
   d = el("div", { class: "dq", id: "dQuiz", role: "dialog", "aria-modal": "true" });
   document.body.appendChild(d);
   d.addEventListener("click", onQuizClick);
+  // подпись под плиткой — слова снаружи кнопки: наведение/фокус подсвечивает пару «плитка + подпись»
+  d.addEventListener("pointerover", (e) => { const o = e.target.closest(".dq-o"); $$(".dq-o.hov", d).forEach((x) => x !== o && x.classList.remove("hov")); o?.classList.add("hov"); });
   // свайп между вопросами
   let sx = null, sy = 0;
   d.addEventListener("touchstart", (e) => { if (e.target.closest(".dq-res")) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
@@ -984,6 +1066,14 @@ function quizEl() {
   });
   addEventListener("keydown", (e) => {
     if (!d.classList.contains("on") || $("#sheet.on") || $("#builder.on")) return;
+    const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName);
+    if (typing) return;
+    const inOpts = document.activeElement?.closest?.(".dq-opts");
+    // в группе ответов стрелки двигают фокус по плиткам (радиогруппа), вне её — листают вопросы
+    if (inOpts && /^Arrow/.test(e.key)) {
+      const bs = $$(".dq-opt", inOpts), i = bs.indexOf(document.activeElement), k = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+      e.preventDefault(); bs[(i + k + bs.length) % bs.length].focus(); return;
+    }
     if (e.key === "ArrowRight" && Q.ans[QK[Q.idx]]) goQ(Q.idx + 1);
     else if (e.key === "ArrowLeft") goQ(Q.idx - 1);
     else if (/^[1-5]$/.test(e.key) && Q.idx < 4) { const o = $$(".dq-slide")[Q.idx]?.querySelectorAll(".dq-opt")[+e.key - 1]; o && o.click(); }
@@ -991,23 +1081,26 @@ function quizEl() {
   return d;
 }
 function onQuizClick(e) {
-  const t = e.target.closest("button, [data-a]");
-  if (!t) return;
+  // тап по подписи под плиткой = тап по плитке
+  const cell = e.target.closest(".dq-o");
+  const t = cell ? cell.querySelector(".dq-opt") : e.target.closest("button, [data-a]");
+  if (!t || t.disabled) return;
   if (t.classList.contains("dq-x")) return closeQuiz();
   if (t.classList.contains("dq-opt")) {
     const k = t.dataset.q;
     Q.ans[k] = t.dataset.v;
-    $$(`.dq-opt[data-q="${k}"]`).forEach((b) => b.classList.toggle("on", b === t));
+    $$(`.dq-opt[data-q="${k}"]`).forEach((b) => { b.setAttribute("aria-checked", String(b === t)); b.closest(".dq-o")?.classList.toggle("on", b === t); });
+    syncNext();
     buzz(12);
     clearTimeout(Q._t);
-    Q._t = setTimeout(() => goQ(QK.indexOf(k) + 1), still ? 0 : 380);
+    Q._t = setTimeout(() => goQ(QK.indexOf(k) + 1), still ? 0 : 520);
     return;
   }
   if (t.classList.contains("dq-prev")) return goQ(Q.idx - 1);
   if (t.classList.contains("dq-next")) { if (Q.ans[QK[Q.idx]]) goQ(Q.idx + 1); else buzz(30); return; }
   const a = t.dataset.a, id = t.dataset.id;
   if (a === "restart") { Q.ans = {}; Q.res = null; renderQuiz(); goQ(0); return; }
-  if (a === "menu") { closeQuiz(); $("#sec-flower")?.scrollIntoView({ behavior: "smooth" }); return; }
+  if (a === "menu") { closeQuiz(); $("#sec-flower")?.scrollIntoView({ behavior: still ? "auto" : "smooth" }); return; }
   if (a === "open") return api.openSheet(byId(id));
   if (a === "roll") {
     const ex = EXP[Q.ans.exp] || EXP.regular;
@@ -1019,7 +1112,10 @@ function onQuizClick(e) {
     const it = byId(id); if (!it || sold(it)) return toast(T("dSoldToast"));
     api.addToCart({ key: it.id, kind: "p", id: it.id, name: it.name, price: it.price });
     toast(fmt(DQ().added, { n: it.name }));
-    t.classList.add("done"); t.textContent = "✓";
+    // уже в заказе: иконка становится галочкой, имя — «В заказе: …»; повторный тап добавит ещё одну
+    t.classList.add("done");
+    t.querySelector(".ic use")?.setAttribute("href", "#ic-check");
+    setLabel(t, "dAdded", { name: it.name });
   }
 }
 function openQuiz() {
@@ -1029,18 +1125,28 @@ function openQuiz() {
   d.classList.add("on");
   syncLock();
   goQ(Q.res ? 4 : Q.idx, false);
+  requestAnimationFrame(() => $(".dq-x", d)?.focus({ preventScroll: true }));
 }
 function closeQuiz() { const d = $("#dQuiz"); if (!d) return; d.classList.remove("on"); clearTimeout(Q._t); syncLock(); }
-function optHTML(k, v, o) {
-  return `<button class="dq-opt dq-${k}-${v}${Q.ans[k] === v ? " on" : ""}" data-q="${k}" data-v="${v}"><span class="e">${QE[k][v]}</span><b>${o[0]}</b><small>${o[1]}</small></button>`;
+// ответ: большая плитка-иконка (радио) + подпись под ней снаружи кнопки
+function optHTML(k, v, o, i) {
+  const on = Q.ans[k] === v;
+  return `<div class="dq-o${on ? " on" : ""}">${ib({ ic: QUIZ[k][v].ic, label: "quizAnswer", vars: { q: qText(i), a: `${o[0]} — ${o[1]}` }, cls: "b-tile dq-opt", attrs: { role: "radio", "aria-checked": String(on), "data-q": k, "data-v": v } })}<span class="dq-o-l" aria-hidden="true"><b>${o[0]}</b><small>${o[1]}</small></span></div>`;
 }
 function renderQuiz() {
   const d = quizEl(), D = DQ();
-  d.innerHTML = `<div class="dq-bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i><div class="dq-stars"></div><div class="dq-moon"></div></div>
-    <div class="dq-top"><button class="pill dq-x" aria-label="close">✕</button><div class="count mono"><b class="dq-n">01</b> / 04</div><div class="bars dq-bars">${QK.map(() => "<i></i>").join("")}</div></div>
-    <div class="dq-track">${D.qs.map((q, i) => `<section class="dq-slide" data-i="${i}"><div class="dq-in"><div class="kicker">${q.k}</div><h2 class="dq-h">${q.t.map((w, j) => (j === q.t.length - 1 ? `<span>${w}</span>` : w)).join("<br>")}</h2><div class="dq-opts n${Object.keys(q.o).length}">${Object.entries(q.o).map(([v, o]) => optHTML(QK[i], v, o)).join("")}</div></div></section>`).join("")}<section class="dq-slide dq-res" data-i="4"></section></div>
-    <div class="dq-foot"><button class="arrow dq-prev" aria-label="back">←</button><span class="mono">${D.swipe}</span><button class="arrow dq-next" aria-label="next">→</button></div>`;
+  d.innerHTML = `<div class="dq-bg" aria-hidden="true"><div class="dq-img"></div><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
+    <div class="dq-top">${ib({ ic: "close", label: "quizClose", cls: "b-ghost dq-x" })}<div class="count mono"><b class="dq-n">01</b> / 04</div><div class="bars dq-bars">${QK.map(() => "<i></i>").join("")}</div></div>
+    <div class="dq-track">${D.qs.map((q, i) => `<section class="dq-slide" data-i="${i}"><div class="dq-in"><div class="kicker">${q.k}</div><h2 class="dq-h">${q.t.map((w, j) => (j === q.t.length - 1 ? `<span>${w}</span>` : w)).join("<br>")}</h2><div class="dq-opts n${Object.keys(q.o).length}" role="radiogroup" aria-label="${esc(qText(i))}">${Object.entries(q.o).map(([v, o]) => optHTML(QK[i], v, o, i)).join("")}</div></div></section>`).join("")}<section class="dq-slide dq-res" data-i="4"></section></div>
+    <div class="dq-foot">${ib({ ic: "back", label: "quizBack", cls: "b-ghost lg dq-prev" })}<span class="mono dq-sw">${ic("swipe")}${D.swipe}</span>${ib({ ic: "next", label: "quizNext", cls: "b-ghost lg dq-next" })}</div>`;
   if (Q.res) renderResult();
+}
+// «дальше» горит красным, когда на вопрос уже ответили
+function syncNext() {
+  const n = $("#dQuiz .dq-next"); if (!n) return;
+  const ok = !!Q.ans[QK[Q.idx]];
+  n.classList.toggle("b-primary", ok); n.classList.toggle("b-ghost", !ok);
+  n.setAttribute("aria-disabled", String(!ok));
 }
 function goQ(i, anim = true) {
   const d = quizEl();
@@ -1055,29 +1161,34 @@ function goQ(i, anim = true) {
   tr_.style.transition = anim && !still ? "" : "none";
   tr_.style.transform = `translateX(${-i * 100}%)`;
   void tr_.offsetWidth; tr_.style.transition = "";
-  $$(".dq-slide", d).forEach((s, k) => { s.classList.toggle("cur", k === i); s.setAttribute("aria-hidden", k !== i); });
-  $(".dq-n", d).textContent = i < 4 ? "0" + (i + 1) : "✓";
+  $$(".dq-slide", d).forEach((s, k) => { s.classList.toggle("cur", k === i); s.setAttribute("aria-hidden", k !== i); s.inert = k !== i; });
+  // в каждой радиогруппе в Tab попадает выбранная плитка (или первая)
+  $$(".dq-opts", d).forEach((g) => { const bs = $$(".dq-opt", g), sel = bs.find((b) => b.getAttribute("aria-checked") === "true") || bs[0]; bs.forEach((b) => (b.tabIndex = b === sel ? 0 : -1)); });
+  $(".dq-n", d).innerHTML = i < 4 ? "0" + (i + 1) : ic("check");
   $$(".dq-bars i", d).forEach((b, k) => (b.className = k < i ? "done" : k === i ? "on" : ""));
   d.classList.toggle("at-res", i === 4);
   $(".dq-prev", d).classList.toggle("off", i === 0);
-  $(".dq-next", d).classList.toggle("ready", !!Q.ans[QK[i]]);
+  syncNext();
   const c = i === 4 ? VIBES[Q.ans.vibe]?.c || QCOL[0] : QCOL[i];
   const bl = $$(".dq-bg i", d);
   bl[0].style.background = c[0]; bl[1].style.background = c[1]; bl[2].style.background = i % 2 ? c[0] : c[1];
-  d.dataset.time = i >= 2 ? Q.ans.time || "" : "";
+  d.dataset.step = i;
   if (i === 4) { const r = $(".dq-res", d); r.scrollTop = 0; countUp(r); }
 }
 function ringSVG(pct, col) {
   const R = 26, C = 2 * Math.PI * R;
-  return `<svg class="dq-ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}" class="trk"/><circle cx="32" cy="32" r="${R}" class="arc" stroke="${col}" style="--c:${C};--o:${C * (1 - pct / 100)}"/></svg>`;
+  return `<svg class="dq-ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${R}" class="trk"/><circle cx="32" cy="32" r="${R}" class="arc" stroke="${col}" style="--c:${C};--o:${C * (1 - pct / 100)}"/></svg>`;
 }
+// в заказ: иконка + цена цифрами; имя позиции и цена — в aria-label
+const addBtn = (it, cls = "") => ib({ ic: "cart-add", label: "dAddItem", vars: { name: it.name, p: it.price }, num: it.price, cur: "฿", cls: "b-ghost dq-add" + (cls ? " " + cls : ""), attrs: { "data-a": "add", "data-id": it.id } });
 function renderResult() {
   const box = $("#dQuiz .dq-res");
   if (!box || !Q.res) return;
   const D = DQ(), a = Q.ans, v = VIBES[a.vibe];
   const per = D.persona[a.vibe === "party" && a.time === "day" ? "partyDay" : a.vibe];
   const notes = [a.exp === "first" ? D.first : "", a.format === "edible" ? D.edible : "", a.exp === "first" ? D.nonalc : ""].filter(Boolean);
-  const chips = QK.map((k, i) => `<span class="chip">${QE[k][a[k]]} ${D.qs[i].o[a[k]][0]}</span>`).join("");
+  // что ответил гость — плашки-иконки (имя ответа в подсказке)
+  const chips = QK.map((k, i) => plaque(QUIZ[k][a[k]].ic, D.qs[i].o[a[k]][0])).join("");
   // съедобное / напитки, если выбран такой формат
   let extra = "";
   if (a.format === "edible") {
@@ -1093,10 +1204,10 @@ function renderResult() {
     <p class="dq-lead">${per[2]}</p>
     <div class="dq-ans">${chips}</div>
     ${extra}
-    ${a.format === "drink" || a.format === "edible" ? `<div class="lbl dq-lbl">${a.format === "drink" ? "🌿 " + D.alt : "🌿 " + D.strT}</div>` : `<div class="lbl dq-lbl">🌿 ${D.strT}</div>`}
+    <div class="lbl dq-lbl">${ic("cat-flower")}${a.format === "drink" || a.format === "edible" ? D.alt : D.strT}</div>
     <div class="dq-cards">${Q.res.map((r, i) => resCard(r, i)).join("")}</div>
-    ${notes.length ? `<div class="dq-notes">${notes.map((n) => `<p>💡 ${n}</p>`).join("")}</div>` : ""}
-    <div class="dq-end"><button class="btn" data-a="restart">${D.restart}</button><button class="btn" data-a="menu">${D.toMenu}</button></div>
+    ${notes.length ? `<div class="dq-notes">${notes.map((n) => `<p>${ic("idea")}<span>${n}</span></p>`).join("")}</div>` : ""}
+    <div class="dq-end">${ib({ ic: "again", label: "quizRetake", cls: "b-ghost lg wide", attrs: { "data-a": "restart" } })}${ib({ ic: "menu", label: "toMenu", cls: "b-ghost lg wide", attrs: { "data-a": "menu" } })}</div>
   </div>`;
   $$(".dq-card", box).forEach((c) => { const s = byId(c.dataset.id); $(".dq-th", c).appendChild(thumb(s, 96)); const p = $(".dq-pth", c); if (p) p.appendChild(thumb(byId(p.dataset.id), 48)); });
   $$(".dq-x-th", box).forEach((t) => t.appendChild(thumb(byId(t.dataset.id), 64)));
@@ -1106,21 +1217,22 @@ function renderResult() {
 }
 function extraRow(title, items) {
   if (!items.length) return "";
-  const D = DQ();
-  return `<div class="lbl dq-lbl">${title}</div><div class="dq-extra">${items.map((it) => `<div class="dq-x-it" style="--glow:${glowOf(it)}"><span class="dq-x-th" data-id="${it.id}"></span><span class="dq-x-tx"><b>${esc(it.name)}</b><small>${esc(tr(it.desc).split(/[.!]/)[0])}</small></span><button class="dq-add" data-a="add" data-id="${it.id}">${D.addDrink} · ${baht(it.price)}</button></div>`).join("")}</div>`;
+  return `<div class="lbl dq-lbl">${title}</div><div class="dq-extra">${items.map((it) => `<div class="dq-x-it" style="--glow:${glowOf(it)}"><span class="dq-x-th" data-id="${it.id}"></span><span class="dq-x-tx"><b>${esc(it.name)}</b><small>${esc(tr(it.desc).split(/[.!]/)[0])}</small></span>${addBtn(it)}</div>`).join("")}</div>`;
 }
 function resCard(r, i) {
-  const D = DQ(), s = r.s, col = ["#c6ff3d", "#ff3fa4", "#00e5ff"][i];
+  const D = DQ(), s = r.s, col = ["#ff3427", "#f5a623", "#e8e9ec"][i];
   const thcLine = fmt(r.thcFit > 0.8 ? (s.thc <= 19 ? D.thcSoft : s.thc >= 26 ? D.thcHard : D.thcMid) : s.thc >= 25 ? D.thcHard : s.thc <= 19 ? D.thcSoft : D.thcMid, { t: s.thc });
-  const why = [...r.fx.map((e) => `${EFFECTS[e].e} ${EFFECTS[e][lang]}`), `<i style="background:${TERPS[r.domTerp].color}"></i>${TERPS[r.domTerp][lang]}`, thcLine];
+  // почему подошёл: эффекты и главный терпен — плашки-иконки, ТГК — строкой
+  const why = [...r.fx.map((e) => plaque(EFFECTS[e].ic, EFFECTS[e][lang])), plaque(TERPS[r.domTerp].ic, TERPS[r.domTerp][lang], "dq-terp")].join("");
   const p = r.pair && byId(r.pair.id);
+  const open = lbl("openItem", { name: s.name });
   return `<article class="dq-card" data-id="${s.id}" style="--cc:${col};--glow:${glowOf(s)};animation-delay:${200 + i * 120}ms">
-    <div class="dq-c-top"><span class="dq-rk">#${i + 1}</span><span class="dq-th" data-a="open" data-id="${s.id}"></span>
+    <div class="dq-c-top"><span class="dq-rk">#${i + 1}</span><button type="button" class="dq-th" data-a="open" data-id="${s.id}" aria-label="${esc(open)}" title="${esc(open)}"></button>
       <div class="dq-c-tx"><b>${esc(s.name)}</b><small><span class="tag ${s.type}">${T(s.type)}</span> ${s.price}฿${T("perG")}</small></div>
       <div class="dq-pct" data-p="${r.pct}">${ringSVG(r.pct, col)}<span><em><b>0</b>%</em><small>${D.match}</small></span></div></div>
-    <div class="dq-why">${why.map((w) => `<span>${w}</span>`).join("")}</div>
-    ${p ? `<div class="dq-pair"><span class="dq-pth" data-id="${p.id}"></span><span class="dq-p-tx"><small>${D.drink}</small><b>${esc(p.name)}</b><em>${esc(r.pair.why)}</em></span><button class="dq-add" data-a="add" data-id="${p.id}">${D.addDrink}<br>${baht(p.price)}</button></div>` : ""}
-    <div class="dq-c-act"><button class="btn lime" data-a="roll" data-id="${s.id}">${D.roll}</button><button class="btn" data-a="open" data-id="${s.id}">${D.open}</button></div>
+    <div class="dq-why" style="--tc:${TERPS[r.domTerp].color}">${why}<span class="dq-thc">${thcLine}</span></div>
+    ${p ? `<div class="dq-pair"><span class="dq-pth" data-id="${p.id}"></span><span class="dq-p-tx"><small>${D.drink}</small><b>${esc(p.name)}</b><em>${esc(r.pair.why)}</em></span>${addBtn(p)}</div>` : ""}
+    <div class="dq-c-act">${ib({ ic: "roll", label: "rollThis", cls: "b-primary lg wide", attrs: { "data-a": "roll", "data-id": s.id } })}${ib({ ic: "arrow-right", label: "openItem", vars: { name: s.name }, cls: "b-ghost lg", attrs: { "data-a": "open", "data-id": s.id } })}</div>
   </article>`;
 }
 function countUp(box) {
@@ -1132,7 +1244,7 @@ function countUp(box) {
   });
 }
 
-addEventListener("scroll", () => { const t = $(".d-tray"); if (t) t.classList.toggle("on", cmp.length > 0 && !$(".d-cs.on") && scrollY > innerHeight * 0.6); }, { passive: true });
+addEventListener("scroll", () => { const t = $(".d-tray"); if (!t) return; const on = cmp.length > 0 && !$(".d-cs.on") && scrollY > innerHeight * 0.6; if (on !== t.classList.contains("on")) { t.classList.toggle("on", on); t.inert = !on; } }, { passive: true });
 
 /* ════════════════ ЗАПУСК ════════════════ */
 function injectAll() {

@@ -10,28 +10,28 @@ export const setDataLang = (l) => { dataLang = l === "en" ? "en" : "ru"; };
 const nm2 = (ru, en) => (dataLang === "en" ? en : ru);
 
 export const TERPS = {
-  myrcene: { ru: "Мирцен", en: "Myrcene", color: "#7bd88f", note: { ru: "манго, земля, расслабление", en: "mango, earthy, body melt" } },
-  limonene: { ru: "Лимонен", en: "Limonene", color: "#ffe14d", note: { ru: "цитрус, настроение", en: "citrus, mood lift" } },
-  caryophyllene: { ru: "Кариофиллен", en: "Caryophyllene", color: "#ff8a3d", note: { ru: "перец, специи, антистресс", en: "pepper, spice, calm" } },
-  pinene: { ru: "Пинен", en: "Pinene", color: "#3ddc97", note: { ru: "хвоя, ясная голова", en: "pine, clear head" } },
-  linalool: { ru: "Линалоол", en: "Linalool", color: "#c49bff", note: { ru: "лаванда, сон", en: "lavender, sleepy" } },
-  terpinolene: { ru: "Терпинолен", en: "Terpinolene", color: "#4de1ff", note: { ru: "свежесть, энергия", en: "fresh, energetic" } },
-  humulene: { ru: "Хумулен", en: "Humulene", color: "#c8a26b", note: { ru: "хмель, дерево", en: "hoppy, woody" } },
-  ocimene: { ru: "Оцимен", en: "Ocimene", color: "#ff5fa2", note: { ru: "сладкие травы, тропики", en: "sweet herbs, tropical" } },
+  myrcene: { ru: "Мирцен", en: "Myrcene", ic: "ic-terp-myrcene", color: "#7bd88f", note: { ru: "манго, земля, расслабление", en: "mango, earthy, body melt" } },
+  limonene: { ru: "Лимонен", en: "Limonene", ic: "ic-terp-limonene", color: "#ffe14d", note: { ru: "цитрус, настроение", en: "citrus, mood lift" } },
+  caryophyllene: { ru: "Кариофиллен", en: "Caryophyllene", ic: "ic-terp-caryophyllene", color: "#ff8a3d", note: { ru: "перец, специи, антистресс", en: "pepper, spice, calm" } },
+  pinene: { ru: "Пинен", en: "Pinene", ic: "ic-terp-pinene", color: "#3ddc97", note: { ru: "хвоя, ясная голова", en: "pine, clear head" } },
+  linalool: { ru: "Линалоол", en: "Linalool", ic: "ic-terp-linalool", color: "#c49bff", note: { ru: "лаванда, сон", en: "lavender, sleepy" } },
+  terpinolene: { ru: "Терпинолен", en: "Terpinolene", ic: "ic-terp-terpinolene", color: "#4de1ff", note: { ru: "свежесть, энергия", en: "fresh, energetic" } },
+  humulene: { ru: "Хумулен", en: "Humulene", ic: "ic-terp-humulene", color: "#c8a26b", note: { ru: "хмель, дерево", en: "hoppy, woody" } },
+  ocimene: { ru: "Оцимен", en: "Ocimene", ic: "ic-terp-ocimene", color: "#ff5fa2", note: { ru: "сладкие травы, тропики", en: "sweet herbs, tropical" } },
 };
 
 export const EFFECTS = {
-  happy: { ru: "Счастье", en: "Happy", e: "😁" },
-  euphoric: { ru: "Эйфория", en: "Euphoric", e: "🚀" },
-  relaxed: { ru: "Расслабон", en: "Relaxed", e: "🛋️" },
-  sleepy: { ru: "Сон", en: "Sleepy", e: "😴" },
-  creative: { ru: "Креатив", en: "Creative", e: "🎨" },
-  focused: { ru: "Фокус", en: "Focused", e: "🎯" },
-  giggly: { ru: "Ха-ха", en: "Giggly", e: "🤣" },
-  hungry: { ru: "Жор", en: "Munchies", e: "🍕" },
-  social: { ru: "Болтливость", en: "Social", e: "💬" },
-  energetic: { ru: "Энергия", en: "Energetic", e: "⚡" },
-  aroused: { ru: "Возбуждение", en: "Aroused", e: "🔥" },
+  happy: { ru: "Счастье", en: "Happy", e: "😁", ic: "ic-fx-happy" },
+  euphoric: { ru: "Эйфория", en: "Euphoric", e: "🚀", ic: "ic-fx-euphoric" },
+  relaxed: { ru: "Расслабон", en: "Relaxed", e: "🛋️", ic: "ic-fx-relaxed" },
+  sleepy: { ru: "Сон", en: "Sleepy", e: "😴", ic: "ic-fx-sleepy" },
+  creative: { ru: "Креатив", en: "Creative", e: "🎨", ic: "ic-fx-creative" },
+  focused: { ru: "Фокус", en: "Focused", e: "🎯", ic: "ic-fx-focused" },
+  giggly: { ru: "Ха-ха", en: "Giggly", e: "🤣", ic: "ic-fx-giggly" },
+  hungry: { ru: "Жор", en: "Munchies", e: "🍕", ic: "ic-fx-hungry" },
+  social: { ru: "Болтливость", en: "Social", e: "💬", ic: "ic-fx-social" },
+  energetic: { ru: "Энергия", en: "Energetic", e: "⚡", ic: "ic-fx-energetic" },
+  aroused: { ru: "Возбуждение", en: "Aroused", e: "🔥", ic: "ic-fx-aroused" },
 };
 
 // bud: параметры процедурной шишки
@@ -272,89 +272,130 @@ export const PRODUCTS = [
     desc: { ru: "Неотбеленная бумага и фильтры.", en: "Unbleached papers and tips." } },
   { id: "a-grinder", cat: "gear", name: "Grinder 4-part", price: 450, art: { k: "grinder" },
     desc: { ru: "Алюминиевый гриндер с ловушкой кифа.", en: "Aluminium grinder with kief catcher." } },
-  { id: "a-lighter", cat: "gear", name: "Clipper Stone Shop", price: 60, art: { k: "lighter", c: "#ff3fa4" },
+  { id: "a-lighter", cat: "gear", name: "Clipper Stone Shop", price: 60, art: { k: "lighter", c: "#e5231b" },
     desc: { ru: "Фирменная зажигалка.", en: "Branded lighter." } },
   { id: "a-tray", cat: "gear", name: "Rolling Tray Full Moon", price: 390, art: { k: "tray" },
     desc: { ru: "Металлический поднос для скрутки.", en: "Metal rolling tray." } },
 ];
 
 export const CATS = [
-  { id: "flower", ru: "Шишки", en: "Flower", e: "🌿" },
-  { id: "prerolls", ru: "Пре-роллы", en: "Pre-rolls", e: "🚬" },
-  { id: "hash", ru: "Гаш и экстракты", en: "Hash & rosin", e: "🟫" },
-  { id: "edibles", ru: "Съедобное", en: "Edibles", e: "🍪" },
-  { id: "drinks", ru: "Напитки", en: "Drinks", e: "🥥" },
-  { id: "cocktails", ru: "Коктейли", en: "Cocktails", e: "🍹" },
-  { id: "tobacco", ru: "Табак", en: "Tobacco", e: "🍂" },
-  { id: "gear", ru: "Аксессуары", en: "Gear", e: "🧰" },
+  { id: "flower", ru: "Шишки", en: "Flower", e: "🌿", ic: "ic-cat-flower" },
+  { id: "prerolls", ru: "Пре-роллы", en: "Pre-rolls", e: "🚬", ic: "ic-cat-preroll" },
+  { id: "hash", ru: "Гаш и экстракты", en: "Hash & rosin", e: "🟫", ic: "ic-cat-hash" },
+  { id: "edibles", ru: "Съедобное", en: "Edibles", e: "🍪", ic: "ic-cat-edible" },
+  { id: "drinks", ru: "Напитки", en: "Drinks", e: "🥥", ic: "ic-cat-drink" },
+  { id: "cocktails", ru: "Коктейли", en: "Cocktails", e: "🍹", ic: "ic-cat-cocktail" },
+  { id: "tobacco", ru: "Табак", en: "Tobacco", e: "🍂", ic: "ic-cat-tobacco" },
+  { id: "gear", ru: "Аксессуары", en: "Gear", e: "🧰", ic: "ic-cat-gear" },
 ];
 
 export const WEIGHTS = [1, 2, 3.5, 5, 7];
 
 // ——— Конструктор джойнта ———
 export const METHODS = [
-  { id: "cone", ru: "Конус", en: "Cone", d: { ru: "Классический джойнт, расширяется к концу", en: "Classic joint that widens to the tip" }, price: 0 },
-  { id: "straight", ru: "Прямой", en: "Straight", d: { ru: "Ровный цилиндр, горит медленно", en: "Even cylinder, slow burn" }, price: 0 },
-  { id: "spliff", ru: "Сплиф", en: "Spliff", d: { ru: "Шишки с табаком, пропорцию выбираешь ты", en: "Weed with tobacco, you pick the ratio" }, price: 20 },
-  { id: "blunt", ru: "Блант", en: "Blunt", d: { ru: "В табачном листе, толстый и долгий", en: "Tobacco leaf wrap, fat and long" }, price: 120 },
-  { id: "bong", ru: "Бонг", en: "Bong bowl", d: { ru: "Забиваем чашу, бонг выдадим", en: "We pack a bowl, bong included" }, price: 100 },
+  { id: "cone", ru: "Конус", en: "Cone", ic: "ic-m-cone", d: { ru: "Классический джойнт, расширяется к концу", en: "Classic joint that widens to the tip" }, price: 0 },
+  { id: "straight", ru: "Прямой", en: "Straight", ic: "ic-m-straight", d: { ru: "Ровный цилиндр, горит медленно", en: "Even cylinder, slow burn" }, price: 0 },
+  { id: "spliff", ru: "Сплиф", en: "Spliff", ic: "ic-m-spliff", d: { ru: "Шишки с табаком, пропорцию выбираешь ты", en: "Weed with tobacco, you pick the ratio" }, price: 20 },
+  { id: "blunt", ru: "Блант", en: "Blunt", ic: "ic-m-blunt", d: { ru: "В табачном листе, толстый и долгий", en: "Tobacco leaf wrap, fat and long" }, price: 120 },
+  { id: "bong", ru: "Бонг", en: "Bong bowl", ic: "ic-m-bong", d: { ru: "Забиваем чашу, бонг выдадим", en: "We pack a bowl, bong included" }, price: 100 },
 ];
 
 export const SIZES = [
-  { id: "114", name: "1¼", cap: 0.6, len: 78, r: 4.2, price: 10 },
-  { id: "kss", name: "King Slim", cap: 1.0, len: 108, r: 4.6, price: 15 },
-  { id: "ks", name: "King Size", cap: 1.5, len: 110, r: 5.6, price: 20 },
-  { id: "cannon", name: "Cannon", cap: 3.0, len: 135, r: 7.6, price: 40 },
+  { id: "114", name: "1¼", ic: "ic-size-s", cap: 0.6, len: 78, r: 4.2, price: 10 },
+  { id: "kss", name: "King Slim", ic: "ic-size-m", cap: 1.0, len: 108, r: 4.6, price: 15 },
+  { id: "ks", name: "King Size", ic: "ic-size-l", cap: 1.5, len: 110, r: 5.6, price: 20 },
+  { id: "cannon", name: "Cannon", ic: "ic-size-xl", cap: 3.0, len: 135, r: 7.6, price: 40 },
 ];
 
 // opacity — насколько видно смесь сквозь бумагу; base/fiber — цвета текстуры
 export const PAPERS = [
-  { id: "hemp", ru: "Конопляная", en: "Hemp", d: { ru: "Натуральная, нейтральный вкус", en: "Natural, neutral taste" }, base: "#efe6cf", fiber: "#cbbd99", see: 0.18, price: 0 },
-  { id: "rice", ru: "Рисовая ультратонкая", en: "Rice ultra-thin", d: { ru: "Почти невесомая, видно смесь", en: "Almost weightless, see-through" }, base: "#fbfaf6", fiber: "#e4e1d6", see: 0.42, price: 0 },
-  { id: "brown", ru: "Неотбеленная", en: "Unbleached brown", d: { ru: "Как RAW, медленно горит", en: "RAW-style, slow burn" }, base: "#c9a676", fiber: "#a37f50", see: 0.1, price: 0 },
-  { id: "mango", ru: "Ароматная: манго", en: "Flavored: mango", d: { ru: "Сладкий тропический вкус", en: "Sweet tropical taste" }, base: "#ffcf6b", fiber: "#f2a93a", see: 0.15, price: 30 },
-  { id: "grape", ru: "Ароматная: виноград", en: "Flavored: grape", d: { ru: "Фиолетовая, вкус винограда", en: "Purple, grape taste" }, base: "#b88ae0", fiber: "#8e5dc0", see: 0.15, price: 30 },
-  { id: "glass", ru: "Целлюлозная «стекло»", en: "Clear cellulose", d: { ru: "Прозрачная — вся смесь на виду", en: "Transparent — show off the mix" }, base: "#eef7ff", fiber: "#d4e6f5", see: 0.82, price: 40, glass: true },
-  { id: "gold", ru: "Сусальное золото 24k", en: "24k gold leaf", d: { ru: "Для фото и особых ночей", en: "For photos and special nights" }, base: "#e7c05a", fiber: "#b8902c", see: 0.0, price: 450, metal: true },
+  { id: "hemp", ru: "Конопляная", en: "Hemp", ic: "ic-paper", d: { ru: "Натуральная, нейтральный вкус", en: "Natural, neutral taste" }, base: "#efe6cf", fiber: "#cbbd99", see: 0.18, price: 0 },
+  { id: "rice", ru: "Рисовая ультратонкая", en: "Rice ultra-thin", ic: "ic-paper", d: { ru: "Почти невесомая, видно смесь", en: "Almost weightless, see-through" }, base: "#fbfaf6", fiber: "#e4e1d6", see: 0.42, price: 0 },
+  { id: "brown", ru: "Неотбеленная", en: "Unbleached brown", ic: "ic-paper", d: { ru: "Как RAW, медленно горит", en: "RAW-style, slow burn" }, base: "#c9a676", fiber: "#a37f50", see: 0.1, price: 0 },
+  { id: "mango", ru: "Ароматная: манго", en: "Flavored: mango", ic: "ic-paper", d: { ru: "Сладкий тропический вкус", en: "Sweet tropical taste" }, base: "#ffcf6b", fiber: "#f2a93a", see: 0.15, price: 30 },
+  { id: "grape", ru: "Ароматная: виноград", en: "Flavored: grape", ic: "ic-paper", d: { ru: "Фиолетовая, вкус винограда", en: "Purple, grape taste" }, base: "#b88ae0", fiber: "#8e5dc0", see: 0.15, price: 30 },
+  { id: "glass", ru: "Целлюлозная «стекло»", en: "Clear cellulose", ic: "ic-paper-glass", d: { ru: "Прозрачная — вся смесь на виду", en: "Transparent — show off the mix" }, base: "#eef7ff", fiber: "#d4e6f5", see: 0.82, price: 40, glass: true },
+  { id: "gold", ru: "Сусальное золото 24k", en: "24k gold leaf", ic: "ic-paper-gold", d: { ru: "Для фото и особых ночей", en: "For photos and special nights" }, base: "#e7c05a", fiber: "#b8902c", see: 0.0, price: 450, metal: true },
 ];
 
 export const WRAPS = [
-  { id: "leaf", ru: "Табачный лист", en: "Tobacco leaf", d: { ru: "Натуральный лист, вкус сигары", en: "Natural leaf, cigar taste" }, base: "#6b4527", fiber: "#4a2e18", see: 0, price: 0, leaf: true },
-  { id: "hempwrap", ru: "Конопляный wrap", en: "Hemp wrap", d: { ru: "Без табака, мягкий", en: "Tobacco-free, smooth" }, base: "#7d8a4a", fiber: "#58653a", see: 0, price: 40, leaf: true },
+  { id: "leaf", ru: "Табачный лист", en: "Tobacco leaf", ic: "ic-wrap-leaf", d: { ru: "Натуральный лист, вкус сигары", en: "Natural leaf, cigar taste" }, base: "#6b4527", fiber: "#4a2e18", see: 0, price: 0, leaf: true },
+  { id: "hempwrap", ru: "Конопляный wrap", en: "Hemp wrap", ic: "ic-wrap-hemp", d: { ru: "Без табака, мягкий", en: "Tobacco-free, smooth" }, base: "#7d8a4a", fiber: "#58653a", see: 0, price: 40, leaf: true },
 ];
 
 export const FILTERS = [
-  { id: "crutch", ru: "Картонный «W»", en: "Card crutch W", d: { ru: "Классика, держит форму", en: "Classic, holds shape" }, price: 0 },
-  { id: "spiral", ru: "Спираль", en: "Spiral crutch", d: { ru: "Мягкая тяга, легко скрутить", en: "Easy draw, easy roll" }, price: 0 },
-  { id: "glass", ru: "Стеклянный типс", en: "Glass tip", d: { ru: "Холодный дым, многоразовый", en: "Cool smoke, reusable" }, price: 120 },
-  { id: "wood", ru: "Деревянный (олива)", en: "Olive wood tip", d: { ru: "Тёплый на губах, приятный вкус", en: "Warm on lips, nice taste" }, price: 90 },
-  { id: "carbon", ru: "Угольный фильтр", en: "Carbon filter", d: { ru: "Мягче дым, меньше смол", en: "Smoother smoke, less tar" }, price: 40 },
-  { id: "none", ru: "Без фильтра", en: "No filter", d: { ru: "Для хардкора", en: "Hardcore" }, price: 0 },
+  { id: "crutch", ru: "Картонный «W»", en: "Card crutch W", e: "〰️", ic: "ic-f-crutch", d: { ru: "Классика, держит форму", en: "Classic, holds shape" }, price: 0 },
+  { id: "spiral", ru: "Спираль", en: "Spiral crutch", e: "🌀", ic: "ic-f-spiral", d: { ru: "Мягкая тяга, легко скрутить", en: "Easy draw, easy roll" }, price: 0 },
+  { id: "glass", ru: "Стеклянный типс", en: "Glass tip", e: "🔮", ic: "ic-f-glass", d: { ru: "Холодный дым, многоразовый", en: "Cool smoke, reusable" }, price: 120 },
+  { id: "wood", ru: "Деревянный (олива)", en: "Olive wood tip", e: "🪵", ic: "ic-f-wood", d: { ru: "Тёплый на губах, приятный вкус", en: "Warm on lips, nice taste" }, price: 90 },
+  { id: "carbon", ru: "Угольный фильтр", en: "Carbon filter", e: "⚫", ic: "ic-f-carbon", d: { ru: "Мягче дым, меньше смол", en: "Smoother smoke, less tar" }, price: 40 },
+  { id: "none", ru: "Без фильтра", en: "No filter", e: "🚫", ic: "ic-f-none", d: { ru: "Для хардкора", en: "Hardcore" }, price: 0 },
 ];
 
 // inside — замешивается внутрь; dot — как рисуется в смеси
 export const ADDONS = [
-  { id: "kief", ru: "Киф", en: "Kief", d: { ru: "+сила, сладость", en: "+strength, sweetness" }, price: 150, g: 0.1, thc: 50, dot: { c: "#e7dcae", s: 0.6, n: 140 } },
-  { id: "hash", ru: "Марокканский гаш", en: "Moroccan hash", d: { ru: "Пряность и тело", en: "Spice and body" }, price: 300, g: 0.2, thc: 35, dot: { c: "#6e4422", s: 2.2, n: 40 } },
-  { id: "rosin", ru: "Змейка розина", en: "Rosin snake", d: { ru: "Медленный прогар, мощь", en: "Slow burn, power" }, price: 400, g: 0.1, thc: 75, rail: "#f2b93b" },
-  { id: "resin", ru: "Live resin", en: "Live resin", d: { ru: "Максимум терпенов", en: "Max terpenes" }, price: 350, g: 0.1, thc: 70, rail: "#ffd66b" },
-  { id: "terp", ru: "Терпены «манго»", en: "Mango terps", d: { ru: "+аромат, без силы", en: "+aroma, no extra THC" }, price: 50, g: 0, thc: 0, dot: { c: "#ffb22e", s: 1.0, n: 20 } },
-  { id: "lavender", ru: "Лаванда", en: "Lavender", d: { ru: "Расслабление, цветочный дым", en: "Relax, floral smoke" }, price: 40, g: 0.05, thc: 0, dot: { c: "#8f6fd8", s: 1.6, n: 40 } },
-  { id: "rose", ru: "Лепестки розы", en: "Rose petals", d: { ru: "Сладкий аромат", en: "Sweet aroma" }, price: 40, g: 0.05, thc: 0, dot: { c: "#e0446a", s: 2.0, n: 30 } },
-  { id: "mint", ru: "Мята", en: "Mint", d: { ru: "Свежий, холодный дым", en: "Fresh, cool smoke" }, price: 30, g: 0.05, thc: 0, dot: { c: "#4fbf6a", s: 1.6, n: 35 } },
-  { id: "damiana", ru: "Дамиана", en: "Damiana", d: { ru: "Лёгкая эйфория, афродизиак", en: "Mild euphoria, aphrodisiac" }, price: 50, g: 0.05, thc: 0, dot: { c: "#9aa64a", s: 1.4, n: 40 } },
+  { id: "kief", ru: "Киф", en: "Kief", ic: "ic-ad-kief", d: { ru: "+сила, сладость", en: "+strength, sweetness" }, price: 150, g: 0.1, thc: 50, dot: { c: "#e7dcae", s: 0.6, n: 140 } },
+  { id: "hash", ru: "Марокканский гаш", en: "Moroccan hash", ic: "ic-ad-hash", d: { ru: "Пряность и тело", en: "Spice and body" }, price: 300, g: 0.2, thc: 35, dot: { c: "#6e4422", s: 2.2, n: 40 } },
+  { id: "rosin", ru: "Змейка розина", en: "Rosin snake", ic: "ic-ad-rosin", d: { ru: "Медленный прогар, мощь", en: "Slow burn, power" }, price: 400, g: 0.1, thc: 75, rail: "#f2b93b" },
+  { id: "resin", ru: "Live resin", en: "Live resin", ic: "ic-ad-resin", d: { ru: "Максимум терпенов", en: "Max terpenes" }, price: 350, g: 0.1, thc: 70, rail: "#ffd66b" },
+  { id: "terp", ru: "Терпены «манго»", en: "Mango terps", ic: "ic-ad-terps", d: { ru: "+аромат, без силы", en: "+aroma, no extra THC" }, price: 50, g: 0, thc: 0, dot: { c: "#ffb22e", s: 1.0, n: 20 } },
+  { id: "lavender", ru: "Лаванда", en: "Lavender", ic: "ic-ad-lavender", d: { ru: "Расслабление, цветочный дым", en: "Relax, floral smoke" }, price: 40, g: 0.05, thc: 0, dot: { c: "#8f6fd8", s: 1.6, n: 40 } },
+  { id: "rose", ru: "Лепестки розы", en: "Rose petals", ic: "ic-ad-rose", d: { ru: "Сладкий аромат", en: "Sweet aroma" }, price: 40, g: 0.05, thc: 0, dot: { c: "#e0446a", s: 2.0, n: 30 } },
+  { id: "mint", ru: "Мята", en: "Mint", ic: "ic-ad-mint", d: { ru: "Свежий, холодный дым", en: "Fresh, cool smoke" }, price: 30, g: 0.05, thc: 0, dot: { c: "#4fbf6a", s: 1.6, n: 35 } },
+  { id: "damiana", ru: "Дамиана", en: "Damiana", ic: "ic-ad-damiana", d: { ru: "Лёгкая эйфория, афродизиак", en: "Mild euphoria, aphrodisiac" }, price: 50, g: 0.05, thc: 0, dot: { c: "#9aa64a", s: 1.4, n: 40 } },
 ];
 
 export const TOPPINGS = [
-  { id: "twax", ru: "Кольцо кифа (twax)", en: "Kief ring (twax)", d: { ru: "Розин + киф снаружи", en: "Rosin + kief outside" }, price: 250, thc: 6 },
-  { id: "rails", ru: "Рельсы розина", en: "Rosin rails", d: { ru: "Спираль снаружи", en: "Spiral on the outside" }, price: 350, thc: 8 },
-  { id: "gold", ru: "Хлопья золота", en: "Gold flakes", d: { ru: "Блеск под UV", en: "Sparkles under UV" }, price: 200, thc: 0 },
-  { id: "glaze", ru: "Глазурь гаш-масла", en: "Hash oil glaze", d: { ru: "Глянцевый, горит медленно", en: "Glossy, slow burn" }, price: 300, thc: 7 },
-  { id: "petals", ru: "Обёртка лепестками", en: "Petal wrap", d: { ru: "Розовые лепестки, для красоты", en: "Rose petals, for the looks" }, price: 150, thc: 0 },
-  { id: "uv", ru: "UV-роспись", en: "UV paint", d: { ru: "Светится на Full Moon", en: "Glows at Full Moon" }, price: 80, thc: 0 },
+  { id: "twax", ru: "Кольцо кифа (twax)", en: "Kief ring (twax)", e: "✨", ic: "ic-t-twax", d: { ru: "Розин + киф снаружи", en: "Rosin + kief outside" }, price: 250, thc: 6 },
+  { id: "rails", ru: "Рельсы розина", en: "Rosin rails", e: "🍯", ic: "ic-t-rails", d: { ru: "Спираль снаружи", en: "Spiral on the outside" }, price: 350, thc: 8 },
+  { id: "gold", ru: "Хлопья золота", en: "Gold flakes", e: "🪙", ic: "ic-t-gold", d: { ru: "Блеск под UV", en: "Sparkles under UV" }, price: 200, thc: 0 },
+  { id: "glaze", ru: "Глазурь гаш-масла", en: "Hash oil glaze", e: "💧", ic: "ic-t-glaze", d: { ru: "Глянцевый, горит медленно", en: "Glossy, slow burn" }, price: 300, thc: 7 },
+  { id: "petals", ru: "Обёртка лепестками", en: "Petal wrap", e: "🌹", ic: "ic-t-petals", d: { ru: "Розовые лепестки, для красоты", en: "Rose petals, for the looks" }, price: 150, thc: 0 },
+  { id: "uv", ru: "UV-роспись", en: "UV paint", e: "🌈", ic: "ic-t-uv", d: { ru: "Светится на Full Moon", en: "Glows at Full Moon" }, price: 80, thc: 0 },
 ];
 
 export const ROLL_FEE = 50;
+
+// ——— icons for UI lookups (GTR sprite /stone/gtr-icons.svg; ui.js ic(id) draws them) ———
+// `ic` = full sprite id; `e` = the old emoji, kept as a fallback / for plain-text places (ticket, share text).
+// Strength ("altitude") of a joint: index = level 0..4 (names also in core.js L.*.lvl).
+export const LEVELS = [
+  { id: 0, ru: "Земля", en: "Earth", e: "🌍", ic: "ic-lvl-earth" },
+  { id: 1, ru: "Луна", en: "Moon", e: "🌙", ic: "ic-lvl-moon" },
+  { id: 2, ru: "Марс", en: "Mars", e: "🔴", ic: "ic-lvl-mars" },
+  { id: 3, ru: "Сатурн", en: "Saturn", e: "🪐", ic: "ic-lvl-saturn" },
+  { id: 4, ru: "Другая галактика", en: "Another galaxy", e: "🌌", ic: "ic-lvl-galaxy" },
+];
+// Mood quiz answers (discover.js QK order: vibe, exp, time, format); texts stay in discover.js.
+export const QUIZ = {
+  vibe: { party: { e: "🪩", ic: "ic-q-party" }, sunset: { e: "🌅", ic: "ic-q-sunset" }, creative: { e: "🎨", ic: "ic-q-creative" }, sleep: { e: "😴", ic: "ic-q-sleep" }, social: { e: "💬", ic: "ic-q-social" } },
+  exp: { first: { e: "🌱", ic: "ic-q-first" }, regular: { e: "🌿", ic: "ic-q-regular" }, heavy: { e: "🦍", ic: "ic-q-heavy" } },
+  time: { day: { e: "☀️", ic: "ic-q-day" }, evening: { e: "🌇", ic: "ic-q-evening" }, night: { e: "🌕", ic: "ic-q-night" } },
+  format: { joint: { e: "🌀", ic: "ic-q-joint" }, spliff: { e: "🚬", ic: "ic-q-spliff" }, bong: { e: "💧", ic: "ic-q-bong" }, edible: { e: "🍪", ic: "ic-q-edible" }, drink: { e: "🍹", ic: "ic-q-drink" } },
+};
+// Quick-search chips (same order and words as discover.js L.*.dQ); q = the query typed into search.
+export const QUICK = [
+  { id: "lemon", ru: "лимон", en: "lemon", e: "🍋", ic: "ic-s-lemon" },
+  { id: "mango", ru: "манго", en: "mango", e: "🥭", ic: "ic-s-mango" },
+  { id: "sleep", ru: "сон", en: "sleep", e: "😴", ic: "ic-s-sleep" },
+  { id: "creative", ru: "креатив", en: "creative", e: "🎨", ic: "ic-s-creative" },
+  { id: "indica", ru: "индика", en: "indica", e: "🟣", ic: "ic-s-indica" },
+  { id: "pinene", ru: "пинен", en: "pinene", e: "🌲", ic: "ic-s-pine" },
+  { id: "cocktail", ru: "коктейль", en: "cocktail", e: "🍹", ic: "ic-s-cocktail" },
+  { id: "chocolate", ru: "шоколад", en: "chocolate", e: "🍫", ic: "ic-s-chocolate" },
+  { id: "relaxed", ru: "расслабон", en: "relaxed", e: "🌊", ic: "ic-s-wave" },
+  { id: "rosin", ru: "розин", en: "rosin", e: "🔥", ic: "ic-s-fire" },
+];
+// Smokers' feelings + side effects (keys of FEEL / COMMUNITY[].feel / .neg).
+export const FEEL_IC = {
+  focused: "ic-fx-focused", energetic: "ic-fx-energetic", creative: "ic-fx-creative", happy: "ic-fx-happy",
+  relaxed: "ic-fx-relaxed", aroused: "ic-fx-aroused", tingly: "ic-fx-tingly", euphoric: "ic-fx-euphoric",
+  sleepy: "ic-fx-sleepy", hungry: "ic-fx-hungry", uplifted: "ic-fx-uplifted", talkative: "ic-fx-talkative", giggly: "ic-fx-giggly",
+  anxious: "ic-fx-anxious", drymouth: "ic-fx-drymouth", dryeyes: "ic-fx-dryeyes", paranoid: "ic-fx-paranoid",
+  headache: "ic-fx-headache", dizzy: "ic-fx-dizzy",
+};
+// Strain types (colours: stone.css --t-indica / --t-sativa / --t-hybrid).
+export const TYPE_IC = { indica: "ic-type-indica", sativa: "ic-type-sativa", hybrid: "ic-type-hybrid" };
 
 // Отзывы сообщества (Leafly — «Untappd для травы»). Цифры: медианный ТГК,
 // рейтинг и число отзывов на момент сбора (дек. 2026). Описания пересказаны своими словами.

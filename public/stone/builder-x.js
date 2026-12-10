@@ -33,27 +33,27 @@ extendLang({
 // ——— рецепты бармена ———
 const PRESETS = [
   {
-    id: "fullmoon", name: "Full Moon Cone", c: ["#8b5cff", "#c6ff3d"],
+    id: "fullmoon", name: "Full Moon Cone", c: ["#7d1510", "#ff3427"],
     d: { ru: "Гелато + лимонный хейз, стеклянный типс, киф, UV и золото", en: "Gelato + lemon haze, glass tip, kief, UV glow & gold" },
     spec: { strains: [{ id: "gelato-41", g: 0.6 }, { id: "super-lemon-haze", g: 0.4 }], method: "cone", paper: "glass", filter: "glass", addons: ["kief"], toppings: ["uv", "gold"] },
   },
   {
-    id: "sunset", name: "Sunset Spliff", c: ["#ff8a3d", "#ff3fa4"],
+    id: "sunset", name: "Sunset Spliff", c: ["#ff8a3d", "#e5231b"],
     d: { ru: "Пханган-манго и тай-стик с табаком, манговая бумага, терпены", en: "Phangan mango & Thai stick with tobacco, mango paper, terps" },
     spec: { strains: [{ id: "phangan-mango", g: 0.5 }, { id: "thai-stick", g: 0.3 }], method: "spliff", tobacco: 40, paper: "mango", filter: "crutch", addons: ["terp"], toppings: [] },
   },
   {
-    id: "hammock", name: "Hammock Blunt", c: ["#5b3dff", "#3dd6ff"],
+    id: "hammock", name: "Hammock Blunt", c: ["#7d1510", "#c9cbd0"],
     d: { ru: "Northern Lights + Purple Punch в листе, гашиш, лаванда, глазурь", en: "Northern Lights + Purple Punch in a leaf, hash, lavender, glaze" },
     spec: { strains: [{ id: "northern-lights", g: 1.0 }, { id: "purple-punch", g: 0.8 }], method: "blunt", paper: "leaf", filter: "wood", addons: ["hash", "lavender"], toppings: ["glaze"] },
   },
   {
-    id: "goldrush", name: "Gold Rush Cannon", c: ["#ffd166", "#ff8a3d"],
+    id: "goldrush", name: "Gold Rush Cannon", c: ["#f5a623", "#ff8a3d"],
     d: { ru: "Пушка на 2,8 г: золотая бумага, розин и киф, твакс и золото", en: "2.8 g cannon: gold paper, rosin & kief, twax & gold flakes" },
     spec: { strains: [{ id: "wedding-cake", g: 1.2 }, { id: "og-kush", g: 0.8 }, { id: "runtz", g: 0.6 }], method: "cone", size: "cannon", sizeAuto: false, paper: "gold", filter: "glass", addons: ["rosin", "kief"], toppings: ["twax", "gold"] },
   },
   {
-    id: "rainbow", name: "Rainbow Bong", c: ["#3dffb0", "#ff3fa4"],
+    id: "rainbow", name: "Rainbow Bong", c: ["#f5a623", "#e5231b"],
     d: { ru: "Zkittlez + Runtz, киф и мята в ледяной колбе", en: "Zkittlez + Runtz, kief & mint in an iced beaker" },
     spec: { strains: [{ id: "zkittlez", g: 0.5 }, { id: "runtz", g: 0.3 }], method: "bong", addons: ["kief", "mint"] },
   },
@@ -115,7 +115,7 @@ function buildWrap() {
   let html = `<section class="bx-sec"><div class="bx-h"><b>🍸 ${T("bxPresets")}</b><small>${T("bxPresetsS")}</small></div>
     <div class="bx-rail">${pres.map((p) => cardHTML("p", p.id, p.name, p.d[lang] || p.d.ru, full(p.spec), p.c)).join("")}</div></section>`;
   if (mine.length) {
-    const cols = [["#ff3fa4", "#8b5cff"], ["#c6ff3d", "#3dd6ff"], ["#ffd166", "#ff3fa4"]];
+    const cols = [["#e5231b", "#7d1510"], ["#ff3427", "#f5a623"], ["#f5a623", "#e5231b"]];
     html += `<section class="bx-sec"><div class="bx-h"><b>❤️ ${T("bxMine")}</b><small>${T("bxMineS")}</small></div>
       <div class="bx-rail">${mine.map((r, i) => {
         const sp = full(r.spec);
@@ -263,7 +263,7 @@ function ellipsize(g, t, maxW) {
 }
 function palm(g, x, y, h, lean, R) {
   g.save();
-  g.fillStyle = "#040208";
+  g.fillStyle = "#050506";
   const tx = x + lean, ty = y - h;
   g.beginPath();
   g.moveTo(x - 16, y);
@@ -342,12 +342,12 @@ async function renderPoster(sp, name, rows, mg, lv) {
 
   // ночь, неоновая дымка, звёзды
   let gr = g.createLinearGradient(0, 0, 0, H);
-  gr.addColorStop(0, "#0a0614"); gr.addColorStop(0.42, "#1b0d33"); gr.addColorStop(0.62, "#120a22"); gr.addColorStop(1, "#07050b");
+  gr.addColorStop(0, "#0a0b0d"); gr.addColorStop(0.42, "#1a1b1f"); gr.addColorStop(0.62, "#111215"); gr.addColorStop(1, "#0a0b0d");
   g.fillStyle = gr; g.fillRect(0, 0, W, H);
   const haze = (x, y, r, col) => { const h = g.createRadialGradient(x, y, 0, x, y, r); h.addColorStop(0, col); h.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = h; g.fillRect(x - r, y - r, r * 2, r * 2); };
-  haze(120, 380, 560, "rgba(255,63,164,0.26)");
-  haze(980, 640, 520, "rgba(139,92,255,0.3)");
-  haze(540, 1380, 700, "rgba(198,255,61,0.1)");
+  haze(120, 380, 560, "rgba(229,35,27,0.26)");
+  haze(980, 640, 520, "rgba(229,35,27,0.18)");
+  haze(540, 1380, 700, "rgba(255,52,39,0.1)");
   for (let i = 0; i < 170; i++) {
     const x = R() * W, y = R() * 600, s = R() < 0.92 ? 0.6 + R() * 1.4 : 2 + R() * 1.4;
     g.fillStyle = `rgba(255,${235 + R() * 20},${220 + R() * 35},${0.35 + R() * 0.6})`;
@@ -360,10 +360,10 @@ async function renderPoster(sp, name, rows, mg, lv) {
   haze(mx, my, mr * 3.4, "rgba(255,236,190,0.22)");
   g.restore();
   g.save();
-  g.shadowColor = "rgba(198,255,61,0.9)"; g.shadowBlur = 40;
-  g.strokeStyle = "rgba(198,255,61,0.85)"; g.lineWidth = 4;
+  g.shadowColor = "rgba(255,52,39,0.9)"; g.shadowBlur = 40;
+  g.strokeStyle = "rgba(255,52,39,0.85)"; g.lineWidth = 4;
   g.beginPath(); g.arc(mx, my, mr * 1.14, 0, Math.PI * 2); g.stroke();
-  g.shadowColor = "rgba(255,63,164,0.9)"; g.strokeStyle = "rgba(255,63,164,0.6)"; g.lineWidth = 2;
+  g.shadowColor = "rgba(229,35,27,0.9)"; g.strokeStyle = "rgba(229,35,27,0.6)"; g.lineWidth = 2;
   g.beginPath(); g.arc(mx, my, mr * 1.24, 0, Math.PI * 2); g.stroke();
   g.restore();
   gr = g.createRadialGradient(mx - mr * 0.35, my - mr * 0.35, mr * 0.1, mx, my, mr);
@@ -380,7 +380,7 @@ async function renderPoster(sp, name, rows, mg, lv) {
   // море и лунная дорожка
   const hz = 640;
   gr = g.createLinearGradient(0, hz, 0, 860);
-  gr.addColorStop(0, "#1a1035"); gr.addColorStop(1, "#07050b");
+  gr.addColorStop(0, "#17181c"); gr.addColorStop(1, "#0a0b0d");
   g.fillStyle = gr; g.fillRect(0, hz, W, 220);
   g.save(); g.globalCompositeOperation = "lighter";
   for (let i = 0; i < 46; i++) {
@@ -389,7 +389,7 @@ async function renderPoster(sp, name, rows, mg, lv) {
     g.fillRect(mx - w / 2 + (R() - 0.5) * 60 * t, y, w, 2 + t * 3);
   }
   g.restore();
-  g.fillStyle = "rgba(198,255,61,0.35)"; g.fillRect(0, hz, W, 1.5);
+  g.fillStyle = "rgba(255,52,39,0.35)"; g.fillRect(0, hz, W, 1.5);
   // пальмы-силуэты
   palm(g, 70, 700, 470, 60, R);
   palm(g, 1010, 720, 330, -50, R);
@@ -426,27 +426,27 @@ async function renderPoster(sp, name, rows, mg, lv) {
 
   // подложка под текст
   gr = g.createLinearGradient(0, 600, 0, 860);
-  gr.addColorStop(0, "rgba(7,5,11,0)"); gr.addColorStop(1, "rgba(7,5,11,0.92)");
+  gr.addColorStop(0, "rgba(10,11,13,0)"); gr.addColorStop(1, "rgba(10,11,13,0.92)");
   g.fillStyle = gr; g.fillRect(0, 600, W, 260);
-  g.fillStyle = "rgba(7,5,11,0.92)"; g.fillRect(0, 860, W, H - 860);
+  g.fillStyle = "rgba(10,11,13,0.92)"; g.fillRect(0, 860, W, H - 860);
 
   // шапка
   g.textBaseline = "alphabetic";
   g.fillStyle = "#fff"; g.font = DISP(40); g.fillText("STONE", 60, 104);
   const sw = g.measureText("STONE ").width;
   g.font = `500 40px Unbounded, system-ui, sans-serif`; g.fillText("SHOP", 60 + sw, 104);
-  g.fillStyle = "#c6ff3d"; g.font = MONO(18, 700); spaced(g, "BY GTR", 62, 134, 6);
+  g.fillStyle = "#ff3427"; g.font = MONO(18, 700); spaced(g, "BY GTR", 62, 134, 6);
   g.fillStyle = "rgba(255,255,255,0.75)"; g.font = MONO(18); spaced(g, "KOH PHANGAN", W - 60, 98, 5, "right");
-  g.fillStyle = "#ff3fa4"; spaced(g, "FULL MOON EDITION", W - 60, 128, 5, "right");
+  g.fillStyle = "#e5231b"; spaced(g, "FULL MOON EDITION", W - 60, 128, 5, "right");
 
   // имя
-  g.fillStyle = "#ff3fa4"; g.font = MONO(20, 700); spaced(g, "★ " + T("bxSig"), 60, 690, 6);
+  g.fillStyle = "#e5231b"; g.font = MONO(20, 700); spaced(g, "★ " + T("bxSig"), 60, 690, 6);
   const nm = fitLines(g, name.toUpperCase(), 960, 92, 52, DISP);
   let y = 700;
   g.font = DISP(nm.size);
   for (const line of nm.lines) {
     y += nm.size * 1.02;
-    g.save(); g.shadowColor = "rgba(198,255,61,0.55)"; g.shadowBlur = 34; g.fillStyle = "#fff"; g.fillText(line, 58, y); g.restore();
+    g.save(); g.shadowColor = "rgba(255,52,39,0.55)"; g.shadowBlur = 34; g.fillStyle = "#fff"; g.fillText(line, 58, y); g.restore();
     g.fillStyle = "#fff"; g.fillText(line, 58, y);
   }
   // рецепт
@@ -457,16 +457,16 @@ async function renderPoster(sp, name, rows, mg, lv) {
     const ry = rTop + i * rh;
     g.strokeStyle = "rgba(255,255,255,0.1)"; g.setLineDash([4, 6]); g.lineWidth = 1;
     g.beginPath(); g.moveTo(60, ry + rh - 4); g.lineTo(W - 60, ry + rh - 4); g.stroke(); g.setLineDash([]);
-    g.fillStyle = "#a99cbd"; g.font = MONO(Math.min(18, rh * 0.4), 700); spaced(g, String(a).toUpperCase(), 60, ry + rh * 0.66, 3);
+    g.fillStyle = "#8a8d93"; g.font = MONO(Math.min(18, rh * 0.4), 700); spaced(g, String(a).toUpperCase(), 60, ry + rh * 0.66, 3);
     g.fillStyle = "#fff"; g.font = BODY(Math.min(27, rh * 0.58));
     g.textAlign = "right"; g.fillText(ellipsize(g, String(b), 700), W - 60, ry + rh * 0.68); g.textAlign = "left";
   });
   // три плитки: высота, ТГК, вес
   const tw = (960 - 2 * 18) / 3, th = 136;
   const tiles = [
-    [T("bxAlt"), T("lvl")[lv], "#c6ff3d"],
-    [T("bxThc"), `≈ ${Math.round(mg)} ${T("bxMg")}`, "#ff3fa4"],
-    [T("bxW"), `${fmtG(calc(sp).fill)} ${T("grams")}`, "#8b5cff"],
+    [T("bxAlt"), T("lvl")[lv], "#ff3427"],
+    [T("bxThc"), `≈ ${Math.round(mg)} ${T("bxMg")}`, "#e5231b"],
+    [T("bxW"), `${fmtG(calc(sp).fill)} ${T("grams")}`, "#e5231b"],
   ];
   tiles.forEach(([lab, val, col], i) => {
     const x = 60 + i * (tw + 18);
@@ -484,9 +484,9 @@ async function renderPoster(sp, name, rows, mg, lv) {
     g.fillText(val.toUpperCase(), tx, statsY + 98);
   });
   // подвал
-  g.fillStyle = "#c6ff3d"; g.beginPath(); g.arc(66, 1294, 6, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#ff3427"; g.beginPath(); g.arc(66, 1294, 6, 0, Math.PI * 2); g.fill();
   g.fillStyle = "rgba(255,255,255,0.8)"; g.font = MONO(18, 700); spaced(g, "STONE SHOP BY GTR", 84, 1300, 4);
-  g.fillStyle = "#a99cbd"; g.font = MONO(18); spaced(g, T("bxFoot"), W - 60, 1300, 3, "right");
+  g.fillStyle = "#8a8d93"; g.font = MONO(18); spaced(g, T("bxFoot"), W - 60, 1300, 3, "right");
   return c;
 }
 

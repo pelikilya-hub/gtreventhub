@@ -9,8 +9,8 @@
   "scope": "/stone/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#07050b",
-  "theme_color": "#07050b",
+  "background_color": "#0a0b0d",
+  "theme_color": "#0a0b0d",
   "categories": ["food", "shopping", "lifestyle"],
   "icons": [
     { "src": "/stone/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

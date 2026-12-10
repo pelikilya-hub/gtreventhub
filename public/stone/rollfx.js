@@ -164,7 +164,7 @@ export function drawPen(g, o) {
   // тень
   g.save();
   g.shadowColor = "rgba(0,0,0,0.55)"; g.shadowBlur = w * 1.4; g.shadowOffsetY = w * 0.9;
-  g.fillStyle = "#0b0810";
+  g.fillStyle = "#0a0b0d";
   g.beginPath(); g.roundRect(-L, -w / 2, L - w * 1.4, w, w * 0.5); g.fill();
   g.restore();
   const cyl = (stops) => { const gr = g.createLinearGradient(0, -w / 2, 0, w / 2); stops.forEach(([p, c]) => gr.addColorStop(p, c)); return gr; };
@@ -179,16 +179,16 @@ export function drawPen(g, o) {
   g.beginPath(); g.roundRect(gx1, -w * 0.47, gx0 - gx1, w * 0.94, w * 0.22); g.fill();
   g.strokeStyle = "rgba(255,255,255,0.09)"; g.lineWidth = Math.max(0.6, w * 0.07);
   for (let x = gx1 + w * 0.26; x < gx0 - w * 0.1; x += w * 0.27) { g.beginPath(); g.moveTo(x, -w * 0.44); g.lineTo(x, w * 0.44); g.stroke(); }
-  // глянцевый корпус (фиолетовая ночь) + лаймовое кольцо
-  g.fillStyle = cyl([[0, "#08060d"], [0.2, "#3a2b52"], [0.3, "#cdb8ff"], [0.38, "#4a3768"], [0.75, "#1b1328"], [1, "#050308"]]);
+  // глянцевый корпус (графит GTR) + красное кольцо
+  g.fillStyle = cyl([[0, "#070708"], [0.2, "#2b2c31"], [0.3, "#c9cbd0"], [0.38, "#3a3b41"], [0.75, "#141417"], [1, "#040405"]]);
   g.beginPath(); g.roundRect(-L, -w / 2, L + gx1 + w * 0.1, w, [w * 0.5, 0, 0, w * 0.5]); g.fill();
-  g.fillStyle = cyl([[0, "#7a9d1e"], [0.3, "#f0ffb0"], [0.5, "#c6ff3d"], [1, "#4f6a0c"]]);
+  g.fillStyle = cyl([[0, "#7d1510"], [0.3, "#ffb3ab"], [0.5, "#ff3427"], [1, "#5a0f0b"]]);
   g.fillRect(gx1 - w * 0.55, -w / 2, w * 0.3, w);
   // клип
   g.fillStyle = cyl([[0, "#9a9aa8"], [0.4, "#ffffff"], [1, "#6a6a78"]]);
   g.beginPath(); g.roundRect(-L * 0.93, -w * 0.72, L * 0.36, w * 0.3, w * 0.15); g.fill();
   // надпись
-  g.fillStyle = "rgba(198,255,61,0.85)";
+  g.fillStyle = "rgba(255,52,39,0.9)";
   g.font = `800 ${Math.max(6, w * 0.5)}px Unbounded, sans-serif`;
   g.textBaseline = "middle";
   g.fillText("GTR", gx1 - w * 2.6, w * 0.06);
@@ -242,12 +242,12 @@ export function drawLighter(g, o) {
   g.rotate(o.ang || 0);
   g.save();
   g.shadowColor = "rgba(0,0,0,0.5)"; g.shadowBlur = s * 0.8; g.shadowOffsetY = s * 0.3;
-  g.fillStyle = "#7d0f4c";
+  g.fillStyle = "#7d1510";
   g.beginPath(); g.roundRect(-s / 2, s * 0.48, s, s * 2.2, s * 0.24); g.fill();
   g.restore();
-  // корпус: неоновый розовый пластик
+  // корпус: красный пластик GTR (зажигалка магазина)
   const bd = g.createLinearGradient(-s / 2, 0, s / 2, 0);
-  bd.addColorStop(0, "#8c0f55"); bd.addColorStop(0.22, "#ff4fb0"); bd.addColorStop(0.36, "#ffc2e4"); bd.addColorStop(0.5, "#ff3fa4"); bd.addColorStop(1, "#6d0a40");
+  bd.addColorStop(0, "#5a0c08"); bd.addColorStop(0.22, "#ff4a3d"); bd.addColorStop(0.36, "#ffc0b8"); bd.addColorStop(0.5, "#e5231b"); bd.addColorStop(1, "#4a0805");
   g.fillStyle = bd;
   g.beginPath(); g.roundRect(-s / 2, s * 0.48, s, s * 2.2, s * 0.24); g.fill();
   g.fillStyle = "rgba(255,255,255,0.12)";
@@ -588,11 +588,11 @@ export function drawBeakerBong(g, o) {
   g.save();
   g.font = `900 ${0.4 * s}px Unbounded, sans-serif`;
   g.textAlign = "center"; g.textBaseline = "middle";
-  g.shadowColor = "rgba(198,255,61,0.9)"; g.shadowBlur = s * 0.35;
-  g.fillStyle = "rgba(198,255,61,0.88)";
+  g.shadowColor = "rgba(255,52,39,0.9)"; g.shadowBlur = s * 0.35;
+  g.fillStyle = "rgba(255,52,39,0.9)";
   g.fillText("GTR", 0, -5.35 * s);
   g.shadowBlur = 0;
-  g.strokeStyle = "rgba(198,255,61,0.6)"; g.lineWidth = Math.max(0.6, s * 0.03);
+  g.strokeStyle = "rgba(255,52,39,0.6)"; g.lineWidth = Math.max(0.6, s * 0.03);
   g.beginPath(); g.arc(0, -5.95 * s, 0.17 * s, 0, TAU); g.stroke();
   g.restore();
 

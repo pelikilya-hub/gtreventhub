@@ -27,8 +27,8 @@ extendLang({
 const IMG = "/stone/img/";
 const byId = (id) => STRAINS.find((s) => s.id === id) || PRODUCTS.find((p) => p.id === id);
 // цвет неоновой рамки: сатива — лайм, индика — фиолет, гибрид — циан, гаш — янтарь
-const RIM = { sativa: "198,255,61", indica: "196,155,255", hybrid: "0,229,255", hash: "255,190,80" };
-const rimOf = (it) => RIM[it.bud ? it.type : it.cat] || "255,63,164";
+const RIM = { sativa: "245,184,61", indica: "255,90,78", hybrid: "217,219,224", hash: "255,190,80" };
+const rimOf = (it) => RIM[it.bud ? it.type : it.cat] || "229,35,27";
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ——— загрузка ———
@@ -47,7 +47,7 @@ function loadPhoto(url) {
 }
 
 // ——— фото-макро: кадр + «лампа» + блум ———
-const LAMP_BG = { studio: "#050307", uv: "#0a0418", sun: "#0b0604" };
+const LAMP_BG = { studio: "#060708", uv: "#0a0418", sun: "#0b0604" };
 const tinyCache = new WeakMap();
 function tinyOf(img) {
   let c = tinyCache.get(img);
@@ -192,8 +192,10 @@ function decorateCards(root) {
   });
 }
 
-// ——— слайды героя: притушенное фото под текстом, неоновый тон ———
-const HERO = { s1: "purple-plant", s2: "nugs-frosty", s3: "nugs-orange" };
+// ——— слайды героя ———
+// Фон слайдов — рендеры интерьера GTR (store / den / lounge), они заданы в stone.css (.hero-bg);
+// фото-подложки .ph-hero больше не вставляем.
+const HERO = {};
 function decorateDeck() {
   for (const [k, n] of Object.entries(HERO)) {
     const fx = document.querySelector(`#slides .slide.${k} .bgfx`);
@@ -203,9 +205,9 @@ function decorateDeck() {
 
 // ——— полосы-заголовки разделов ———
 const BAND = {
-  flower: ["nugs-green", "198,255,61"], prerolls: ["jars-preroll", "198,255,61"], hash: ["zookies", "255,176,40"],
-  edibles: ["nugs-bowl", "255,122,26"], drinks: ["flower-plant", "0,229,255"], cocktails: ["nugs-purple", "255,63,164"],
-  tobacco: ["jars-hemp", "214,150,70"], gear: ["mason-jars", "139,92,255"],
+  flower: ["nugs-green", "255,52,39"], prerolls: ["jars-preroll", "255,52,39"], hash: ["zookies", "245,166,35"],
+  edibles: ["nugs-bowl", "245,166,35"], drinks: ["flower-plant", "245,166,35"], cocktails: ["nugs-purple", "229,35,27"],
+  tobacco: ["jars-hemp", "245,166,35"], gear: ["mason-jars", "229,35,27"],
 };
 function decorateBands(menu) {
   menu.querySelectorAll(".sec").forEach((sec) => {

@@ -47,8 +47,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (u) => u * u * (3 - 2 * u);
 const kfmt = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n));
 const sold = (it) => it.stock === false;
-const TYPE_C = { sativa: "#c6ff3d", indica: "#c49bff", hybrid: "#00e5ff" };
-const CAT_C = { cocktails: "#ff3fa4", drinks: "#ffb22e", edibles: "#ff7a1a", hash: "#ffbe50", prerolls: "#c6ff3d" };
+const TYPE_C = { sativa: "#f5b83d", indica: "#ff5a4e", hybrid: "#d9dbe0" };
+const CAT_C = { cocktails: "#e5231b", drinks: "#f5a623", edibles: "#ff7a1a", hash: "#f5a623", prerolls: "#ff3427" };
 const DUR = { intro: 9000, strain: 11000, board: 10000, qr: 12000 };
 const FADE = 460;
 
@@ -134,14 +134,14 @@ class BudCam {
     const g = c.getContext("2d");
     // непрозрачный фон — иначе при наплыве кадров края шишки двоятся
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = "#07050b"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#0a0b0d"; g.fillRect(0, 0, w, h);
     const gr = g.createRadialGradient(w * 0.55, h * 0.48, 0, w * 0.55, h * 0.48, Math.max(w, h) * 0.62);
-    gr.addColorStop(0, this.color + "26"); gr.addColorStop(1, "#07050b00");
+    gr.addColorStop(0, this.color + "26"); gr.addColorStop(1, "#0a0b0d00");
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
     const t0 = performance.now();
     renderBud(g, this.model, { cx: cam.cx * q, cy: cam.cy * q, S: cam.S * q, w, h, lamp: "studio", shadow: true });
     const vg = g.createRadialGradient(w * 0.55, h * 0.5, Math.min(w, h) * 0.28, w * 0.55, h * 0.5, Math.max(w, h) * 0.75);
-    vg.addColorStop(0, "rgba(7,5,11,0)"); vg.addColorStop(1, "rgba(7,5,11,0.62)");
+    vg.addColorStop(0, "rgba(10,11,13,0)"); vg.addColorStop(1, "rgba(10,11,13,0.62)");
     g.fillStyle = vg; g.fillRect(0, 0, w, h);
     const ms = performance.now() - t0;
     slowest = Math.max(slowest, ms);
@@ -312,7 +312,7 @@ const tvLang = () => localStorage.getItem(LKEY) || "auto";
 
 function buildSlide(s) {
   const node = el("section", { class: `tv-slide tv-${s.kind}` });
-  const color = s.kind === "strain" ? TYPE_C[s.it.type] : s.kind === "board" ? CAT_C[s.cat] : s.kind === "qr" ? "#c6ff3d" : "#ff3fa4";
+  const color = s.kind === "strain" ? TYPE_C[s.it.type] : s.kind === "board" ? CAT_C[s.cat] : s.kind === "qr" ? "#ff3427" : "#e5231b";
   node.style.setProperty("--tc", color);
   node.innerHTML = s.kind === "strain" ? strainHTML(s) : s.kind === "board" ? boardHTML(s) : s.kind === "qr" ? qrHTML() : introHTML();
   const obj = { s, node, color, live: [], kill: [] };
@@ -355,7 +355,7 @@ async function prepare(o) {
   if (s.kind === "qr") {
     const box = $(".tv-qrbox", node);
     // кодировщик не загрузился (сеть) — слайд остаётся, вместо кода крупная ссылка; следующий круг попробует снова
-    try { box.innerHTML = await qrSvg(rollUrl(), { ecl: "M", margin: 2, fg: "#07050b", bg: "#fff7d6" }); }
+    try { box.innerHTML = await qrSvg(rollUrl(), { ecl: "M", margin: 2, fg: "#0a0b0d", bg: "#fff7d6" }); }
     catch (e) { console.warn(e); box.classList.add("off"); box.innerHTML = `<span>📡</span><b class="mono">${esc(rollUrl().replace(/^https?:\/\//, ""))}</b>`; }
   }
   return o;

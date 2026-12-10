@@ -1,6 +1,9 @@
 // Stone Shop by GTR — каталог.
-// Чтобы поставить настоящее фото товара, добавь поле photo: "/stone/img/<file>.jpg".
+// Настоящее фото товара: ...ph("<name>") — карточка /stone/img/<name>-card.webp
+// и фото-макро <name>-full.webp (их делает scripts/stone-photos.py).
+// photoSimilar: true — на фото похожий сорт, в шторке будет пометка.
 // Без фото шишка рисуется процедурно (bud.js), остальное — art.js.
+const ph = (n) => ({ photo: `/stone/img/${n}-card.webp`, photoFull: `/stone/img/${n}-full.webp` });
 
 export const TERPS = {
   myrcene: { ru: "Мирцен", en: "Myrcene", color: "#7bd88f", note: { ru: "манго, земля, расслабление", en: "mango, earthy, body melt" } },
@@ -69,7 +72,7 @@ export const STRAINS = [
     flavor: { ru: "Бензин, лимон, хвоя", en: "Gas, lemon, pine" },
     desc: { ru: "Классика, на которой выросли все. Землисто-бензиновый аромат, уверенный сбалансированный эффект.", en: "The classic everyone grew up on. Earthy gas nose, confident balanced high." },
     bud: { g: [94, 46, 36], purple: 0.0, pistil: "#d9822f", frost: 0.82, shape: "round", amber: 0.3, seed: 3 },
-    mix: "#7f9a43",
+    mix: "#7f9a43", ...ph("og-kush"),
   },
   {
     id: "purple-punch", name: "Purple Punch", origin: { ru: "Larry OG × Granddaddy Purple", en: "Larry OG × Granddaddy Purple" },
@@ -109,7 +112,7 @@ export const STRAINS = [
     flavor: { ru: "Черника, сладкие травы", en: "Blueberry, sweet herbs" },
     desc: { ru: "Мягкий старт дня: голова ясная, тело лёгкое. Идеален для новичков.", en: "Gentle day starter: clear head, light body. Great for first-timers." },
     bud: { g: [118, 30, 38], purple: 0.15, pistil: "#e28d4a", frost: 0.65, shape: "spear", amber: 0.15, seed: 55 },
-    mix: "#7c9a63",
+    mix: "#7c9a63", ...ph("blue-dream"),
   },
   {
     id: "phangan-mango", name: "Phangan Mango", origin: { ru: "Местная селекция GTR", en: "GTR local cut" },
@@ -119,7 +122,7 @@ export const STRAINS = [
     flavor: { ru: "Спелое манго, кокос, гуава", en: "Ripe mango, coconut, guava" },
     desc: { ru: "Выращено на острове. Пахнет как рынок в Тонгсале в полдень. Вкусно в джойнте с розой.", en: "Grown on the island. Smells like Thong Sala market at noon. Lovely with rose in a joint." },
     bud: { g: [86, 50, 40], purple: 0.05, pistil: "#ff8f2e", frost: 0.7, shape: "fox", amber: 0.2, seed: 108 },
-    mix: "#97a644",
+    mix: "#97a644", ...ph("mango-dream"), photoSimilar: true,
   },
   {
     id: "gorilla-glue", name: "Gorilla Glue #4", origin: { ru: "Chem’s Sister × Sour Dubb × Chocolate Diesel", en: "Chem’s Sister × Sour Dubb × Chocolate Diesel" },
@@ -151,6 +154,37 @@ export const STRAINS = [
     bud: { g: [92, 44, 38], purple: 0.6, pistil: "#ff9b5c", frost: 0.95, shape: "round", amber: 0.15, seed: 33 },
     mix: "#7d7e57",
   },
+  // Новые сорта с живыми фото: bud подобран под снимок для 3D-макро
+  {
+    id: "banana-kush", name: "Banana Kush", origin: { ru: "Ghost OG × Skunk Haze", en: "Ghost OG × Skunk Haze" },
+    type: "hybrid", sativa: 40, thc: 22, cbd: 0.2, price: 520,
+    terps: { limonene: 0.85, myrcene: 0.6, caryophyllene: 0.5, ocimene: 0.2 },
+    effects: ["relaxed", "euphoric", "social", "creative"],
+    flavor: { ru: "Спелый банан, тропики, капля хвои", en: "Ripe banana, tropical fruit, a drop of pine" },
+    desc: { ru: "Медово-рыжие шишки, сплошь в оранжевых рыльцах. Пахнет банановым шейком на пляже, отпускает мягко: тело — в гамак, язык — в разговор.", en: "Honey-orange nugs buried in rusty pistils. Smells like a beach banana shake and lets you down easy: body into the hammock, tongue into the chat." },
+    bud: { g: [62, 48, 42], purple: 0.0, pistil: "#d4621c", frost: 0.62, shape: "round", amber: 0.35, seed: 512 },
+    mix: "#a48f3e", ...ph("banana-kush"),
+  },
+  {
+    id: "blackberry-kush", name: "Blackberry Kush", origin: { ru: "Blackberry × Afghani", en: "Blackberry × Afghani" },
+    type: "indica", sativa: 20, thc: 19, cbd: 0.3, price: 540,
+    terps: { caryophyllene: 0.8, limonene: 0.55, myrcene: 0.5, linalool: 0.2 },
+    effects: ["sleepy", "relaxed", "hungry", "happy"],
+    flavor: { ru: "Ежевичное варенье, гашишная пряность, капля дизеля", en: "Blackberry jam, hashy spice, a drop of diesel" },
+    desc: { ru: "Афганская кровь: плотные шишки в густом инее, ягодный нос и тяжёлое, обнимающее тело. Ночной сорт — после него только звёзды и гамак.", en: "Afghani blood: dense nugs in thick frost, a berry nose and a heavy, hugging body. A night strain — after it, just stars and a hammock." },
+    bud: { g: [92, 26, 38], purple: 0.12, pistil: "#c98348", frost: 0.95, shape: "round", amber: 0.3, seed: 240 },
+    mix: "#76855b", ...ph("blackberry-kush"),
+  },
+  {
+    id: "white-widow-x-og-kush", name: "White Widow × OG Kush", origin: { ru: "White Widow × OG Kush", en: "White Widow × OG Kush" },
+    type: "hybrid", sativa: 50, thc: 23, cbd: 0.2, price: 620,
+    terps: { myrcene: 0.8, caryophyllene: 0.6, limonene: 0.45, pinene: 0.35 },
+    effects: ["euphoric", "social", "creative", "relaxed"],
+    flavor: { ru: "Хвоя, бензин, цветочный перец", en: "Pine, gas, floral pepper" },
+    desc: { ru: "Две легенды в одной банке: сахарный иней White Widow и бензиновый характер OG Kush. Сначала искрящийся подъём и болтовня, потом мягкая посадка.", en: "Two legends in one jar: White Widow’s sugar frost meets OG Kush’s gassy attitude. Sparkly lift and chatter first, soft landing after." },
+    bud: { g: [96, 40, 38], purple: 0.03, pistil: "#cf7a33", frost: 0.88, shape: "round", amber: 0.25, seed: 909 },
+    mix: "#7e9450", ...ph("white-widow-x-og-kush"),
+  },
 ];
 
 // Остальные позиции. art — как рисовать карточку в art.js.
@@ -168,12 +202,14 @@ export const PRODUCTS = [
   // Гашиш и концентраты
   { id: "h-morocco", cat: "hash", name: "Moroccan Double Zero", price: 600, unit: "г", art: { k: "hash", c: "#8a5a2b" },
     desc: { ru: "Мягкий пресс, пряный и сладкий. 0.5–1 г в джойнт поднимет любой сорт.", en: "Soft press, spicy and sweet. 0.5–1 g lifts any joint." } },
-  { id: "h-bubble", cat: "hash", name: "Ice-o-lator 6★", price: 900, unit: "г", art: { k: "hash", c: "#c8a46a" },
-    desc: { ru: "Водный гаш full melt, плавится как масло.", en: "Full-melt bubble hash, melts like butter." } },
-  { id: "h-rosin", cat: "hash", name: "Live Rosin — Gelato", price: 1500, unit: "г", art: { k: "rosin", c: "#f2c14e" },
-    desc: { ru: "Безрастворный экстракт холодного отжима. Для дэба или «змейки» в джойнт.", en: "Solventless cold-cure rosin. Dab it or snake it in a joint." } },
-  { id: "h-kief", cat: "hash", name: "Kief Gold Dust", price: 350, unit: "г", art: { k: "kief", c: "#d9c48a" },
-    desc: { ru: "Сухая пыльца трихом. Посыпать сверху — классика.", en: "Dry-sift trichome dust. Sprinkle on top — classic." } },
+  { id: "h-bubble", cat: "hash", name: "Ice-o-lator 6★", price: 900, unit: "г", art: { k: "hash", c: "#c8a46a" }, ...ph("rosin-drop"),
+    desc: { ru: "Водный гаш full melt: на гвозде тает в прозрачную янтарную каплю, без копоти и золы.", en: "Full-melt bubble hash: on the nail it melts into a clear amber drop, no soot, no ash." } },
+  { id: "h-rosin", cat: "hash", name: "Live Rosin — Gelato", price: 1500, unit: "г", art: { k: "rosin", c: "#f2c14e" }, ...ph("rosin-amber"),
+    desc: { ru: "Безрастворный экстракт холодного отжима — тягучий янтарный джем с искрой. Для дэба или «змейки» в джойнт.", en: "Solventless cold-cure rosin — a sticky amber jam with sparkle. Dab it or snake it in a joint." } },
+  { id: "h-badder", cat: "hash", name: "Rosin Badder — Banana Kush", price: 1300, unit: "г", art: { k: "rosin", c: "#ffc93c" }, ...ph("rosin-gold"),
+    desc: { ru: "Розин, взбитый до крема: густой, как сливочное масло, легко берётся дэббером. Банановые терпены во всей красе.", en: "Rosin whipped into a cream: thick as butter, easy on the dabber. Banana terps in full bloom." } },
+  { id: "h-kief", cat: "hash", name: "Kief Gold Dust", price: 350, unit: "г", art: { k: "kief", c: "#d9c48a" }, ...ph("kief"),
+    desc: { ru: "Сухая пыльца трихом — золотой песок со дна гриндера. Посыпать сверху — классика.", en: "Dry-sift trichome dust — golden sand from the bottom of the grinder. Sprinkle on top — classic." } },
 
   // Съедобное
   { id: "e-brownie", cat: "edibles", name: "Space Brownie", price: 350, art: { k: "brownie" },
@@ -363,4 +399,13 @@ export const COMMUNITY = {
   "phangan-mango": { url: "https://www.leafly.com/strains/mango-kush", rating: 4.2, reviews: 1302, thc: 21, ref: "Mango Kush", feel: ["giggly", "hungry", "happy", "talkative"], neg: ["drymouth", "dryeyes", "dizzy"],
     flav: { ru: "манго, тропики, сладость", en: "mango, tropical, sweet" }, lineage: { ru: "Mango × Hindu Kush (наша местная линия)", en: "Mango × Hindu Kush (our local line)" },
     say: { ru: "Пахнет спелым манго с ноткой банана на кушевой базе. Весёлый, болтливый хай с жором.", en: "Ripe mango with a hint of banana on a kush base. Cheerful, chatty, munchy high." } },
+  "banana-kush": { url: "https://www.leafly.com/strains/banana-kush", rating: 4.3, reviews: 1295, thc: 21, feel: ["relaxed", "euphoric", "talkative"], neg: ["drymouth", "dryeyes", "headache"],
+    flav: { ru: "фрукты, тропики, сладость", en: "tree fruit, tropical, sweet" }, lineage: { ru: "Ghost OG × Skunk Haze · потомки: Strawberry Banana, Tropicana Banana", en: "Ghost OG × Skunk Haze · offspring: Strawberry Banana, Tropicana Banana" },
+    say: { ru: "Сладкий тропический банан с хвойным краем; хвалят за спокойный расслабон, после которого тянет болтать и творить.", en: "Sweet tropical banana with a piney edge; praised for calm relaxation that still leaves you chatty and creative." } },
+  "blackberry-kush": { url: "https://www.leafly.com/strains/blackberry-kush", rating: 4.2, reviews: 2068, thc: 17, feel: ["sleepy", "relaxed", "hungry"], neg: ["drymouth", "dryeyes", "headache"],
+    flav: { ru: "ягоды, сладость, земля", en: "berry, sweet, earthy" }, lineage: { ru: "Blackberry × Afghani", en: "Blackberry × Afghani" },
+    say: { ru: "Ягоды с гашишно-топливным оттенком и мощное тело — берут для сна и когда всё ноет.", en: "Berries with a hashy, fuel-like edge and a strong body high — people pick it for sleep and aches." } },
+  "white-widow-x-og-kush": { url: "https://www.leafly.com/strains/white-widow", rating: 4.3, reviews: 4664, thc: 15, ref: "White Widow", feel: ["euphoric", "uplifted", "talkative"], neg: ["drymouth", "dryeyes", "dizzy"],
+    flav: { ru: "земля, дерево, цветы", en: "earthy, woody, flowery" }, lineage: { ru: "White Widow (южноамериканская сатива × южноиндийская индика, Нидерланды 90-х) × OG Kush", en: "White Widow (South American sativa × South Indian indica, 90s Netherlands) × OG Kush" },
+    say: { ru: "У White Widow ценят быструю волну эйфории и энергии, болтливость и креатив; OG в кроссе добавляет тела.", en: "White Widow is loved for a quick rush of euphoria and energy, chattiness and creativity; the OG side adds body." } },
 };

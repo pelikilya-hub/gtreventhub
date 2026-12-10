@@ -153,7 +153,7 @@ function buildMenu() {
   emit("menu:rendered", M);
 }
 function card(it) {
-  const b = el("button", { class: "card" });
+  const b = el("button", { class: "card" + (it.photo ? " has-ph" : ""), "data-id": it.id });
   b.style.setProperty("--glow", glowOf(it));
   const art = el("div", { class: "art" });
   art.appendChild(artCanvas(it, 360));
@@ -273,11 +273,17 @@ function closeSheet() {
 }
 
 // ——— макро ———
-const M = { it: null, S: 0, cx: 0, cy: 0, lamp: "studio", snap: null, pointers: new Map(), raf: 0, timer: 0 };
-function openMacro(it) {
+// mode: "proc" — процедурная шишка с бесконечным зумом; "photo" — живое фото
+// (photoFull) с зумом до разрешения снимка, рисует api.drawPhoto из photos.js.
+const M = { it: null, S: 0, cx: 0, cy: 0, lamp: "studio", snap: null, pointers: new Map(), raf: 0, timer: 0, mode: "proc", img: null };
+function openMacro(it, opts = {}) {
   M.it = it;
+  M.mode = it.photoFull && opts.mode !== "proc" && api.drawPhoto ? "photo" : "proc";
+  M.img = null; M.snap = null;
+  cancelAnimationFrame(M.anim); clearTimeout(M.introT); clearTimeout(M.timer);
   const box = $("#macro");
   box.classList.add("on");
+  box.dataset.mode = M.mode;
   document.body.classList.add("lock");
   const cv = $("#macroCv");
   const dpr = Math.min(2, devicePixelRatio || 1);
@@ -285,21 +291,52 @@ function openMacro(it) {
   M.w = innerWidth; M.h = innerHeight;
   cv.width = Math.round(M.w * dpr); cv.height = Math.round(M.h * dpr);
   M.S0 = Math.min(M.w, M.h) * 0.82;
+  M.minS = M.S0 * 0.8; M.maxS = M.S0 * 16;
   M.S = M.S0; M.cx = M.w / 2; M.cy = M.h * 0.48;
   $("#mTitle").textContent = it.name;
   $("#mLamps").innerHTML = ["studio", "uv", "sun"].map((l) => `<button class="chip${l === M.lamp ? " on" : ""}" data-l="${l}">${T("lamps")[l]}</button>`).join("");
   $("#mLamps").querySelectorAll("[data-l]").forEach((b) => (b.onclick = () => { M.lamp = b.dataset.l; $("#mLamps").querySelectorAll(".chip").forEach((x) => x.classList.toggle("on", x === b)); fullRender(); buzz(); }));
-  const amb = it.bud.amber, clear = 0.18, cloudy = Math.max(0, 1 - amb - clear);
-  $("#mTri").innerHTML = T("tri").map((n, i) => `<span>● ${n} <b>${Math.round([clear, cloudy, amb][i] * 100)}%</b></span>`).join("");
+  const amb = it.bud?.amber ?? 0, clear = 0.18, cloudy = Math.max(0, 1 - amb - clear);
+  $("#mTri").innerHTML = it.bud ? T("tri").map((n, i) => `<span>● ${n} <b>${Math.round([clear, cloudy, amb][i] * 100)}%</b></span>`).join("") : "";
   const h = $("#mHelp"); h.textContent = T("help"); h.style.opacity = 1; setTimeout(() => (h.style.opacity = 0), 3500);
+  emit("macro:open", { item: it, mode: M.mode });
+  if (M.mode === "photo") {
+    const g = cv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#050307"; g.fillRect(0, 0, cv.width, cv.height);
+    api.loadPhoto(it.photoFull).then((img) => {
+      if (M.it !== it || M.mode !== "photo" || !box.classList.contains("on")) return;
+      M.img = img;
+      M.ar = img.naturalWidth / img.naturalHeight;
+      M.S0 = Math.min(M.h, M.w / M.ar);  // «contain»
+      M.minS = M.S0 * 0.9; M.maxS = Math.max(M.S0 * 3, (img.naturalHeight / dpr) * 3);
+      M.S = M.S0; M.cx = M.w / 2; M.cy = M.h / 2;
+      fullRender();
+      emit("macro:ready", { item: it, mode: M.mode });
+      const tS = Math.min(M.maxS, Math.max(M.S0 * 1.3, Math.max(M.h, M.w / M.ar) * 0.86));
+      M.introT = setTimeout(() => animateTo({ S: tS, cx: M.w / 2, cy: M.h * 0.47 }, 1400), 250);
+    }, () => { if (M.it === it) openMacro(it, { mode: "proc" }); });
+    return;
+  }
   fullRender();
+  emit("macro:ready", { item: it, mode: M.mode });
   // интро-наезд камеры
   const target = { S: M.S0 * 2.6, cx: M.w / 2 + 0.05 * M.S0 * 2.6, cy: M.h * 0.48 + 0.08 * M.S0 * 2.6 };
-  setTimeout(() => animateTo(target, 1400), 350);
+  M.introT = setTimeout(() => animateTo(target, 1400), 350);
 }
-function closeMacro() { $("#macro").classList.remove("on"); cancelAnimationFrame(M.anim); if (!$("#sheet").classList.contains("on")) document.body.classList.remove("lock"); }
+function closeMacro() { $("#macro").classList.remove("on"); cancelAnimationFrame(M.anim); clearTimeout(M.introT); if (!$("#sheet").classList.contains("on")) document.body.classList.remove("lock"); emit("macro:close"); }
+// фото не уезжает за край экрана
+function clampPhoto() {
+  const hw = (M.S * M.ar) / 2, hh = M.S / 2;
+  M.cx = 2 * hw >= M.w ? Math.min(hw, Math.max(M.w - hw, M.cx)) : Math.min(M.w - hw, Math.max(hw, M.cx));
+  M.cy = 2 * hh >= M.h ? Math.min(hh, Math.max(M.h - hh, M.cy)) : Math.min(M.h - hh, Math.max(hh, M.cy));
+}
 function fullRender() {
   const cv = $("#macroCv"), g = cv.getContext("2d");
+  if (M.mode === "photo") {
+    if (!M.img) return;
+    clampPhoto();
+    api.drawPhoto(g, M.img, { cx: M.cx, cy: M.cy, S: M.S, dpr: M.dpr, lamp: M.lamp, hq: true });
+    return updHud();
+  }
   const off = document.createElement("canvas");
   off.width = cv.width; off.height = cv.height;
   const o = off.getContext("2d");
@@ -324,6 +361,16 @@ function bokeh(o, w, h) {
 }
 function quickDraw() {
   const cv = $("#macroCv"), g = cv.getContext("2d"), s = M.snap;
+  if (M.mode === "photo") {
+    // фото дешёвое: во время жеста рисуем прямо из исходника, без блума
+    if (!M.img) return;
+    clampPhoto();
+    api.drawPhoto(g, M.img, { cx: M.cx, cy: M.cy, S: M.S, dpr: M.dpr, lamp: M.lamp, hq: false });
+    updHud();
+    clearTimeout(M.timer);
+    M.timer = setTimeout(fullRender, 160);
+    return;
+  }
   if (!s) return;
   const k = M.S / s.S;
   const d = M.dpr;
@@ -337,11 +384,13 @@ function quickDraw() {
 }
 function updHud() {
   const z = M.S / M.S0;
-  $("#mZoom").textContent = `×${z.toFixed(1)} · ${z > 6 ? "trichome view" : z > 2.5 ? "100mm macro" : "50mm"}`;
-  $("#mRange").value = Math.log(z / 0.8) / Math.log(16 / 0.8);
+  const ph = M.mode === "photo";
+  $("#mZoom").textContent = `×${z.toFixed(1)} · ${ph ? T("phHud") || "photo" : z > 6 ? "trichome view" : z > 2.5 ? "100mm macro" : "50mm"}`;
+  $("#mRange").value = Math.log(M.S / M.minS) / Math.log(M.maxS / M.minS);
+  emit("macro:zoom", { z, mode: M.mode, atMax: M.S >= M.maxS * 0.97 });
 }
 function zoomAt(px, py, f) {
-  const nS = Math.max(M.S0 * 0.8, Math.min(M.S0 * 16, M.S * f));
+  const nS = Math.max(M.minS, Math.min(M.maxS, M.S * f));
   const k = nS / M.S;
   M.cx = px - (px - M.cx) * k; M.cy = py - (py - M.cy) * k; M.S = nS;
   quickDraw();
@@ -369,7 +418,7 @@ function bindMacro() {
     if (M.pointers.size === 2) { const [a, b] = [...M.pointers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; }
     const now = performance.now();
     if (now - lastTap < 280 && M.pointers.size === 1) {
-      const f = M.S / M.S0 > 6 ? M.S0 / M.S : 4;
+      const f = M.mode === "photo" ? (M.S / M.S0 > 2.2 ? M.S0 / M.S : Math.min(2.5, M.maxS / M.S)) : M.S / M.S0 > 6 ? M.S0 / M.S : 4;
       const nS = M.S * f, k = f;
       animateTo({ S: nS, cx: e.clientX - (e.clientX - M.cx) * k, cy: e.clientY - (e.clientY - M.cy) * k }, 500);
     }
@@ -390,8 +439,8 @@ function bindMacro() {
   const up = (e) => { M.pointers.delete(e.pointerId); if (M.pointers.size < 2) pinch = null; };
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
   $("#mRange").addEventListener("input", (e) => {
-    const z = 0.8 * Math.pow(16 / 0.8, +e.target.value);
-    zoomAt(M.w / 2, M.h / 2, (M.S0 * z) / M.S);
+    const nS = M.minS * Math.pow(M.maxS / M.minS, +e.target.value);
+    zoomAt(M.w / 2, M.h / 2, nS / M.S);
   });
   addEventListener("keydown", (e) => { if (e.key === "Escape") { if ($("#macro").classList.contains("on")) closeMacro(); else if ($("#stage").classList.contains("on")) closeStage(); else closeSheet(); } });
 }

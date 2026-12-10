@@ -520,7 +520,7 @@ export class Flower {
   }
 
   // ——— per-frame ———
-  // st: {t, time, grinderM (Float32Array16 world matrix of grinder body), showChamber, squeeze, phi, beta, alpha, zc, packDu, compress, coreLift}
+  // st: {t, time, grinderM (Float32Array16 world matrix of grinder body), showChamber, squeeze, phi, beta, alpha, zc, packDu, compress, coreLift, burnX}
   update(st) {
     const J = this.J, P = this.P, N = this.N, t = st.t;
     const M = st.grinderM;
@@ -602,6 +602,7 @@ export class Flower {
           ao = lerp(ao, this.ao[i * 2 + 1], k);
         }
       }
+      if (x > st.burnX) sc = 0; // burnt: past the ember, under the ash
       const mi = this.slot[i * 2], j = this.slot[i * 2 + 1];
       const m = meshes[mi];
       composeInto(m.instanceMatrix.array, j * 16, x, y, z, qx, qy, qz, qw, p.sx * sc, p.sy * sc, p.sz * sc);

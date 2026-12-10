@@ -149,13 +149,14 @@ export class RollScene3D {
     const cone = sp.method === "cone" || sp.method === "spliff";
     const r1 = cone ? Rr * 1.18 : Rr;
     const Lf = 18;
-    const J = (this.J = { L, Lf, paper, paperY: 0.3 });
+    const J = (this.J = { L, Lf, paper, paperY: 0.3, tail: 0 });
     // crutch first: its rolled radius decides the cone's narrow end
     J.x0 = -L / 2;
     const tmpCrutch = createCrutch(J, cardTexture());
     const rc = tmpCrutch.rOuter + 0.05;
     const rStart = cone ? rc + 0.12 : Math.max(rc + 0.12, Rr);
-    J.uMix0 = Lf + 0.3; J.uMix1 = L - 5.5; J.uTw0 = J.uMix1 - 3.2;
+    J.uMix0 = Lf + 0.3; J.uMix1 = L - 7.5; J.uTw0 = J.uMix1 - 3.2; // ~1 cm of empty paper for the twist (the pack sinks the mix ~3.5 mm)
+    J.rRope = 0.85 + Rr * 0.06; // twisted tail radius
     J.rho = (u) => (u <= Lf ? rc : u <= J.uMix0 ? lerp(rc, rStart, (u - Lf) / 0.3) : lerp(rStart, r1, Math.pow(clamp((u - J.uMix0) / (J.uMix1 - J.uMix0), 0, 1.15), 0.95)));
     J.rhoPaper = (u) => J.rho(Math.min(u, J.uMix1 + 3)) + 0.06;
     J.Wp = clamp(2 * Math.PI * (r1 + 0.1) * 1.24, 44, 60);
@@ -171,6 +172,7 @@ export class RollScene3D {
     const r = this.c.getBoundingClientRect();
     const portrait = (this.portrait = r.height >= r.width * 0.95);
     J.zAxis = portrait ? 4 : 2;
+    this.finYaw = portrait ? 0.36 : 0.2; // finished joint: a gentle diagonal (more of it in a tall frame)
     const gz = J.zAxis - (J.Wp - J.vt(0)) - GR.R - 9;
     this.layout = portrait
       ? { g: [6, gz], lidExit: [-90, -60], exitTo: [10, gz - 90], box: [-60, 60, gz - GR.R - 6, J.zAxis + J.vt(L) + 2] }
@@ -293,6 +295,37 @@ export class RollScene3D {
     disc.rotation.y = Math.PI / 2;
     disc.visible = false;
     this.root.add(disc);
+    // ash column: grows past the burning ring while it smoulders; flickAsh() knocks it off
+    const prof = [[0, 0], [1.02, 0], [1.04, 0.35], [1.0, 0.72], [0.93, 0.88], [0.72, 0.97], [0.38, 1], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y));
+    const ashMat = new THREE.MeshStandardMaterial({ color: 0x9a958d, roughness: 1, metalness: 0 });
+    this.ashU = { uHeat: mat.uniforms.uHeat, uLen: { value: 1 }, uTime: this.U.uTime };
+    ashMat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.ashU);
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vAUv;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvAUv = uv;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", `#include <common>
+          varying vec2 vAUv; uniform float uHeat, uLen, uTime;
+          float ah(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`)
+        .replace("#include <map_fragment>", `#include <map_fragment>
+          float mm = vAUv.y * uLen;
+          float ring = smoothstep(0.55, 1.0, sin(mm * 4.2 + ah(floor(vec2(vAUv.x * 30.0, mm * 3.0))) * 1.5));
+          diffuseColor.rgb *= (0.78 + 0.4 * ah(floor(vec2(vAUv.x * 90.0, mm * 9.0)))) * (1.0 - 0.32 * ring) * mix(1.12, 0.8, vAUv.y);`)
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+          float base = exp(-mm / 0.55) * uHeat * (0.8 + 0.2 * sin(uTime * 11.0 + vAUv.x * 40.0));
+          totalEmissiveRadiance += vec3(1.0, 0.3, 0.05) * base * 2.2;`);
+    };
+    ashMat.customProgramCacheKey = () => "ash-v1";
+    const ash = (this.ash = new THREE.Mesh(new THREE.LatheGeometry(prof, 28), ashMat));
+    ash.rotation.z = -Math.PI / 2; // lathe +Y → +X (along the joint)
+    ash.castShadow = true; ash.receiveShadow = true; ash.visible = false;
+    this.root.add(ash);
+    const NF = (this.flakeN = 26);
+    const fm = (this.flakes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x6f6b66, roughness: 1, flatShading: true }), NF));
+    fm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    fm.castShadow = true; fm.receiveShadow = true; fm.frustumCulled = false; fm.visible = false;
+    this.flakeP = new Float32Array(NF * 7); // x y z vx vy vz size
+    this.flakeL = new Float32Array(NF).fill(-1);
+    this.scene.add(fm);
     const glow = (this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softSprite(), color: 0xff6a1e, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })));
     glow.scale.set(16, 16, 1);
     this.scene.add(glow);
@@ -443,8 +476,30 @@ export class RollScene3D {
     if (this.lightT != null && this.lightT < 0.84) this.lightT = 0.84;
     if (this.puffT == null || this.puffT > 1.3) { this.puffT = 0; this.cue("puff", { dur: 1.1 }); }
   }
-  canFlick() { return false; }
-  flickAsh() { return false; }
+  canFlick() { return this.done && this.ignited && this.ashK > 0.24; }
+  flickAsh() {
+    if (!this.canFlick()) return false;
+    // the column breaks off and crumbles onto the counter (knock: see rootAt)
+    const J = this.J, u = this.burnFront ?? J.L, r = J.rho(Math.min(u, J.uMix1));
+    const at = this._fa || (this._fa = new THREE.Vector3()), tmp = this._fb || (this._fb = new THREE.Vector3());
+    const n = Math.min(this.flakeN, Math.round((this.calm ? 6 : 12) + this.ashK * 8));
+    for (let k = 0, i = 0; i < this.flakeN && k < n; i++) {
+      if (this.flakeL[i] >= 0 && k < n - 4) continue; // reuse settled flakes last
+      const f = Math.random();
+      this.tipLocal(at, this.ashLen * f + 0.2);
+      at.y += (Math.random() - 0.5) * r; at.z += (Math.random() - 0.5) * r;
+      at.applyMatrix4(this.root.matrix);
+      const o = i * 7;
+      tmp.set(14 + Math.random() * 26, 4 + Math.random() * 10, (Math.random() - 0.5) * 22).applyAxisAngle(this._yAx || (this._yAx = new THREE.Vector3(0, 1, 0)), this.finYaw);
+      this.flakeP.set([at.x, at.y, at.z, tmp.x, tmp.y, tmp.z, r * (0.12 + Math.random() * 0.22) * (0.6 + Math.min(1, this.ashK) * 0.6)], o);
+      this.flakeL[i] = 0; k++;
+    }
+    this.flakes.visible = true;
+    this.ashK = 0.1;
+    this.flickT = 0;
+    this.cue("ash");
+    return true;
+  }
   // lighter rendering for slow devices: fewer pixels, a smaller shadow map, no fine crumbs
   setQuality(q) {
     if (q >= this.quality) return;
@@ -476,7 +531,34 @@ export class RollScene3D {
   // test hook: freeze the timeline at t (screenshots)
   seek(t) { this.frozen = t; if (this.ready) { this.t = t; while (this.cueI < this.cues.length && this.cues[this.cueI][0] <= t) this.cueI++; } }
 
-  // ——— camera: static 3/4 view; fit the action box into the calm central band ———
+  // ——— camera: a product-video 3/4 view that follows the action ———
+  // Five shots (grinder + paper, paper while filling, rolling, the lifted joint, the finished joint);
+  // each is fitted into the calm band between the title and the bottom strip on resize, and the
+  // camera eases between them at phase changes (reduced motion: straight cuts).
+  shotList(portrait) {
+    const J = this.J, L = this.layout, V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const box = (x0, x1, z0, z1, y1) => { const p = []; for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [0, y1]) p.push(V(x, y, z)); return p; };
+    const zIn = J.zAxis + J.vt(0), zOut = J.zAxis - (J.Wp - J.vt(0)), zc = J.zAxis - J.D;
+    const R1 = J.rho(J.uMix1);
+    // joint points in root space at time t (the root moves during lift / lay)
+    const jointPts = (t, pad) => {
+      const M = this._mS || (this._mS = new THREE.Matrix4());
+      this.rootAt(t, M);
+      const pts = [];
+      for (const [u, r] of [[0, J.rho(0)], [J.L * 0.5, J.rho(J.L * 0.5)], [J.L + J.tail, R1 * 0.6]]) for (const dy of [-1, 1]) for (const dz of [-1, 1]) pts.push(V(J.x0 + u, J.rho(Math.min(u, J.uMix1)) + dy * (r + pad), zc + dz * (r + pad)).applyMatrix4(M));
+      for (const p of pts.slice()) pts.push(V(p.x, 0, p.z)); // its contact shadow on the counter
+      return pts;
+    };
+    const deg = Math.PI / 180;
+    const fw = portrait ? [0.92, 0.8, 0.8, 0.8, 0.78] : [0.9, 0.62, 0.6, 0.5, 0.54];
+    return [
+      { t: 0, pts: box(L.box[0], L.box[1], L.box[2], L.box[3], portrait ? 34 : 40), el: 61 * deg, az: -9 * deg, fw: fw[0], ty: 6 },
+      { t: 4.5, pts: box(J.x0 - 2, J.x0 + J.L + 2, zOut - 1, zIn + 1, portrait ? 18 : 30), el: 60 * deg, az: -8 * deg, fw: fw[1], ty: 4 },
+      { t: 8.6, pts: box(J.x0 - 2, J.x0 + J.L + 3, zc - J.rhoMean * 2, zIn - 4, 14), el: 57 * deg, az: -8 * deg, fw: fw[2], ty: 3 },
+      { t: 11.7, pts: jointPts(11.7, 3), el: 52 * deg, az: -10 * deg, fw: fw[3], ty: 12 },
+      { t: TL.lay[1] + 0.01, pts: jointPts(TL.lay[1] + 0.01, 2.5), el: 50 * deg, az: -11 * deg, fw: fw[4], ty: 2 },
+    ];
+  }
   fitCamera() {
     const cam = this.camera, W = this.W, H = this.H;
     const portrait = H >= W * 0.95;
@@ -484,45 +566,87 @@ export class RollScene3D {
     cam.aspect = W / H;
     cam.clearViewOffset();
     cam.updateProjectionMatrix();
-    const [x0, x1, z0, z1] = this.layout.box;
-    const el = (61 * Math.PI) / 180, az = (-9 * Math.PI) / 180;
-    const tgt = new THREE.Vector3((x0 + x1) / 2, 6, (z0 + z1) / 2);
-    const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-    const top = clamp(this.inset ? +this.inset() || 0 : H * 0.15, H * 0.08, H * 0.4) + H * 0.02;
-    const bot = H - clamp(this.insetBottom ? +this.insetBottom() || 0 : H * 0.2, 0, H * 0.4) - H * 0.01;
-    const availH = ((bot - top) / H) * 2, availW = 2 * 0.94;
-    const corners = [];
-    for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [0, portrait ? 34 : 40]) corners.push(new THREE.Vector3(x, y, z));
-    const v = new THREE.Vector3();
-    const measure = (d) => {
-      cam.position.copy(tgt).addScaledVector(dir, d);
-      cam.lookAt(tgt);
-      cam.updateMatrixWorld();
-      let a = Infinity, b = -Infinity, c = Infinity, e = -Infinity;
-      for (const p of corners) { v.copy(p).project(cam); a = Math.min(a, v.x); b = Math.max(b, v.x); c = Math.min(c, v.y); e = Math.max(e, v.y); }
-      return [a, b, c, e];
-    };
     // debug/test hook: explicit camera (pos x,y,z, target x,y,z, fov) — used for close-up checks
     const ov = typeof window !== "undefined" && window.__camOverride;
     if (ov) {
       cam.fov = ov[6] || 20; cam.position.set(ov[0], ov[1], ov[2]); cam.lookAt(ov[3], ov[4], ov[5]);
       cam.near = 5; cam.far = 3000; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-      this.camDist = cam.position.distanceTo(tgt); this.scene.fog.near = 2000; this.scene.fog.far = 4000;
+      this.camDist = cam.position.length(); this.scene.fog.near = 2000; this.scene.fog.far = 4000;
+      this.shots = null;
       return;
     }
-    let lo = 50, hi = 5000;
-    for (let i = 0; i < 40; i++) {
-      const mid = (lo + hi) / 2, [a, b, c, e] = measure(mid);
-      if (b - a <= availW && e - c <= availH) hi = mid; else lo = mid;
+    const top = clamp(this.inset ? +this.inset() || 0 : H * 0.15, H * 0.08, H * 0.4) + H * 0.02;
+    const bot = H - clamp(this.insetBottom ? +this.insetBottom() || 0 : H * 0.2, 0, H * 0.4) - H * 0.01;
+    const v = new THREE.Vector3(), tgt = new THREE.Vector3(), dir = new THREE.Vector3();
+    const fit = (s) => {
+      // aim at the centre of the shot's points, then find the distance where they fit the band
+      tgt.set(0, 0, 0);
+      for (const p of s.pts) tgt.add(p);
+      tgt.divideScalar(s.pts.length); tgt.y = s.ty;
+      dir.set(Math.sin(s.az) * Math.cos(s.el), Math.sin(s.el), Math.cos(s.az) * Math.cos(s.el));
+      const measure = (d) => {
+        cam.position.copy(tgt).addScaledVector(dir, d);
+        cam.lookAt(tgt);
+        cam.updateMatrixWorld();
+        let a = Infinity, b = -Infinity, c = Infinity, e = -Infinity;
+        for (const p of s.pts) { v.copy(p).project(cam); a = Math.min(a, v.x); b = Math.max(b, v.x); c = Math.min(c, v.y); e = Math.max(e, v.y); }
+        return [a, b, c, e];
+      };
+      const availH = ((bot - top) / H) * 2 * 0.94, availW = 2 * s.fw;
+      let lo = 40, hi = 5000;
+      for (let i = 0; i < 36; i++) {
+        const mid = (lo + hi) / 2, [a, b, c, e] = measure(mid);
+        if (b - a <= availW && e - c <= availH) hi = mid; else lo = mid;
+      }
+      const [a, b, c, e] = measure(hi);
+      // lens shift (in NDC, so it survives a resize blend): the shot sits mid-band, centred
+      const wantY = 1 - (top + bot) / H;
+      return { x: tgt.x, y: tgt.y, z: tgt.z, d: hi, el: s.el, az: s.az, ox: (a + b) / 2, oy: wantY - (c + e) / 2 };
+    };
+    const M0 = this.root.matrix.clone();
+    this.shots = this.shotList(portrait).map((s) => ({ t: s.t, ...fit(s) }));
+    this.root.matrix.copy(M0);
+    // resized mid-scene (result panel, rotation): glide from the old view instead of jumping
+    this.camFrom = this.camCur && !this.calm && this.ready ? { ...this.camCur } : null;
+    this.camBlend = 0;
+    this.applyCamera(this.ready ? this.t : 0, 0);
+  }
+  // shot blend at timeline t: [from, to, k]
+  shotAt(t) {
+    const S = this.shots, X = [[3.3, 4.0], [6.7, 7.4], [10.6, 11.3], [12.7, TL.lay[1]]];
+    if (this.done) return S[4];
+    let i = 0, k = 0;
+    for (let j = 0; j < X.length; j++) {
+      if (t >= X[j][1]) { i = j + 1; continue; }
+      if (t > X[j][0]) { i = j; k = easeInOut((t - X[j][0]) / (X[j][1] - X[j][0])); }
+      break;
     }
-    const [a, b, c, e] = measure(hi);
-    this.camDist = hi;
-    // lens shift so the action band sits between the title and the result panel
-    const wantY = 1 - ((top + bot) / H), haveY = (c + e) / 2, haveX = (a + b) / 2;
-    cam.setViewOffset(W, H, (haveX * W) / 2, ((wantY - haveY) * -H) / 2 * -1, W, H);
-    cam.near = Math.max(10, hi * 0.3); cam.far = hi * 4;
+    if (this.calm) k = k < 0.5 ? 0 : 1;
+    if (k <= 0 || i >= S.length - 1) return S[Math.min(i, S.length - 1)];
+    return mixShot(S[i], S[i + 1], k, this._mix || (this._mix = {}));
+  }
+  applyCamera(t, dt) {
+    if (!this.shots) return;
+    let s = this.shotAt(t);
+    if (this.camFrom) {
+      this.camBlend = Math.min(1, this.camBlend + dt / 0.45);
+      s = mixShot(this.camFrom, s, smooth(this.camBlend), this._mix2 || (this._mix2 = {}));
+      if (this.camBlend >= 1) this.camFrom = null;
+    }
+    const cam = this.camera, W = this.W, H = this.H;
+    const tgt = this._ctgt || (this._ctgt = new THREE.Vector3());
+    tgt.set(s.x, s.y, s.z);
+    cam.position.set(tgt.x + Math.sin(s.az) * Math.cos(s.el) * s.d, tgt.y + Math.sin(s.el) * s.d, tgt.z + Math.cos(s.az) * Math.cos(s.el) * s.d);
+    cam.lookAt(tgt);
+    cam.setViewOffset(W, H, (s.ox * W) / 2, (s.oy * H) / 2, W, H);
+    cam.near = Math.max(8, s.d * 0.3); cam.far = s.d * 4;
     cam.updateProjectionMatrix();
-    this.scene.fog.near = hi * 1.15; this.scene.fog.far = hi * 2.4;
+    cam.updateMatrixWorld();
+    this.camDist = s.d;
+    this.scene.fog.near = s.d * 1.15; this.scene.fog.far = s.d * 2.4;
+    if (this.counterShader) this.counterShader.uniforms.uFocus.value.set(s.x, 0, s.z);
+    this.camCur = this.camCur || {};
+    Object.assign(this.camCur, s);
   }
 
   // test hook: deterministic stepping for frame-by-frame video capture (loop only re-renders)
@@ -628,7 +752,7 @@ export class RollScene3D {
     const ps = {
       dropY: 24 * (1 - easeOut(pd)) * (pd < 1 ? 1 : 0), wob: pd < 1 ? 0.9 * (1 - pd) : 0, time: this.time,
       phiN: phiMax, phiF: phiMax * (1 - smooth(seg(t, TL.tuck[0], TL.tuck[1] - 0.1))),
-      beta, tuck, rollP, zc, twist: smooth(seg(t, TL.twist[0], TL.twist[1])), flat: lerp(1, 0.35, taco),
+      beta, tuck, rollP, zc, twist: smooth(seg(t, TL.twist[0], TL.twist[1])), flat: lerp(1, 0.35, taco), seam: smooth(seg(t, TL.seal[0], TL.seal[1])),
     };
     deformPaper(this.paper, J, ps);
     this.paper.mesh.visible = t >= TL.paper[0];
@@ -653,11 +777,12 @@ export class RollScene3D {
       for (const u of TAPS) taps += smooth((tp - u + 0.04) / 0.08);
       this.flower.update({
         t, grinderM: G.body.matrix.elements, showChamber: t > TL.open[0] + 0.05,
-        squeeze, phi: phiMax, beta, alpha, zc, packDu: 1.15 * taps, compress: 0.86, coreLift: 0.0,
+        squeeze, phi: phiMax, beta, alpha, zc, packDu: 1.15 * taps, compress: 0.86, coreLift: 0.0, burnX: this.burnFront != null ? J.x0 + this.burnFront - 0.25 : 1e9,
       });
     }
     // ——— lift, pack, twist, lay down (joint root) ———
     this.updateRoot(t);
+    this.applyCamera(t, dt);
     // ——— pen ———
     const tp = seg(t, TL.pack[0], TL.pack[1]);
     this.pen.visible = tp > 0 && tp < 1;
@@ -683,9 +808,14 @@ export class RollScene3D {
   }
 
   updateRoot(t) {
-    const J = this.J, M = this.root.matrix;
+    this.rootK = this.rootAt(t, this.root.matrix);
+    this.root.matrixWorldNeedsUpdate = true;
+  }
+  // joint root transform at timeline t (pure: also used to frame the camera shots)
+  rootAt(t, M) {
+    const J = this.J;
     const l2 = seg(t, TL.lift2[0], TL.lift2[1]);
-    if (l2 <= 0) { M.identity(); this.root.matrixWorldNeedsUpdate = true; this.rootK = 0; return; }
+    if (l2 <= 0) { M.identity(); return 0; }
     const zc = J.zAxis - J.D;
     const piv = (this._piv || (this._piv = new THREE.Vector3())).set(J.x0 + J.L / 2, J.rho(J.L / 2), zc);
     const C0 = (this._c0 || (this._c0 = new THREE.Vector3())).set(J.x0, J.rho(0), zc);
@@ -698,27 +828,27 @@ export class RollScene3D {
     for (const u of TAPS) { const d = (tp - u) / 0.06; if (d > -1 && d < 1) pulse = Math.max(pulse, 1 - Math.abs(d)); }
     // seam reveal: roll about the cone axis; a little "twisting" spin while the tip is twisted
     const gamma = -2.25 * kL - 0.32 * Math.sin(tw * Math.PI);
-    const pitch = lerp(0.62 * kL, 0, lay), yaw = lerp(-0.12 * kL, 0.36, lay);
-    const box = this.layout.box;
-    const fx = (box[0] + box[1]) / 2 + (this.portrait ? 0 : 20), fz = (box[2] + box[3]) / 2 + (this.portrait ? 6 : 4);
+    const pitch = lerp(0.62 * kL, 0, lay), yaw = lerp(-0.12 * kL, this.finYaw, lay);
     const hover = (this._hov || (this._hov = new THREE.Vector3())).set(piv.x + 4, piv.y + 26, piv.z + 8);
     const P = (this._P || (this._P = new THREE.Vector3())).lerpVectors(piv, hover, kL);
-    const fin = (this._fin || (this._fin = new THREE.Vector3())).set(fx, piv.y, fz);
+    // laid back down where it was rolled, a little closer to the camera
+    const fin = (this._fin || (this._fin = new THREE.Vector3())).set(piv.x + 2, piv.y, piv.z + 6);
     P.lerp(fin, lay);
     if (lay > 0.85) P.y += Math.sin((lay - 0.85) / 0.15 * Math.PI) * 0.8;
-    // tap jolt along the axis
+    // tap jolt along the axis; a small knock when the ash is flicked
     const ax = Math.cos(pitch), ay = Math.sin(pitch);
     P.x -= ax * pulse * 0.7; P.y -= ay * pulse * 0.7;
+    let knock = 0;
+    if (this.flickT != null && this.flickT < 0.35) knock = Math.sin((this.flickT / 0.35) * Math.PI) * (1 - this.flickT / 0.35);
     const m1 = this._m1 || (this._m1 = new THREE.Matrix4()), m2 = this._m2 || (this._m2 = new THREE.Matrix4()), m3 = this._m3 || (this._m3 = new THREE.Matrix4());
     // M = T(P) * Ry(yaw) * Rz(pitch) * T(-piv) * T(C0) * R(axis, gamma) * T(-C0)
-    M.makeTranslation(P.x, P.y, P.z);
+    M.makeTranslation(P.x, P.y + knock * 1.2, P.z);
     m1.makeRotationY(yaw); M.multiply(m1);
-    m1.makeRotationZ(pitch); M.multiply(m1);
+    m1.makeRotationZ(pitch + knock * 0.05); M.multiply(m1);
     m1.makeTranslation(-piv.x + C0.x, -piv.y + C0.y, -piv.z + C0.z); M.multiply(m1);
     m2.makeRotationAxis(axis, gamma); M.multiply(m2);
     m3.makeTranslation(-C0.x, -C0.y, -C0.z); M.multiply(m3);
-    this.root.matrixWorldNeedsUpdate = true;
-    this.rootK = kL;
+    return kL;
   }
 
   tipLocal(out, du = 0) {
@@ -731,7 +861,7 @@ export class RollScene3D {
     return { x: ((v.x + 1) / 2) * this.W, y: ((1 - v.y) / 2) * this.H };
   }
   tipPos() { return this.screenOf(this.tipLocal(this._tp2 || (this._tp2 = new THREE.Vector3()), 0.5)); }
-  hintPos() { const J = this.J; return this.screenOf(this.tipLocal(this._tp2 || (this._tp2 = new THREE.Vector3()), J.rho(J.uMix1) * 1.1 + (J.L - J.uMix1) * 0.2)); }
+  hintPos() { const J = this.J; return this.screenOf(this.tipLocal(this._tp2 || (this._tp2 = new THREE.Vector3()), 0.6)); }
 
   updateFire(t, dt) {
     const J = this.J, U = this.U;
@@ -741,11 +871,14 @@ export class RollScene3D {
       const cross = (x) => p < x && this.lightT >= x;
       if (cross(0.3)) this.cue("flint");
       if (cross(0.36)) this.cue("flame");
-      if (cross(0.85)) { this.ignited = true; this.cue("catch"); }
+      if (cross(0.85)) { this.ignited = true; this.ashK = Math.max(this.ashK, 0.16); this.cue("catch"); }
       if (this.lightT > 1.6) this.lightT = null;
     }
     const inhale = this.puffT != null && this.puffT < 1.1;
     this.puff = inhale ? Math.min(1, this.puff + dt * 3.5) : Math.max(0, this.puff - dt * 1.4);
+    // ash length in joint radii, as in the 2D scene: a puff adds ~0.24, idle smoulder a little
+    if (this.ignited) this.ashK = Math.min(1.9, this.ashK + dt * (inhale ? 0.22 : 0.012));
+    if (this.flickT != null) { this.flickT += dt; if (this.flickT > 0.45) this.flickT = null; }
     if (this.puffT != null) { this.puffT += dt; if (this.puffT > 2.2) this.puffT = null; }
     // burn front: the twist burns off fast, then a slow smoulder (faster while puffing)
     if (this.ignited) {
@@ -758,18 +891,51 @@ export class RollScene3D {
     }
     // flame of an (off-screen) lighter licking the tip before it catches
     const fl = this.lightT != null ? clamp((this.lightT - 0.36) / 0.08, 0, 1) * (1 - clamp((this.lightT - 0.95) / 0.2, 0, 1)) : 0;
-    this.tipLocal(tip, 1.2).applyMatrix4(this.root.matrix);
+    const uB = this.burnFront ?? J.L, rB = J.rho(Math.min(uB, J.uMix1));
+    this.ashLen = this.ignited ? this.ashK * rB : 0;
+    this.tipLocal(tip, this.ashLen + 1.2).applyMatrix4(this.root.matrix);
     this.flame.material.opacity = fl * (0.75 + 0.25 * Math.sin(this.time * 40));
     this.flame.position.copy(tip).add(this._flOff || (this._flOff = new THREE.Vector3(2.5, -3, 4)));
     this.flame.scale.set(7 + Math.sin(this.time * 31) * 0.8, 12 + Math.sin(this.time * 23) * 1.5, 1);
     const heat = this.ignited ? 0.55 + this.puff * 0.45 + 0.08 * Math.sin(this.time * 6.3) : fl * 0.4;
     this.ember.visible = this.ignited || fl > 0.3;
     if (this.ember.visible) {
-      const u = this.burnFront ?? J.L;
-      const r = J.rho(Math.min(u, J.uMix1)) * 0.96;
-      this.ember.position.set(J.x0 + u + 0.1, J.rho(Math.min(u, J.uMix1)), J.zAxis - J.D);
-      this.ember.scale.set(r, r, r);
-      this.ember.material.uniforms.uHeat.value = heat;
+      // the burning face sits at the end of the ash column (dimmer under a long column)
+      const r = rB * 0.96, al = this.ashLen, tail = this.burnFront == null; // tail: the lighter licks the twisted end
+      this.ember.position.set(J.x0 + (tail ? J.L - 1.2 : uB + 0.1 + al * 0.985), tail ? rB - 0.5 : rB, J.zAxis - J.D + (tail ? 0.7 : 0));
+      const er = tail ? J.rRope * 1.6 : lerp(r, r * 0.42, smooth((al - 0.6) / 1.6));
+      this.ember.scale.set(er, er, er);
+      this.ember.material.uniforms.uHeat.value = heat * lerp(1, 0.55, clamp(this.ashK / 1.2, 0, 1));
+    }
+    this.ash.visible = this.ignited && this.ashLen > 0.05;
+    if (this.ash.visible) {
+      this.ash.position.set(J.x0 + uB - 0.15, rB, J.zAxis - J.D);
+      this.ash.scale.set(rB * 0.99, this.ashLen + 0.15, rB * 0.99);
+      this.ashU.uLen.value = this.ashLen + 0.15;
+    }
+    // knocked-off ash: tumbles down, settles on the counter, fades after a few seconds
+    if (this.flakes.visible) {
+      const F = this.flakeP, Lf = this.flakeL, m = this._fm || (this._fm = new THREE.Matrix4()), q = this._fq || (this._fq = new THREE.Quaternion()), e = this._fe || (this._fe = new THREE.Euler()), sc = this._fs || (this._fs = new THREE.Vector3()), p = this._fp || (this._fp = new THREE.Vector3());
+      let alive = 0;
+      for (let i = 0; i < this.flakeN; i++) {
+        const o = i * 7;
+        if (Lf[i] < 0) { m.makeScale(0, 0, 0); this.flakes.setMatrixAt(i, m); continue; }
+        Lf[i] += dt; alive++;
+        const sz = F[o + 6];
+        if (F[o + 1] > sz * 0.5 + 0.05) {
+          F[o + 4] -= 1800 * dt;
+          F[o] += F[o + 3] * dt; F[o + 1] += F[o + 4] * dt; F[o + 2] += F[o + 5] * dt;
+          if (F[o + 1] <= sz * 0.5 + 0.05) { F[o + 1] = sz * 0.5 + 0.05; F[o + 3] *= 0.2; F[o + 5] *= 0.2; F[o + 4] = 0; }
+        }
+        const fade = 1 - smooth((Lf[i] - 4) / 1.5);
+        if (fade <= 0) { Lf[i] = -1; }
+        e.set(i * 1.7 + Lf[i] * (F[o + 1] > sz * 0.6 ? 9 : 0), i * 2.3, i * 0.9); q.setFromEuler(e);
+        sc.set(sz, sz * 0.55, sz * 0.8).multiplyScalar(Math.max(0, fade));
+        m.compose(p.set(F[o], F[o + 1], F[o + 2]), q, sc);
+        this.flakes.setMatrixAt(i, m);
+      }
+      this.flakes.instanceMatrix.needsUpdate = true;
+      if (!alive) this.flakes.visible = false;
     }
     this.glow.position.copy(tip);
     this.glow.material.opacity = this.ignited ? 0.32 + this.puff * 0.45 : fl * 0.5;
@@ -807,12 +973,18 @@ export class RollScene3D {
     this.hint.visible = hv;
     if (hv) {
       const J = this.J;
-      this.tipLocal(this.hint.position, J.rho(J.uMix1) * 1.1 + (J.L - J.uMix1) * 0.2).applyMatrix4(this.root.matrix);
+      this.tipLocal(this.hint.position, 0.6).applyMatrix4(this.root.matrix);
       const px = 30 + 8 * Math.sin(this.time * 4), k = (px / this.H) * 2 / this.camera.projectionMatrix.elements[5];
       this.hint.scale.set(k, k, 1);
       this.hint.material.opacity = 0.45 + 0.4 * Math.sin(this.time * 4);
     }
   }
+}
+
+function mixShot(a, b, k, o) {
+  for (const key of ["x", "y", "z", "el", "az", "ox", "oy"]) o[key] = a[key] + (b[key] - a[key]) * k;
+  o.d = Math.exp(Math.log(a.d) + (Math.log(b.d) - Math.log(a.d)) * k); // dolly evenly in perceived scale
+  return o;
 }
 
 export { TL as ROLL3D_TIMELINE };

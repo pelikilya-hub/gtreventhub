@@ -133,9 +133,9 @@ function wall(rs, phi, l, len) {
   _w[1] = ey + l0 * Math.sin(phi) + R * (Math.cos(a1) - Math.cos(phi));
 }
 
-// st: {dropY, dropTilt, wob, time, phiN, phiF, beta, tuck, rollP, zc, twist, flat}
+// st: {dropY, dropTilt, wob, time, phiN, phiF, beta, tuck, rollP, zc, twist, flat, seam}
 export function deformPaper(P, J, st) {
-  const key = [st.dropY, st.phiN, st.phiF, st.beta, st.tuck, st.rollP, st.zc, st.twist, st.flat, st.wob].map((x) => x.toFixed(4)).join("|");
+  const key = [st.dropY, st.phiN, st.phiF, st.beta, st.tuck, st.rollP, st.zc, st.twist, st.flat, st.wob, st.seam || 0].map((x) => x.toFixed(4)).join("|");
   if (key === P.last) return false;
   P.last = key;
   const pos = P.geo.attributes.position.array;
@@ -156,14 +156,19 @@ export function deformPaper(P, J, st) {
     const org = 1 - 0.07 * (0.5 + 0.5 * Math.sin(u0 * 0.085 + 1.3)) * (0.6 + 0.4 * Math.sin(u0 * 0.31)) - 0.1 * smooth(1 - u0 / 9) - 0.1 * smooth(1 - (J.L - u0) / 7);
     const phiN0 = st.phiN * org, phiF0 = st.phiF * org;
     const phiN = phiN0 + (vt / rho - phiN0) * st.tuck;
-    // twist parameters for this column
+    // twist parameters for this column: a short neck gathers the paper into pleats, then a thin
+    // twisted rope (helical ridges) that ends in a small frayed flare, bent a little to one side
     const w = clamp((u0 - J.uTw0) / (J.L - J.uTw0), 0, 1);
     const tw = st.twist * (u0 > J.uTw0 ? 1 : 0);
-    const shrink = 1 - (1 - 0.1) * smooth(w / 0.55) * tw;
-    const flare = 1 + 0.75 * tw * smooth((w - 0.8) / 0.2);
-    const spin = tw * w * w * 9.0;
-    const ux = J.uTw0 + (u0 - J.uTw0) * (1 - 0.22 * tw * w);
+    const neck = Math.pow(Math.sin(clamp(w / 0.72, 0, 1) * Math.PI / 2), 1.15);
+    const rTgt = (rho + (J.rRope - rho) * neck) * (1 + 0.35 * smooth((w - 0.88) / 0.12));
+    const shrink = 1 + (rTgt / rho - 1) * tw;
+    const spin = tw * (w * 2 + w * w * 6);
+    const gath = Math.sin(Math.PI * clamp(w / 0.8, 0, 1)), rope = smooth((w - 0.55) / 0.2) * (1 - smooth((w - 0.9) / 0.1)), fray = smooth((w - 0.88) / 0.12);
+    const ux = J.uTw0 + (u0 - J.uTw0) * (1 - 0.12 * tw * w);
     const x = J.x0 + (u0 > J.uTw0 ? ux : u0);
+    // sealed: the seam runs a little diagonally (hand-rolled paper never lines up perfectly)
+    const seamA = (st.seam || 0) * 1.2 * (u0 / J.L - 0.5);
     for (let j = 0; j < NV; j++) {
       const v = vs[j];
       const k = (j * NU + i) * 3;
@@ -180,8 +185,8 @@ export function deformPaper(P, J, st) {
           else { wall(rs, phi, a - rs * phi, Wp - vt - rs * phi); dz = -_w[0]; dy = _w[1]; }
         }
         if (st.beta !== 0) { const z2 = dz * cb - dy * sb, y2 = dz * sb + dy * cb; dz = z2; dy = y2; }
-      } else if (v < vc) {
-        const sc = vc - v, rs = rho + (thk * v) / TP, th = sc / rho;
+      } else if (v <= vc) { // (<=: the gum edge itself is wrapped once fully rolled, not left on the counter)
+        const sc = vc - v, rs = rho + (thk * v) / TP, th = sc / rho + seamA;
         dz = rs * Math.sin(th); dy = -rs * Math.cos(th);
       } else {
         dz = -(v - vc); dy = -cy; onCounter = true;
@@ -190,13 +195,14 @@ export function deformPaper(P, J, st) {
       // twist: shrink radius, spiral creases, tail flare
       if (tw > 0 && !onCounter) {
         let r = Math.hypot(dz, dy), a = Math.atan2(dy, dz);
-        // spiral pleats + crumple: paper gathered by a twist folds into irregular ridges
-        const env = Math.sin(Math.PI * clamp(w * 1.15, 0, 1));
-        const crease = 1 + tw * env * (0.3 * Math.sin(a * 6 + w * 19) + 0.14 * Math.sin(a * 11 - w * 31 + 2.1)) + tw * 0.12 * Math.sin(a * 3 + v * 0.9 + w * 9) * smooth((w - 0.6) / 0.4);
-        r *= shrink * crease * flare;
+        // pleats where the paper gathers, helical ridges along the rope, a ragged frayed end;
+        // outer turns stay a hair outside the inner ones (no z-fighting once squeezed thin)
+        const crease = 1 + tw * (gath * (0.2 * Math.sin(a * 7 + w * 17) + 0.08 * Math.sin(a * 12 - w * 29 + 2.1)) + rope * (0.14 * Math.sin(a * 3 + w * 4) + 0.07 * Math.sin(a * 7 - w * 11 + v * 0.3)) + fray * 0.16 * Math.sin(a * 3 + v * 0.9 + w * 9));
+        r = r * shrink * crease + tw * neck * 0.14 * (v / Wp);
         a += spin;
         dz = r * Math.cos(a); dy = r * Math.sin(a);
-        y = cy + dy - tw * w * w * 1.5; z = st.zc + dz + tw * w * w * 0.6;
+        const bend = tw * smooth((w - 0.35) / 0.65);
+        y = cy + dy - bend * 0.5; z = st.zc + dz + bend * 0.7;
       }
       if (ampC > 0 && !onCounter) {
         // displace radially from the core axis (exact normal on the arcs, close enough on the walls)

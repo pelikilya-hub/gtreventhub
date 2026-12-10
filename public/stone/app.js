@@ -1183,7 +1183,7 @@ function closeCart() { $("#drawer").classList.remove("on"); if (!$("#sheet").cla
 function showTicket(o) {
   const { no, tbl, total } = o;
   const K = $("#ticket");
-  K.innerHTML = `<div class="tk"><div class="mono" style="font-size:11px;letter-spacing:.2em">STONE SHOP · ${T("tkTitle").toUpperCase()}</div><div class="no">#${esc(no)}</div><div style="font-weight:700;overflow-wrap:anywhere">${esc(tbl)}</div><hr>${o.cart.map((c) => `<div class="ln"><span>${c.qty}× ${esc(lineName(c))}</span><span>${baht(c.price * c.qty)}</span></div>`).join("")}<hr><div class="ln" style="font-weight:800;font-size:16px"><span>${T("total")}</span><span>${baht(total)}</span></div><p style="font-size:13px">${T("tkShow")}</p>${ib({ ic: "check", label: "lbl.ticketDone", cls: "b-primary lg wide tk-x", id: "tkX" })}</div>`;
+  K.innerHTML = `<div class="tk"><div class="mono" style="font-size:11px;letter-spacing:.2em">STONE SHOP · ${T("tkTitle").toUpperCase()}</div><div class="no">#${esc(no)}</div><div style="font-weight:700;overflow-wrap:anywhere">${tbl ? `${ic("table")} <span class="sh-sr">${esc(T("table"))}: </span>${esc(tbl)}` : ""}</div><hr>${o.cart.map((c) => `<div class="ln"><span>${c.qty}× ${esc(lineName(c))}</span><span>${baht(c.price * c.qty)}</span></div>`).join("")}<hr><div class="ln" style="font-weight:800;font-size:16px"><span>${T("total")}</span><span>${baht(total)}</span></div><p style="font-size:13px">${T("tkShow")}</p>${ib({ ic: "check", label: "lbl.ticketDone", cls: "b-primary lg wide tk-x", id: "tkX" })}</div>`;
   K.classList.add("on");
   K.scrollTop = 0;
   $("#tkX").onclick = () => K.classList.remove("on");

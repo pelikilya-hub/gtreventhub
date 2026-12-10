@@ -137,6 +137,7 @@ html.d-lock, html.d-lock body { overflow: hidden; }
 .d-range-t input[type=range]::-moz-range-thumb { pointer-events: auto; width: 10px; height: 26px; border: 0; border-radius: 0; background: #fff; box-shadow: 0 0 12px rgba(255,52,39,0.75); cursor: grab; }
 .d-range-t input[type=range]:focus-visible::-webkit-slider-thumb { background: linear-gradient(#fff 0 0) 50% 50% / 10px 26px no-repeat, linear-gradient(#fff 0 0) 50% 50% / 18px 32px no-repeat; background-blend-mode: normal; outline: 2px solid #fff; outline-offset: 2px; }
 .d-range-t input[type=range]:focus-visible::-moz-range-thumb { outline: 2px solid #fff; outline-offset: 3px; }
+.d-range-t input[type=range]:focus-visible { outline: none; box-shadow: none; } /* кольцо — на бегунке, не на всей дорожке */
 .d-range-s { display: flex; justify-content: space-between; font-size: 10px; color: var(--gtr-t3); }
 .d-stat { min-height: 18px; font-size: 12px; color: var(--gtr-t3); }
 .d-stat b { color: var(--gtr-t1); font-family: var(--display); font-size: 14px; }
@@ -213,7 +214,7 @@ body.d-empty-in .fab { transform: translateY(140%); }
 .d-qtile-orb i .ic { width: 28px; height: 28px; filter: drop-shadow(0 0 8px rgba(255,52,39,0.45)); }
 .d-qtile-orb i:nth-child(1) { left: 98px; top: 0; } .d-qtile-orb i:nth-child(2) { left: 191px; top: 68px; } .d-qtile-orb i:nth-child(3) { left: 156px; top: 177px; }
 .d-qtile-orb i:nth-child(4) { left: 40px; top: 177px; } .d-qtile-orb i:nth-child(5) { left: 5px; top: 68px; }
-.d-qtile-orb b { position: absolute; inset: 46px; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-weight: 900; font-size: 30px; letter-spacing: -0.04em; color: #fff;
+.d-qtile-orb b { position: absolute; inset: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: var(--display); font-weight: 900; font-size: 30px; letter-spacing: -0.04em; color: #fff;
   background: radial-gradient(circle, rgba(229,35,27,0.7), rgba(229,35,27,0.12) 70%, transparent 72%); text-shadow: 0 0 22px rgba(229,35,27,0.9); animation: dSpin 26s linear infinite reverse; }
 .d-qtile-orb b small { font-size: 0.55em; }
 .d-herob { align-self: flex-start; margin-bottom: 14px; animation: dIn .6s .4s both; }
@@ -240,7 +241,7 @@ body.d-empty-in .fab { transform: translateY(140%); }
 .card.has-ph .d-cmp { right: 12px; bottom: 12px; }
 /* номер места в цвете слота (красный / янтарь / белый) — цифра, не только цвет */
 :is(.d-cmp, .d-shcmp) > .b-badge { background: var(--cc, var(--gtr-red-hot)); color: #0a0b0d; }
-.d-shcmp { margin: 0 0 0 10px; vertical-align: middle; }
+.d-shcmp:not(.lg) { margin: 0 0 0 10px; vertical-align: middle; }
 
 /* ——— лоток сравнения ——— */
 .d-tray { position: fixed; left: 0; right: 0; margin: 0 auto; bottom: calc(86px + var(--safe-b)); z-index: 26; width: min(calc(100vw - 24px), 460px); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 10px;
@@ -264,6 +265,8 @@ body.d-empty-in .fab { transform: translateY(140%); }
 .d-tray-tx small { display: block; font-size: 11px; color: var(--gtr-t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .d-fly { position: fixed; left: 0; top: 0; z-index: 95; width: 60px; height: 60px; object-fit: cover; pointer-events: none; background: #131417; }
 body.d-tray-on .foot { padding-bottom: 190px; }
+/* узкий экран: подпись лотка дублирует «n/3» на кнопке — уступает место миниатюрам */
+@media (max-width: 420px) { .d-tray-tx { display: none; } .d-tray-go { margin-left: auto; } }
 
 /* ——— шторка сравнения ——— */
 .d-cs-ov { position: fixed; inset: 0; z-index: 49; background: rgba(6,7,8,0.66); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; pointer-events: none; transition: opacity .3s; }
@@ -279,11 +282,11 @@ body.d-tray-on .foot { padding-bottom: 190px; }
 .d-cs-h .kicker .ic { width: 16px; height: 16px; }
 .d-cs-h h3 { font-family: var(--display); font-weight: 900; text-transform: uppercase; font-size: 28px; letter-spacing: -0.03em; line-height: 1; margin: 4px 0 0; }
 .d-cs-cols { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; }
-.d-cs-heads .d-cs-c { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 6px 12px; text-align: center; --bgc: var(--card); box-shadow: inset 0 3px 0 var(--cc); animation: dIn .4s both; }
+.d-cs-heads .d-cs-c { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 30px 6px 12px; text-align: center; --bgc: var(--card); box-shadow: inset 0 3px 0 var(--cc); animation: dIn .4s both; }
 .d-cs-heads .d-cs-c:nth-child(2) { animation-delay: 60ms; } .d-cs-heads .d-cs-c:nth-child(3) { animation-delay: 120ms; }
-.d-cs-rm { position: absolute; top: 3px; right: 3px; --b-size: 36px; --b-ic: 18px; --b-line: transparent; --b-bg: transparent; }
-.d-cs-rm::before { inset: -4px; }
-.d-cs-th { width: 84px; height: 84px; max-width: 100%; overflow: hidden; display: grid; place-items: center; cursor: pointer; padding: 0; background: radial-gradient(70% 70% at 50% 45%, var(--glow), transparent 75%), #131417; }
+/* «убрать из сравнения»: цель 44×44 в углу колонки; миниатюра опущена под неё */
+.d-cs-rm { position: absolute; top: 0; right: 0; z-index: 1; --b-size: 44px; --b-ic: 20px; --b-line: transparent; --b-bg: transparent; }
+.d-cs-th { width: 76px; height: 76px; max-width: 100%; overflow: hidden; display: grid; place-items: center; cursor: pointer; padding: 0; background: radial-gradient(70% 70% at 50% 45%, var(--glow), transparent 75%), #131417; }
 .d-cs-th:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #fff; }
 .d-cs-th img { width: 100%; height: 100%; object-fit: cover; }
 .d-cs-th canvas { width: 100%; height: 100%; }
@@ -456,7 +459,7 @@ html:lang(ru) .dq-h { line-height: 0.96; }
   .d-fbar { display: grid; grid-template-columns: auto 1fr; column-gap: 16px; row-gap: 12px; align-items: start; }
   .d-frow { grid-column: 1; }
   .d-gap { flex: 0 0 8px; }
-  .d-fx { grid-column: 2; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
+  .d-fx { grid-column: 2; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
   .d-row { grid-column: 1 / -1; margin: 0; padding: 2px 0; }
   .d-ranges { grid-column: 1 / -1; }
   .d-ranges > div { grid-template-columns: 1fr 1fr; }

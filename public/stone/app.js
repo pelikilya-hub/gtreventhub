@@ -15,12 +15,17 @@ extendLang({
     scIncl: "включено", scMax4: "Максимум 4 сорта", scSold: "Закончилось — скоро завезём",
     scRating: "Рейтинг {r} · отзывов: {n}", scView: "Вид", scLamp: "Свет",
     s3l: "Выбери сорта, бумагу, фильтр, способ, добавки и топпинги — и смотри, как мы его крутим. Потом можно поджечь.",
+    // подсказки больше не ссылаются на слова кнопок: кнопки теперь только иконки
+    st6h: "Проверь состав и жми красную кнопку внизу.",
+    phsLit: "ТАПНИ ПО ДЖОЙНТУ — ЕЩЁ ЗАТЯЖКА", phsLitB: "ТАПНИ ПО КОЛБЕ — ПОЙДУТ ПУЗЫРИ",
   },
   en: {
     "lbl.scAdd1g": "Add 1 g to the order: {name}", "lbl.scSoldItem": "Sold out: {name}",
     scIncl: "included", scMax4: "Max 4 strains", scSold: "Sold out — more coming soon",
     scRating: "Rating {r} · {n} reviews", scView: "View", scLamp: "Light",
     s3l: "Pick strains, paper, filter, method, add-ins and toppings — then watch us roll it. Then light it up.",
+    st6h: "Check the recipe and hit the red button below.",
+    phsLit: "TAP THE JOINT FOR ANOTHER PUFF", phsLitB: "TAP THE BEAKER AND WATCH IT BUBBLE",
   },
 });
 // число для кнопок (฿ — отдельно, .b-cur): «1,820»

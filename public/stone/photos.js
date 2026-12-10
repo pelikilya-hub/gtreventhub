@@ -6,19 +6,20 @@ import { STRAINS, PRODUCTS } from "./data.js";
 import { T, $, el, extendLang, on, onReady, api, buzz } from "./core.js";
 import { getModel, renderBud, budThumb, hasThumb } from "./bud.js";
 import { productArt } from "./art.js";
+import { ic, ib } from "./ui.js";
 
 extendLang({
   ru: {
     phPhoto: "Фото", ph3d: "3D-макро", phSimilar: "фото: похожий сорт", phLive: "живое фото", phHud: "фото 2K", phHelp: "Щипок или колёсико — зум · тяни — двигай · двойной тап — ближе",
-    phInf: "∞ 3D-макро", phInfS: "бесконечный зум трихом", phToPhoto: "📷 Фото", phToPhotoS: "живой снимок",
-    phIntroPh: "МАКРО · ЖИВОЕ ФОТО", phIntro3d: "∞ БЕСКОНЕЧНЫЙ ЗУМ ТРИХОМ", phLoad: "проявляем 2K",
+    phInf: "3D-макро", phInfS: "бесконечный зум трихом", phToPhoto: "Фото", phToPhotoS: "живой снимок", phView: "Вид",
+    phIntroPh: "МАКРО · ЖИВОЕ ФОТО", phIntro3d: "БЕСКОНЕЧНЫЙ ЗУМ ТРИХОМ", phLoad: "проявляем 2K",
     phOff: "Фото 2K не загрузилось — показываем 3D-макро",
     phOffX: "Фото 2K не загрузилось — проверь связь",
   },
   en: {
     phPhoto: "Photo", ph3d: "3D macro", phSimilar: "photo: similar cut", phLive: "real photo", phHud: "photo 2K", phHelp: "Pinch or wheel to zoom · drag to move · double-tap to get closer",
-    phInf: "∞ 3D macro", phInfS: "infinite trichome zoom", phToPhoto: "📷 Photo", phToPhotoS: "real shot",
-    phIntroPh: "MACRO · REAL PHOTO", phIntro3d: "∞ INFINITE TRICHOME ZOOM", phLoad: "developing 2K",
+    phInf: "3D macro", phInfS: "infinite trichome zoom", phToPhoto: "Photo", phToPhotoS: "real shot", phView: "View",
+    phIntroPh: "MACRO · REAL PHOTO", phIntro3d: "INFINITE TRICHOME ZOOM", phLoad: "developing 2K",
     phOff: "2K photo didn’t load — showing the 3D macro",
     phOffX: "2K photo didn’t load — check your connection",
   },
@@ -26,7 +27,7 @@ extendLang({
 
 const IMG = "/stone/img/";
 const byId = (id) => STRAINS.find((s) => s.id === id) || PRODUCTS.find((p) => p.id === id);
-// цвет неоновой рамки: сатива — лайм, индика — фиолет, гибрид — циан, гаш — янтарь
+// цвет неоновой рамки по типу: индика — красный, сатива — янтарь, гибрид — серебро, гаш — тёплый янтарь
 const RIM = { sativa: "245,184,61", indica: "255,90,78", hybrid: "217,219,224", hash: "255,190,80" };
 const rimOf = (it) => RIM[it.bud ? it.type : it.cat] || "229,35,27";
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -188,7 +189,9 @@ function decorateCards(root) {
     const fr = el("div", { class: "ph-frame" });
     art.insertBefore(fr, img);
     fr.appendChild(img);
-    art.insertAdjacentHTML("beforeend", `<span class="ph-live"><i></i>${T("phLive")}</span>`);
+    // «живое фото» — плашка-иконка без слов; имя — в aria-label/подсказке (меню пересобирается при смене языка)
+    const t = T("phLive");
+    art.insertAdjacentHTML("beforeend", `<span class="ph-live" role="img" aria-label="${t}" title="${t}" data-tip="${t}">${ic("real-photo")}</span>`);
   });
 }
 
@@ -247,6 +250,8 @@ function decorateAll() {
 }
 
 // ——— шторка: галерея «Фото | 3D-макро» ———
+// «Фото | 3D» — один срезанный сегмент из двух радио-иконок
+const segBtn = (icon, label, i, on) => ib({ ic: icon, label, attrs: { role: "radio", "aria-checked": String(on), tabindex: on ? "0" : "-1", "data-i": i }, cls: on ? "on" : "" });
 function upgradeSheet(it, S) {
   const art = S.querySelector(".sh-art");
   if (!art) return;
@@ -259,9 +264,9 @@ function upgradeSheet(it, S) {
       <div class="ph-slide"><img src="${it.photo}" alt="${it.name}" draggable="false"></div>
       ${isBud ? `<div class="ph-slide ph-3d"><canvas width="720" height="720"></canvas></div>` : ""}
     </div>
-    ${isBud ? `<div class="ph-seg" role="tablist"><button class="on" data-i="0">📷 ${T("phPhoto")}</button><button data-i="1">◎ ${T("ph3d")}</button><i></i></div>` : ""}
-    <span class="ph-cap">${it.photoSimilar ? T("phSimilar") : `<i></i>${T("phLive")}`}</span>
-    <button class="btn pink macro-btn">${T("macro")}</button>`;
+    ${isBud ? `<div class="ph-seg b-seg b-glass-group" role="radiogroup" aria-label="${T("phView")}">${segBtn("photo", "lbl.tabPhoto", 0, true)}${segBtn("3d", "lbl.tab3d", 1, false)}</div>` : ""}
+    <span class="ph-cap">${ic(it.photoSimilar ? "similar" : "real-photo")}<span>${it.photoSimilar ? T("phSimilar") : T("phLive")}</span></span>
+    ${ib({ ic: "macro", label: "lbl.macro", cls: "b-glass macro-btn" })}`;
   const track = art.querySelector(".ph-track");
   const seg = art.querySelector(".ph-seg");
   const cap = art.querySelector(".ph-cap");
@@ -276,30 +281,45 @@ function upgradeSheet(it, S) {
   if (isBud) {
     // а пока — миниатюра из кэша карточек: свайп не упирается в пустой холст
     if (hasThumb(it)) { const g = c3.getContext("2d"), t = budThumb(it, 360); g.imageSmoothingQuality = "high"; g.drawImage(t, 60, 40, 600, 600); }
-    const ind = seg.querySelector("i");
+    const btns = [...seg.querySelectorAll("button[data-i]")];
+    const mark = () => btns.forEach((b) => {
+      const on = +b.dataset.i === idx;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-checked", String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
     track.addEventListener("scroll", () => {
       const u = track.scrollLeft / Math.max(1, track.clientWidth);
-      ind.style.transform = `translateX(${Math.min(1, Math.max(0, u)) * 100}%)`;
       if (u > 0.04) draw3d();  // свайп начался: досвайпывает композитор, рендер успевает к концу
       const n = Math.round(u);
       if (n !== idx) {
         idx = n; buzz(6);
-        seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", +b.dataset.i === idx));
+        mark();
         cap.classList.toggle("hide", idx === 1);
         if (idx === 1) draw3d();
       }
     }, { passive: true });
-    seg.querySelectorAll("button").forEach((b) => (b.onclick = () => {
-      const i = +b.dataset.i;
+    const go = (i) => {
       if (i === 1) draw3d();
       track.scrollTo({ left: i * track.clientWidth, behavior: still ? "auto" : "smooth" });
-    }));
+    };
+    btns.forEach((b) => (b.onclick = () => go(+b.dataset.i)));
+    // радиогруппа: стрелки переключают вид и переносят фокус
+    seg.addEventListener("keydown", (e) => {
+      if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+      e.preventDefault();
+      const i = idx === 1 ? 0 : 1;
+      go(i);
+      btns[i].focus();
+    });
     // наведение/касание кнопки «3D» — намерение: начинаем рендер чуть раньше клика
     seg.querySelector('[data-i="1"]').addEventListener("pointerenter", draw3d, { once: true, passive: true });
   }
   const open = () => api.openMacro(it, { mode: noPhoto || idx === 1 ? "proc" : "photo" });
   const mb = art.querySelector(".macro-btn"), pimg = art.querySelector(".ph-slide img");
   mb.onclick = open;
+  // в ряду действий шторки уже есть «Макро» (#shM) — он жмёт эту кнопку; второй такой же на фото не нужен
+  if (S.querySelector("#shM")) { mb.hidden = true; mb.tabIndex = -1; }
   pimg.addEventListener("click", open);
   // 2K-фото (~250 КБ) тянем по намерению — наведение/касание, не на каждое открытие шторки
   const warm = () => { if (it.photoFull && !noPhoto && !(navigator.connection && navigator.connection.saveData)) loadPhoto(it.photoFull).catch(() => {}); };
@@ -315,31 +335,26 @@ function upgradeSheet(it, S) {
 }
 on("sheet:open", ({ item, el: S }) => { if (item.photo) upgradeSheet(item, S); });
 
-// ——— макро: переключатель режимов + интро «объектива» ———
+// ——— макро: интро «объектива» ———
+// Переключатель «Фото | 3D» — сегмент #mMode в HUD (index.html, app.js): иконки photo / 3d,
+// пульс у кнопки 3D на краю фото-зума. Свою кнопку в HUD больше не добавляем.
 let mx = null;
-function macroUi() {
+function macroIntro() {
   const box = $("#macro");
-  let sw = box.querySelector(".ph-switch"), intro = box.querySelector(".ph-intro");
-  if (!sw) {
-    sw = el("button", { class: "ph-switch" });
-    box.querySelector(".hud").appendChild(sw);
-    sw.onclick = () => { if (!mx) return; buzz(12); api.openMacro(mx.item, { mode: mx.mode === "photo" ? "proc" : "photo" }); };
-  }
+  let intro = box.querySelector(".ph-intro");
   if (!intro) {
     intro = el("div", { class: "ph-intro" });
     box.insertBefore(intro, box.querySelector(".vign"));
   }
-  return { sw, intro };
+  return intro;
 }
 on("macro:open", ({ item, mode }) => {
   const again = mx && mx.item === item && $("#macro .ph-intro.on");
   mx = { item, mode };
-  const { sw, intro } = macroUi();
-  sw.hidden = !(item.photoFull && item.bud);  // у гаша 3D-модели нет
-  sw.classList.remove("pulse");
-  sw.innerHTML = mode === "photo" ? `<b>${T("phInf")}</b><small>${T("phInfS")}</small>` : `<b>${T("phToPhoto")}</b><small>${T("phToPhotoS")}</small>`;
+  const intro = macroIntro();
   clearTimeout(intro._t);
-  intro.innerHTML = `<div class="ph-intro-bg"></div><div class="ph-intro-t"><div class="kicker">${mode === "photo" ? T("phIntroPh") : T("phIntro3d")}</div><div class="nm">${item.name}</div><div class="ph-load"><i></i><span>${T("phLoad")}</span></div></div>`;
+  const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  intro.innerHTML = `<div class="ph-intro-bg"></div><div class="ph-intro-t"><div class="kicker">${ic(mode === "photo" ? "real-photo" : "infinite")}<span>${mode === "photo" ? T("phIntroPh") : T("phIntro3d")}</span></div><div class="nm">${esc(item.name)}</div><div class="ph-load"><i></i><span>${T("phLoad")}</span></div></div>`;
   intro.className = "ph-intro on" + (mode === "photo" ? " wait" : "") + (again ? " quick" : "");
   intro.t0 = performance.now();
   if (mode === "photo") $("#mHelp").textContent = T("phHelp");
@@ -350,10 +365,6 @@ on("macro:ready", () => {
   const min = intro.classList.contains("quick") ? 250 : 750;
   clearTimeout(intro._t);
   intro._t = setTimeout(() => intro.classList.add("out"), Math.max(0, min - (performance.now() - intro.t0)));
-});
-on("macro:zoom", ({ mode, atMax }) => {
-  const sw = $("#macro .ph-switch");
-  if (sw && !sw.hidden) sw.classList.toggle("pulse", mode === "photo" && atMax);
 });
 on("macro:close", () => { const i = $("#macro .ph-intro"); if (i) { clearTimeout(i._t); i.className = "ph-intro"; } mx = null; });
 

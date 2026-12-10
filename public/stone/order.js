@@ -248,7 +248,7 @@ on("order:placed", (o) => {
 });
 
 // ——— полоска статуса и «Позвать бармена» в корзине ———
-const STRIP_IC = { done: "check", part: "warning", nc: "bar", offline: "offline", retry: "again", sending: "spinner" };
+const STRIP_IC = { done: "check", part: "warning", nc: "bar", offline: "offline", retry: "warning", sending: "spinner" };
 function paintStrip() {
   const D = $("#drawer");
   if (!D || !D.firstElementChild) return;

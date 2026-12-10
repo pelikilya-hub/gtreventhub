@@ -731,7 +731,10 @@ document.addEventListener("click", (e) => { if (e.target.closest("[data-quiz]"))
 on("sheet:open", ({ item, el: Sh }) => {
   const body = Sh.querySelector(".sh-body");
   if (item.bud && body && !body.querySelector(".d-shcmp")) {
-    (body.querySelector(":scope > .tag") || body.querySelector("h3")).insertAdjacentHTML("afterend", cmpBtn(item.id, "d-shcmp"));
+    // в ряд действий шторки, перед «В заказ»: [макро][в джойнт][сравнить][в заказ]
+    const act = body.querySelector(".sh-actions"), add = act?.querySelector("#shAdd");
+    if (add) add.insertAdjacentHTML("beforebegin", cmpBtn(item.id, "b-ghost lg d-shcmp"));
+    else (body.querySelector(":scope > .tag") || body.querySelector("h3")).insertAdjacentHTML("afterend", cmpBtn(item.id, "d-shcmp"));
     const b = body.querySelector(".d-shcmp");
     b.onclick = () => { toggleCmp(item.id, b); };
     syncCmp();
@@ -1054,7 +1057,9 @@ function quizEl() {
   document.body.appendChild(d);
   d.addEventListener("click", onQuizClick);
   // подпись под плиткой — слова снаружи кнопки: наведение/фокус подсвечивает пару «плитка + подпись»
-  d.addEventListener("pointerover", (e) => { const o = e.target.closest(".dq-o"); $$(".dq-o.hov", d).forEach((x) => x !== o && x.classList.remove("hov")); o?.classList.add("hov"); });
+  // подсветка подписи при наведении — только мышью: на таче «наведение» залипает после тапа
+  d.addEventListener("pointerover", (e) => { if (e.pointerType !== "mouse") return; const o = e.target.closest(".dq-o"); $$(".dq-o.hov", d).forEach((x) => x !== o && x.classList.remove("hov")); o?.classList.add("hov"); });
+  d.addEventListener("pointerleave", () => $$(".dq-o.hov", d).forEach((x) => x.classList.remove("hov")));
   // свайп между вопросами
   let sx = null, sy = 0;
   d.addEventListener("touchstart", (e) => { if (e.target.closest(".dq-res")) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });

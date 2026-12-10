@@ -1,32 +1,35 @@
-// Конструктор+: рецепты бармена, «Мои рецепты», ❤️ сохранение, 📸 карточка-постер 1080×1350, стряхивание пепла
+// Конструктор+: рецепты бармена, «Мои рецепты», сохранение (сердце), карточка-постер 1080×1350, стряхивание пепла.
+// Кнопки — только иконки GTR (ui.js ib): имя действия — в aria-label + title на текущем языке.
 import { T, lang, on, onReady, extendLang, api, $, el, baht, toast, buzz, fmtG, strainById } from "./core.js";
-import { METHODS, SIZES, PAPERS, WRAPS, FILTERS, ADDONS, TOPPINGS, ROLL_FEE } from "./data.js";
+import { METHODS, SIZES, PAPERS, WRAPS, FILTERS, ADDONS, TOPPINGS, ROLL_FEE, LEVELS } from "./data.js";
+import { ic, ib, lbl, setPressed } from "./ui.js";
 import { drawPreview, drawJoint, jointGeom, sizeOf, mixTexture, Smoke } from "./roll.js";
 import { drawBeakerBong } from "./rollfx.js";
 
 const RKEY = "stone.recipes";
-const PLANETS = ["🌍", "🌙", "🔴", "🪐", "🌌"];
 
 extendLang({
   ru: {
     bxPresets: "Рецепты бармена", bxPresetsS: "Тап — соберём за вас и сразу покажем сводку",
     bxMine: "Мои рецепты", bxMineS: "Сохранённые сборки — открыть и докрутить",
     bxCard: "Карточка", bxSave: "Сохранить рецепт", bxSaved: "В моих рецептах",
-    bxSavedT: "Рецепт сохранён — ищите в «Мои рецепты» ❤️", bxUnsavedT: "Убрали из «Мои рецептов»",
+    bxSavedT: "Рецепт сохранён — ищите в «Мои рецепты»", bxUnsavedT: "Убрали из «Мои рецептов»",
     bxDel: "Удалить", bxDelT: "Рецепт удалён", bxAsh: "Стряхнуть пепел",
-    bxShare: "Поделиться", bxDl: "Скачать PNG", bxRender: "Рисуем карточку…", bxDlT: "Карточка сохранена 📸",
+    bxShare: "Поделиться", bxDl: "Скачать PNG", bxRender: "Рисуем карточку…", bxDlT: "Карточка сохранена",
     bxSig: "ФИРМЕННАЯ СКРУТКА", bxAlt: "ВЫСОТА", bxThc: "ТГК", bxW: "ВЕС", bxMg: "мг", bxFoot: "KOH PHANGAN · ТАЙЛАНД",
     bxOpen: "Открыть", bxClose: "Закрыть",
+    "lbl.bxDel": "Удалить рецепт: {name}",
   },
   en: {
     bxPresets: "Bartender's recipes", bxPresetsS: "Tap — we build it for you and jump to the recap",
     bxMine: "My recipes", bxMineS: "Saved builds — reopen and tweak",
     bxCard: "Card", bxSave: "Save recipe", bxSaved: "In my recipes",
-    bxSavedT: "Recipe saved — find it in My recipes ❤️", bxUnsavedT: "Removed from My recipes",
+    bxSavedT: "Recipe saved — find it in My recipes", bxUnsavedT: "Removed from My recipes",
     bxDel: "Delete", bxDelT: "Recipe deleted", bxAsh: "Tap off the ash",
-    bxShare: "Share", bxDl: "Download PNG", bxRender: "Rendering the card…", bxDlT: "Card saved 📸",
+    bxShare: "Share", bxDl: "Download PNG", bxRender: "Rendering the card…", bxDlT: "Card saved",
     bxSig: "SIGNATURE ROLL", bxAlt: "ALTITUDE", bxThc: "THC", bxW: "WEIGHT", bxMg: "mg", bxFoot: "KOH PHANGAN · THAILAND",
     bxOpen: "Open", bxClose: "Close",
+    "lbl.bxDel": "Delete recipe: {name}",
   },
 });
 
@@ -97,26 +100,29 @@ const findSaved = (sp) => { const k = sig(sp); return load().find((r) => sig(r.s
 
 // ——— витрина на шаге 1 ———
 let wrapNode = null, wrapKey = "";
+// карточка рецепта: рамка со срезом; вся площадь — растянутая кнопка «собрать» (.bx-open), у своих — «удалить»
 function cardHTML(kind, id, name, desc, sp, c, del) {
   const m = calc(sp);
-  return `<div class="bx-card" role="button" tabindex="0" data-k="${kind}" data-id="${esc(id)}" style="--c1:${c[0]};--c2:${c[1]}">
+  const key = kind === "p" ? "lbl.preset" : "lbl.myRecipe";
+  return `<div class="bx-card b-frame" data-k="${kind}" data-id="${esc(id)}" style="--c1:${c[0]};--c2:${c[1]}">
     <canvas class="bx-cv" aria-hidden="true"></canvas>
-    <span class="bx-alt">${PLANETS[m.lv]} ${esc(T("lvl")[m.lv])}</span>
+    <span class="bx-alt">${ic(LEVELS[m.lv].ic)}${esc(T("lvl")[m.lv])}</span>
     <b class="bx-nm">${esc(name)}</b>
     <small class="bx-ds">${esc(desc)}</small>
     <span class="bx-ft"><b>${baht(m.price)}</b><i>${fmtG(m.fill)} ${T("grams")} · ${Math.round(m.mg)} ${T("bxMg")}</i></span>
-    ${del ? `<button class="bx-del" type="button" aria-label="${esc(T("bxDel"))}" title="${esc(T("bxDel"))}">×</button>` : ""}
+    <button class="bx-open" type="button" aria-label="${esc(lbl(key, { name }))}" data-lbl="${key}" data-lbl-vars="${esc(JSON.stringify({ name }))}" data-lbl-title="off"></button>
+    ${del ? ib({ ic: "del", label: "lbl.bxDel", vars: { name }, cls: "b-ghost bx-del" }) : ""}
   </div>`;
 }
 function buildWrap() {
   const mine = load();
   const w = el("div", { class: "bx-wrap" });
   const pres = PRESETS.filter((p) => valid(p.spec));
-  let html = `<section class="bx-sec"><div class="bx-h"><b>🍸 ${T("bxPresets")}</b><small>${T("bxPresetsS")}</small></div>
+  let html = `<section class="bx-sec"><div class="bx-h"><b>${ic("recipes")}${T("bxPresets")}</b><small>${T("bxPresetsS")}</small></div>
     <div class="bx-rail">${pres.map((p) => cardHTML("p", p.id, p.name, p.d[lang] || p.d.ru, full(p.spec), p.c)).join("")}</div></section>`;
   if (mine.length) {
     const cols = [["#e5231b", "#7d1510"], ["#ff3427", "#f5a623"], ["#f5a623", "#e5231b"]];
-    html += `<section class="bx-sec"><div class="bx-h"><b>❤️ ${T("bxMine")}</b><small>${T("bxMineS")}</small></div>
+    html += `<section class="bx-sec"><div class="bx-h"><b>${ic("heart")}${T("bxMine")}</b><small>${T("bxMineS")}</small></div>
       <div class="bx-rail">${mine.map((r, i) => {
         const sp = full(r.spec);
         const desc = sp.strains.map((s) => strainById(s.id)?.name).filter(Boolean).join(" + ");
@@ -143,7 +149,6 @@ function buildWrap() {
     buzz(20);
     api.openBuilder({ preset: sp, step: 6 });
   });
-  w.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("bx-card")) { e.preventDefault(); e.target.click(); } });
   w._specOf = specOf;
   return w;
 }
@@ -156,7 +161,7 @@ function paintCards(w) {
 }
 function inject() {
   const B = $("#bBody");
-  if (!B || $("#bSteps .stp.on")?.dataset.s !== "0") return;
+  if (!B || $("#bSteps [aria-current=step]")?.dataset.s !== "0") return;
   if (B.firstElementChild && B.firstElementChild.classList.contains("bx-wrap")) return;
   const key = lang + "|" + (localStorage.getItem(RKEY) || "");
   if (!wrapNode || wrapKey !== key) { wrapNode = buildWrap(); wrapKey = key; }
@@ -171,22 +176,20 @@ function refreshWrap() {
   inject();
 }
 
-// ——— результат: 📸 карточка и ❤️ сохранить ———
+// ——— результат: сохранить (сердце-тумблер) и карточка-постер — в конце сетки тихих действий ———
 let cur = null, curSpec = null, curName = "";
 function paintSave() {
   const b = $("#bxSave");
   if (!b || !curSpec) return;
-  const saved = !!findSaved(curSpec);
-  b.classList.toggle("saved", saved);
-  b.innerHTML = `<i aria-hidden="true">${saved ? "💖" : "❤️"}</i><span>${saved ? T("bxSaved") : T("bxSave")}</span>`;
-  b.setAttribute("aria-pressed", String(saved));
+  setPressed(b, !!findSaved(curSpec));
 }
 function mountResult(R) {
   if (!R || R.querySelector(".bx-res")) return;
   const row = el("div", { class: "bx-res" });
-  row.innerHTML = `<button class="btn" id="bxCard" type="button"><i aria-hidden="true">📸</i><span>${T("bxCard")}</span></button><button class="btn" id="bxSave" type="button"></button>`;
-  const share = R.querySelector("#rShare");
-  if (share) share.before(row); else R.append(row);
+  row.innerHTML = ib({ ic: "heart", icOn: "heart-filled", label: "lbl.saveRecipe", labelOn: "lbl.savedRecipe", pressed: false, cls: "b-ghost wide", id: "bxSave" })
+    + ib({ ic: "poster", label: "lbl.poster", cls: "b-ghost wide", id: "bxCard" });
+  const tools = R.querySelector(".r-tools");
+  if (tools) tools.append(row); else R.append(row);
   row.querySelector("#bxCard").onclick = (e) => { e.stopPropagation(); openPoster(); };
   row.querySelector("#bxSave").onclick = (e) => {
     e.stopPropagation();
@@ -210,8 +213,9 @@ let ashBtn = null;
 function mountStage() {
   const st = $("#stage");
   if (!st || ashBtn) return;
-  ashBtn = el("button", { class: "pill bx-ash", id: "bxAsh", type: "button" });
-  ashBtn.innerHTML = `🚬 <span>${T("bxAsh")}</span>`;
+  const t = document.createElement("template");
+  t.innerHTML = ib({ ic: "ash", label: "lbl.tapAsh", cls: "b-glass bx-ash", id: "bxAsh" });
+  ashBtn = t.content.firstChild;
   ashBtn.onclick = (e) => { e.stopPropagation(); if (cur && !cur.dead && cur.flickAsh && cur.flickAsh()) buzz(25); };
   st.append(ashBtn);
   const R = $("#sRes");
@@ -238,7 +242,16 @@ function spaced(g, txt, x, y, sp, align = "left") {
   g.textAlign = a;
   return w;
 }
-function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+// срез GTR 45°: правый верхний и левый нижний углы
+function chamfer(g, x, y, w, h, c) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + w - c, y); g.lineTo(x + w, y + c); g.lineTo(x + w, y + h); g.lineTo(x + c, y + h); g.lineTo(x, y + h - c); g.closePath(); }
+const loadImg = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+// иконка из спрайта GTR как картинка для canvas: белый штрих, акцент (.a) — красный
+function iconImg(id, px, accent = "#ff3427") {
+  const sym = document.getElementById(id);
+  if (!sym) return Promise.resolve(null);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${sym.getAttribute("viewBox") || "0 0 24 24"}" width="${px}" height="${px}" style="color:#fff" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="miter" stroke-linecap="butt"><style>.a{color:${accent}}</style>${sym.innerHTML}</svg>`;
+  return loadImg("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
+}
 function fitLines(g, text, maxW, size0, minSize, font) {
   const words = text.split(/\s+/);
   for (let s = size0; s >= minSize; s -= 4) {
@@ -261,69 +274,6 @@ function ellipsize(g, t, maxW) {
   while (t.length > 1 && g.measureText(t + "…").width > maxW) t = t.slice(0, -1);
   return t + "…";
 }
-function palm(g, x, y, h, lean, R) {
-  g.save();
-  g.fillStyle = "#050506";
-  const tx = x + lean, ty = y - h;
-  g.beginPath();
-  g.moveTo(x - 16, y);
-  g.quadraticCurveTo(x + lean * 0.2 - 10, y - h * 0.5, tx - 5, ty);
-  g.lineTo(tx + 5, ty);
-  g.quadraticCurveTo(x + lean * 0.2 + 10, y - h * 0.5, x + 16, y);
-  g.closePath(); g.fill();
-  for (let i = 0; i < 9; i++) {
-    const a = -Math.PI / 2 + (i / 8 - 0.5) * Math.PI * 1.7 + (R() - 0.5) * 0.2;
-    const L = h * (0.32 + R() * 0.12);
-    const ex = tx + Math.cos(a) * L, ey = ty + Math.sin(a) * L * 0.55 + L * 0.35;
-    const mx = tx + Math.cos(a) * L * 0.5, my = ty + Math.sin(a) * L * 0.5 - L * 0.1;
-    const nx = -Math.sin(a) * L * 0.09, ny = Math.cos(a) * L * 0.09;
-    g.beginPath();
-    g.moveTo(tx, ty);
-    g.quadraticCurveTo(mx + nx, my + ny, ex, ey);
-    g.quadraticCurveTo(mx - nx * 0.4, my - ny * 0.4 + L * 0.06, tx, ty);
-    g.fill();
-  }
-  g.restore();
-}
-function planet(g, x, y, r, lv) {
-  g.save();
-  if (lv === 4) {
-    g.globalCompositeOperation = "lighter";
-    for (let i = 0; i < 260; i++) {
-      const t = i / 260, arm = i % 2 ? Math.PI : 0, a = t * 7 + arm, d = t * r * 1.15;
-      g.fillStyle = `rgba(${200 + 55 * t},${150 + 80 * (1 - t)},255,${0.9 - t * 0.6})`;
-      g.beginPath(); g.arc(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.55, 1.6 + (1 - t) * 1.6, 0, Math.PI * 2); g.fill();
-    }
-    const c = g.createRadialGradient(x, y, 0, x, y, r * 0.5);
-    c.addColorStop(0, "rgba(255,240,255,0.95)"); c.addColorStop(1, "rgba(180,120,255,0)");
-    g.fillStyle = c; g.beginPath(); g.arc(x, y, r * 0.5, 0, Math.PI * 2); g.fill();
-    g.restore(); return;
-  }
-  const base = [["#5fb8ff", "#1d4fa8"], ["#f4f0e2", "#9d9789"], ["#ff7a4a", "#8a2a12"], ["#f3d9a0", "#a8804a"]][lv];
-  if (lv === 3) { // кольцо сзади
-    g.strokeStyle = "rgba(255,230,180,0.55)"; g.lineWidth = r * 0.18;
-    g.beginPath(); g.ellipse(x, y, r * 1.75, r * 0.5, -0.35, Math.PI, Math.PI * 2); g.stroke();
-  }
-  const gr = g.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.1, x, y, r);
-  gr.addColorStop(0, base[0]); gr.addColorStop(1, base[1]);
-  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-  g.save(); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.clip();
-  const R = rng(lv * 97 + 5);
-  if (lv === 0) { g.fillStyle = "#3fbf6a"; for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse(x + (R() - 0.5) * r * 1.4, y + (R() - 0.5) * r * 1.4, r * (0.2 + R() * 0.3), r * (0.12 + R() * 0.2), R() * 3, 0, Math.PI * 2); g.fill(); } }
-  if (lv === 1) for (let i = 0; i < 7; i++) { g.fillStyle = "rgba(110,104,92,0.35)"; g.beginPath(); g.arc(x + (R() - 0.5) * r * 1.5, y + (R() - 0.5) * r * 1.5, r * (0.08 + R() * 0.16), 0, Math.PI * 2); g.fill(); }
-  if (lv === 2) for (let i = 0; i < 5; i++) { g.fillStyle = "rgba(90,25,10,0.45)"; g.beginPath(); g.ellipse(x + (R() - 0.5) * r * 1.4, y + (R() - 0.5) * r * 1.4, r * (0.15 + R() * 0.25), r * 0.1, R() * 3, 0, Math.PI * 2); g.fill(); }
-  if (lv === 3) for (let i = -2; i <= 2; i++) { g.fillStyle = i % 2 ? "rgba(160,110,60,0.35)" : "rgba(255,240,210,0.2)"; g.fillRect(x - r, y + i * r * 0.32 - r * 0.08, r * 2, r * 0.16); }
-  const sh = g.createRadialGradient(x - r * 0.5, y - r * 0.5, r * 0.4, x, y, r * 1.1);
-  sh.addColorStop(0, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,0,0.55)");
-  g.fillStyle = sh; g.fillRect(x - r, y - r, r * 2, r * 2);
-  g.restore();
-  if (lv === 3) {
-    g.strokeStyle = "rgba(255,230,180,0.7)"; g.lineWidth = r * 0.18;
-    g.beginPath(); g.ellipse(x, y, r * 1.75, r * 0.5, -0.35, 0, Math.PI); g.stroke();
-  }
-  g.restore();
-}
-
 async function renderPoster(sp, name, rows, mg, lv) {
   try {
     await Promise.all([
@@ -340,60 +290,23 @@ async function renderPoster(sp, name, rows, mg, lv) {
   const MONO = (s, w = 400) => `${w} ${s}px "JetBrains Mono", ui-monospace, monospace`;
   const BODY = (s, w = 600) => `${w} ${s}px "Golos Text", system-ui, sans-serif`;
 
-  // ночь, неоновая дымка, звёзды
+  // фон — рендер GTR-лаунжа (как на слайде 3), затемнён; без него — тёмный градиент с красной дымкой
   let gr = g.createLinearGradient(0, 0, 0, H);
-  gr.addColorStop(0, "#0a0b0d"); gr.addColorStop(0.42, "#1a1b1f"); gr.addColorStop(0.62, "#111215"); gr.addColorStop(1, "#0a0b0d");
+  gr.addColorStop(0, "#0a0b0d"); gr.addColorStop(0.5, "#141518"); gr.addColorStop(1, "#0a0b0d");
   g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  const room = await loadImg("/stone/img/gtr-lounge-1600.webp");
+  if (room) {
+    const bh = 900, s = Math.max(W / room.width, bh / room.height), dw = room.width * s, dh = room.height * s;
+    g.save(); g.globalAlpha = 0.9; g.drawImage(room, (W - dw) * 0.4, (bh - dh) / 2, dw, dh); g.restore();
+  }
+  gr = g.createLinearGradient(0, 0, 0, 900);
+  gr.addColorStop(0, "rgba(10,11,13,0.82)"); gr.addColorStop(0.18, "rgba(10,11,13,0.45)"); gr.addColorStop(0.55, "rgba(10,11,13,0.5)"); gr.addColorStop(1, "rgba(10,11,13,1)");
+  g.fillStyle = gr; g.fillRect(0, 0, W, 900);
   const haze = (x, y, r, col) => { const h = g.createRadialGradient(x, y, 0, x, y, r); h.addColorStop(0, col); h.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = h; g.fillRect(x - r, y - r, r * 2, r * 2); };
-  haze(120, 380, 560, "rgba(229,35,27,0.26)");
-  haze(980, 640, 520, "rgba(229,35,27,0.18)");
-  haze(540, 1380, 700, "rgba(255,52,39,0.1)");
-  for (let i = 0; i < 170; i++) {
-    const x = R() * W, y = R() * 600, s = R() < 0.92 ? 0.6 + R() * 1.4 : 2 + R() * 1.4;
-    g.fillStyle = `rgba(255,${235 + R() * 20},${220 + R() * 35},${0.35 + R() * 0.6})`;
-    g.beginPath(); g.arc(x, y, s, 0, Math.PI * 2); g.fill();
-    if (s > 2) { g.fillRect(x - s * 3, y - 0.5, s * 6, 1); g.fillRect(x - 0.5, y - s * 3, 1, s * 6); }
-  }
-  // полная луна с неоновым ореолом
-  const mx = 790, my = 318, mr = 126;
-  g.save(); g.globalCompositeOperation = "lighter";
-  haze(mx, my, mr * 3.4, "rgba(255,236,190,0.22)");
-  g.restore();
-  g.save();
-  g.shadowColor = "rgba(255,52,39,0.9)"; g.shadowBlur = 40;
-  g.strokeStyle = "rgba(255,52,39,0.85)"; g.lineWidth = 4;
-  g.beginPath(); g.arc(mx, my, mr * 1.14, 0, Math.PI * 2); g.stroke();
-  g.shadowColor = "rgba(229,35,27,0.9)"; g.strokeStyle = "rgba(229,35,27,0.6)"; g.lineWidth = 2;
-  g.beginPath(); g.arc(mx, my, mr * 1.24, 0, Math.PI * 2); g.stroke();
-  g.restore();
-  gr = g.createRadialGradient(mx - mr * 0.35, my - mr * 0.35, mr * 0.1, mx, my, mr);
-  gr.addColorStop(0, "#fffdf2"); gr.addColorStop(0.6, "#f1e6c2"); gr.addColorStop(1, "#cdbb88");
-  g.fillStyle = gr; g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fill();
-  g.save(); g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.clip();
-  for (let i = 0; i < 6; i++) { g.fillStyle = "rgba(150,135,95,0.2)"; g.beginPath(); g.ellipse(mx + (R() - 0.5) * mr * 1.3, my + (R() - 0.5) * mr * 1.3, mr * (0.2 + R() * 0.25), mr * (0.14 + R() * 0.18), R() * 3, 0, Math.PI * 2); g.fill(); }
-  for (let i = 0; i < 16; i++) {
-    const x = mx + (R() - 0.5) * mr * 1.8, y = my + (R() - 0.5) * mr * 1.8, r = mr * (0.03 + R() * 0.08);
-    g.fillStyle = "rgba(140,122,84,0.32)"; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = "rgba(255,255,240,0.35)"; g.lineWidth = 1.5; g.beginPath(); g.arc(x + r * 0.15, y + r * 0.15, r, Math.PI * 0.1, Math.PI * 0.9); g.stroke();
-  }
-  g.restore();
-  // море и лунная дорожка
-  const hz = 640;
-  gr = g.createLinearGradient(0, hz, 0, 860);
-  gr.addColorStop(0, "#17181c"); gr.addColorStop(1, "#0a0b0d");
-  g.fillStyle = gr; g.fillRect(0, hz, W, 220);
-  g.save(); g.globalCompositeOperation = "lighter";
-  for (let i = 0; i < 46; i++) {
-    const t = i / 46, y = hz + 4 + t * t * 200, w = 30 + R() * 110 * (0.4 + t);
-    g.fillStyle = `rgba(255,236,190,${0.42 * (1 - t)})`;
-    g.fillRect(mx - w / 2 + (R() - 0.5) * 60 * t, y, w, 2 + t * 3);
-  }
-  g.restore();
-  g.fillStyle = "rgba(255,52,39,0.35)"; g.fillRect(0, hz, W, 1.5);
-  // пальмы-силуэты
-  palm(g, 70, 700, 470, 60, R);
-  palm(g, 1010, 720, 330, -50, R);
-  palm(g, 930, 730, 230, -26, R);
+  haze(540, 470, 520, "rgba(10,11,13,0.55)"); // тёмная «лужа» под героем — изделие читается на любом кадре
+  haze(120, 380, 560, "rgba(229,35,27,0.16)");
+  // неоновая линия GTR
+  g.save(); g.shadowColor = "rgba(255,52,39,0.9)"; g.shadowBlur = 18; g.fillStyle = "#ff3427"; g.fillRect(60, 164, 620, 3); g.restore();
 
   // главный герой: джойнт или бонг
   const t = performance.now() / 1000;
@@ -437,10 +350,11 @@ async function renderPoster(sp, name, rows, mg, lv) {
   g.font = `500 40px Unbounded, system-ui, sans-serif`; g.fillText("SHOP", 60 + sw, 104);
   g.fillStyle = "#ff3427"; g.font = MONO(18, 700); spaced(g, "BY GTR", 62, 134, 6);
   g.fillStyle = "rgba(255,255,255,0.75)"; g.font = MONO(18); spaced(g, "KOH PHANGAN", W - 60, 98, 5, "right");
-  g.fillStyle = "#e5231b"; spaced(g, "FULL MOON EDITION", W - 60, 128, 5, "right");
+  g.fillStyle = "#e5231b"; spaced(g, "GTR LOUNGE", W - 60, 128, 5, "right");
 
   // имя
-  g.fillStyle = "#e5231b"; g.font = MONO(20, 700); spaced(g, "★ " + T("bxSig"), 60, 690, 6);
+  g.fillStyle = "#e5231b"; chamfer(g, 60, 674, 16, 16, 5); g.fill();
+  g.font = MONO(20, 700); spaced(g, T("bxSig"), 88, 690, 6);
   const nm = fitLines(g, name.toUpperCase(), 960, 92, 52, DISP);
   let y = 700;
   g.font = DISP(nm.size);
@@ -468,15 +382,16 @@ async function renderPoster(sp, name, rows, mg, lv) {
     [T("bxThc"), `≈ ${Math.round(mg)} ${T("bxMg")}`, "#e5231b"],
     [T("bxW"), `${fmtG(calc(sp).fill)} ${T("grams")}`, "#e5231b"],
   ];
+  const lvIc = await iconImg(LEVELS[lv]?.ic || "ic-lvl-earth", 112);
   tiles.forEach(([lab, val, col], i) => {
     const x = 60 + i * (tw + 18);
-    rrect(g, x, statsY, tw, th, 26);
+    chamfer(g, x, statsY, tw, th, 18);
     const tg = g.createLinearGradient(x, statsY, x + tw, statsY + th);
     tg.addColorStop(0, "rgba(255,255,255,0.07)"); tg.addColorStop(1, "rgba(255,255,255,0.02)");
     g.fillStyle = tg; g.fill();
     g.strokeStyle = col; g.globalAlpha = 0.55; g.lineWidth = 2; g.stroke(); g.globalAlpha = 1;
     let tx = x + 24;
-    if (i === 0) { planet(g, x + 52, statsY + th / 2, 25, lv); tx = x + 112; }
+    if (i === 0 && lvIc) { g.drawImage(lvIc, x + 22, statsY + th / 2 - 28, 56, 56); tx = x + 96; }
     g.fillStyle = col; g.font = MONO(16, 700); spaced(g, lab, tx, statsY + 50, 4);
     g.fillStyle = "#fff";
     let fs = 34; g.font = DISP(fs);
@@ -484,7 +399,7 @@ async function renderPoster(sp, name, rows, mg, lv) {
     g.fillText(val.toUpperCase(), tx, statsY + 98);
   });
   // подвал
-  g.fillStyle = "#ff3427"; g.beginPath(); g.arc(66, 1294, 6, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#ff3427"; chamfer(g, 60, 1288, 12, 12, 4); g.fill();
   g.fillStyle = "rgba(255,255,255,0.8)"; g.font = MONO(18, 700); spaced(g, "STONE SHOP BY GTR", 84, 1300, 4);
   g.fillStyle = "#8a8d93"; g.font = MONO(18); spaced(g, T("bxFoot"), W - 60, 1300, 3, "right");
   return c;
@@ -495,9 +410,9 @@ function mountModal() {
   if (modal) return;
   modal = el("div", { class: "bx-modal", id: "bxModal", role: "dialog", "aria-modal": "true" });
   modal.innerHTML = `<div class="bx-mbox">
-      <button class="pill bx-x" id="bxX" type="button">✕</button>
+      ${ib({ ic: "close", label: "lbl.posterClose", cls: "b-glass bx-x", id: "bxX" })}
       <div class="bx-shot"><img id="bxImg" alt=""><div class="bx-load" id="bxLoad"></div></div>
-      <div class="bx-mact"><button class="btn pink" id="bxShare" type="button"></button><button class="btn lime" id="bxDl" type="button"></button></div>
+      <div class="bx-mact">${ib({ ic: "share", label: "lbl.share", cls: "b-ghost lg", id: "bxShare" })}${ib({ ic: "download", label: "lbl.download", cls: "b-primary lg", id: "bxDl" })}</div>
     </div>`;
   document.body.append(modal);
   modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
@@ -509,10 +424,9 @@ function mountModal() {
 }
 function paintModal() {
   if (!modal) return;
-  modal.querySelector("#bxShare").innerHTML = `↗ ${T("bxShare")}`;
-  modal.querySelector("#bxDl").innerHTML = `⬇ ${T("bxDl")}`;
   modal.querySelector("#bxLoad").textContent = T("bxRender");
-  modal.querySelector("#bxX").setAttribute("aria-label", T("bxClose"));
+  const img = modal.querySelector("#bxImg");
+  if (curName) img.alt = curName;
 }
 function closeModal() {
   modal.classList.remove("on");
@@ -568,9 +482,7 @@ onReady(() => {
 on("lang", () => {
   wrapKey = "";
   refreshWrap();
-  const c = $("#bxCard span"); if (c) c.textContent = T("bxCard");
   paintSave();
-  if (ashBtn) ashBtn.querySelector("span").textContent = T("bxAsh");
   paintModal();
 });
 addEventListener("resize", () => { if (wrapNode && wrapNode.isConnected) requestAnimationFrame(() => paintCards(wrapNode)); });

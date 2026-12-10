@@ -1108,11 +1108,11 @@ export class RollScene {
     const gr = g.createLinearGradient(0, y0, W, H);
     gr.addColorStop(0, "#17181c"); gr.addColorStop(0.5, "#1e1e22"); gr.addColorStop(1, "#101114"); // GTR graphite tray
     g.fillStyle = gr;
-    g.beginPath(); g.roundRect(m, y0, W - m * 2, H - y0 - m, 22); g.fill();
+    trayPath(g, m, y0, W - m * 2, H - y0 - m, 22); g.fill();
     g.strokeStyle = "rgba(255,255,255,0.08)"; g.lineWidth = 2; g.stroke();
     // принт подноса: целиком в ширину подноса
     g.save();
-    g.beginPath(); g.roundRect(m, y0, W - m * 2, H - y0 - m, 22); g.clip();
+    trayPath(g, m, y0, W - m * 2, H - y0 - m, 22); g.clip();
     g.fillStyle = "#ff3427"; // tray print in GTR red
     g.textAlign = "center";
     const maxW = (W - m * 2) * 0.86, bot = H - m - 14;
@@ -1636,6 +1636,8 @@ export class RollScene {
 
   drawHint(g) {
     const p = this.hintPos();
+    // толстый бланк на узком экране: кольцо не уезжает за край холста
+    p.x = clamp(p.x, 22, this.W - 22); p.y = clamp(p.y, 22, this.H - 22);
     const a = 0.4 + 0.4 * Math.sin(this.time * 4);
     g.strokeStyle = `rgba(255,52,39,${a})`; // UI hint ring: GTR neon red
     g.lineWidth = 2;
@@ -1663,4 +1665,12 @@ export function drawPreview(canvas, spec) {
   const sz = sizeOf(spec);
   const k = Math.min((r.width * 0.8) / (sz.len * 1.15), (r.height * 0.32) / (sz.r * 2));
   drawJoint(g, spec, { x: r.width / 2 + 6, y: r.height / 2, k, angle: -0.1, appear: 1, time: performance.now() / 1000 });
+}
+
+// поднос GTR: срез 45° справа сверху и слева снизу, как у кнопок
+function trayPath(g, x, y, w, h, c) {
+  g.beginPath();
+  g.moveTo(x, y); g.lineTo(x + w - c, y); g.lineTo(x + w, y + c);
+  g.lineTo(x + w, y + h); g.lineTo(x + c, y + h); g.lineTo(x, y + h - c);
+  g.closePath();
 }

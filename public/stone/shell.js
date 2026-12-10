@@ -230,7 +230,9 @@ function assetUrls() {
   const own = (u) => { try { const x = new URL(u, location.href); return x.origin === location.origin && /^\/(stone|fonts)\//.test(x.pathname) && !x.pathname.startsWith("/stone/__") ? x.pathname + (x.pathname.startsWith("/stone/img/") ? "" : x.search) : null; } catch { return null; } };
   const set = new Set(["/stone/", "/stone/manifest.webmanifest"]);
   for (const e of performance.getEntriesByType("resource")) { const u = own(e.name); if (u) set.add(u); }
-  for (const it of [...STRAINS, ...PRODUCTS]) if (it.photo) set.add(it.photo); // карточки меню — целиком офлайн
+  // карточки меню — целиком офлайн; на медленной сети / экономии трафика — только шишки (фото товаров ~1.4 МБ)
+  const c = navigator.connection, slow = !!c && (c.saveData || /(^|-)2g|3g/.test(c.effectiveType || ""));
+  for (const it of slow ? STRAINS : [...STRAINS, ...PRODUCTS]) if (it.photo) set.add(it.photo);
   return [...set];
 }
 if ("serviceWorker" in navigator && window.isSecureContext) {

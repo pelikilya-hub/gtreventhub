@@ -177,6 +177,7 @@ function drawPhoto(g, img, o) {
 Object.assign(api, { loadPhoto, drawPhoto, photoView });
 
 // ——— карточки: кадр в рамке + метка «живое фото» ———
+const liveTag = (it) => !!it.bud || it.cat === "hash";
 function decorateCards(root) {
   root.querySelectorAll(".card.has-ph").forEach((c) => {
     const it = byId(c.dataset.id);
@@ -189,7 +190,9 @@ function decorateCards(root) {
     const fr = el("div", { class: "ph-frame" });
     art.insertBefore(fr, img);
     fr.appendChild(img);
-    // «живое фото» — плашка-иконка без слов; имя — в aria-label/подсказке (меню пересобирается при смене языка)
+    // «живое фото» — плашка-иконка без слов; имя — в aria-label/подсказке (меню пересобирается при смене языка).
+    // Только шишки и гаш: у коктейлей, табака и аксессуаров фото — иллюстрация товара, не «тот самый» кадр
+    if (!liveTag(it)) return;
     const t = T("phLive");
     art.insertAdjacentHTML("beforeend", `<span class="ph-live" role="img" aria-label="${t}" title="${t}" data-tip="${t}">${ic("real-photo")}</span>`);
   });
@@ -265,7 +268,7 @@ function upgradeSheet(it, S) {
       ${isBud ? `<div class="ph-slide ph-3d"><canvas width="720" height="720"></canvas></div>` : ""}
     </div>
     ${isBud ? `<div class="ph-seg b-seg b-glass-group" role="radiogroup" aria-label="${T("phView")}">${segBtn("photo", "lbl.tabPhoto", 0, true)}${segBtn("3d", "lbl.tab3d", 1, false)}</div>` : ""}
-    <span class="ph-cap">${ic(it.photoSimilar ? "similar" : "real-photo")}<span>${it.photoSimilar ? T("phSimilar") : T("phLive")}</span></span>
+    ${liveTag(it) ? `<span class="ph-cap">${ic(it.photoSimilar ? "similar" : "real-photo")}<span>${it.photoSimilar ? T("phSimilar") : T("phLive")}</span></span>` : ""}
     ${ib({ ic: "macro", label: "lbl.macro", cls: "b-glass macro-btn" })}`;
   const track = art.querySelector(".ph-track");
   const seg = art.querySelector(".ph-seg");

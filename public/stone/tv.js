@@ -1,0 +1,653 @@
+// #tv — презентация меню на телевизор в баре, в духе «Phangan tour deck»:
+// слайд на каждый сорт (имя во весь экран, ТГК, цена, эффекты, звёзды смокеров),
+// борды коктейлей/напитков/съедобного, слайд «Скрути свой» с QR, бегущая строка,
+// часы, обратный отсчёт до полнолуния, полосы прогресса. Закончившееся (stock:false) пропускаем.
+// Шишка без фото — процедурная, с медленным наездом камеры в трихомы: кадр
+// перерисовывается раз в ~1.2 с, а между кадрами его ведёт WAAPI-трансформация
+// на компоновщике — даже пока главный поток занят отрисовкой, движение плавное.
+// Управление: ← → листать, пробел — пауза, F — полный экран, L — язык, Esc — выход.
+import { STRAINS, PRODUCTS, COMMUNITY, EFFECTS, TERPS } from "./data.js";
+import { lang, T, tr, $, el, extendLang, on, onReady, setLang, api } from "./core.js";
+import { getModel, renderBud } from "./bud.js";
+import { productArt } from "./art.js";
+import { drawJoint, Smoke } from "./roll.js";
+import { qrSvg, rollUrl } from "./qr.js";
+import "./overrides.js";
+
+extendLang({
+  ru: {
+    tvLive: "LIVE MENU", tvHit: "ХИТ НЕДЕЛИ", tvSat: "{n}% сатива", tvRev: "отзывов", tvPerG: "฿ / г", tvMacro: "МАКРО",
+    tvMoonIn: "ПОЛНОЛУНИЕ ЧЕРЕЗ {n} ДН.", tvMoon0: "ПОЛНОЛУНИЕ СЕГОДНЯ", tvMoon1: "ПОЛНОЛУНИЕ ЗАВТРА",
+    tvIntroK: "KOH PHANGAN · HAAD RIN · FULL MOON EDITION", tvIntroL: "Крафтовые шишки острова, коктейли и самый честный конструктор джойнтов. Меню — у тебя в телефоне: сканируй QR на столе.",
+    tvIntroS: ["сортов", "коктейлей", "миксов"],
+    tvQrK: "ИНТЕРАКТИВ · КОНСТРУКТОР ДЖОЙНТА", tvQrT: ["Скрути", "свой"], tvQrL: "Выбери сорта, бумагу, фильтр и топпинги — и смотри, как мы его крутим. Забираешь у бара.",
+    tvQrSteps: ["Сканируй QR", "Собери микс", "Забери у бара"], tvQrScan: "Наведи камеру",
+    tvBoard: { cocktails: "БАР · BUCKETS & CLASSICS", drinks: "БЕЗ ГРАДУСА · СВЕЖЕЕ", edibles: "НАКРЫВАЕТ ЧЕРЕЗ 45–90 МИНУТ", hash: "ГАШ · РОЗИН · КИФ", prerolls: "СКРУЧЕНО · ГОТОВО К ВЕЧЕРИНКЕ" },
+    tvBoardT: { cocktails: "Коктейли", drinks: "Напитки", edibles: "Съедобное", hash: "Гаш и розин", prerolls: "Пре-роллы" },
+    tvTick: ["Скрути свой — сканируй QR", "Вода на баре — бесплатно", "Не садись за руль байка", "20+"],
+    tvPaused: "Пауза", tvHelp: "← → листать · пробел — пауза · F — полный экран · L — язык · Esc — выход", tvFull: "Экран", tvExit: "Выход", tvAuto: "авто",
+  },
+  en: {
+    tvLive: "LIVE MENU", tvHit: "HIT OF THE WEEK", tvSat: "{n}% sativa", tvRev: "reviews", tvPerG: "฿ / g", tvMacro: "MACRO",
+    tvMoonIn: "FULL MOON IN {n} DAYS", tvMoon0: "FULL MOON TONIGHT", tvMoon1: "FULL MOON TOMORROW",
+    tvIntroK: "KOH PHANGAN · HAAD RIN · FULL MOON EDITION", tvIntroL: "Island craft flower, cocktails and the most honest joint builder on Phangan. The menu is on your phone: scan the QR on your table.",
+    tvIntroS: ["strains", "cocktails", "mixes"],
+    tvQrK: "INTERACTIVE · JOINT BUILDER", tvQrT: ["Roll", "your own"], tvQrL: "Pick strains, paper, filter and toppings — then watch us roll it. Pick it up at the bar.",
+    tvQrSteps: ["Scan the QR", "Build your mix", "Grab it at the bar"], tvQrScan: "Point your camera",
+    tvBoard: { cocktails: "BAR · BUCKETS & CLASSICS", drinks: "ZERO PROOF · FRESH", edibles: "KICKS IN AFTER 45–90 MINUTES", hash: "HASH · ROSIN · KIEF", prerolls: "PRE-ROLLED · PARTY READY" },
+    tvBoardT: { cocktails: "Cocktails", drinks: "Drinks", edibles: "Edibles", hash: "Hash & rosin", prerolls: "Pre-rolls" },
+    tvTick: ["Roll your own — scan the QR", "Water at the bar is free", "Don’t ride a scooter after", "20+"],
+    tvPaused: "Paused", tvHelp: "← → browse · space — pause · F — fullscreen · L — language · Esc — exit", tvFull: "Screen", tvExit: "Exit", tvAuto: "auto",
+  },
+});
+
+const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => o[k] ?? "");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (u) => u * u * (3 - 2 * u);
+const kfmt = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n));
+const sold = (it) => it.stock === false;
+const TYPE_C = { sativa: "#c6ff3d", indica: "#c49bff", hybrid: "#00e5ff" };
+const CAT_C = { cocktails: "#ff3fa4", drinks: "#ffb22e", edibles: "#ff7a1a", hash: "#ffbe50", prerolls: "#c6ff3d" };
+const DUR = { intro: 9000, strain: 11000, board: 10000, qr: 12000 };
+const FADE = 460;
+
+// ——— полнолуние: средний синодический месяц от новолуния 06.01.2000 18:14 UTC (точность ± полдня) ———
+function moonDays(now = Date.now()) {
+  const SYN = 29.530588853, NEW0 = Date.UTC(2000, 0, 6, 18, 14) / 864e5;
+  const d = now / 864e5;
+  let full = NEW0 + Math.floor((d - NEW0) / SYN) * SYN + SYN / 2;
+  if (full < d - 0.6) full += SYN;
+  const day = (x) => Math.floor((x * 864e5 - new Date(x * 864e5).getTimezoneOffset() * 6e4) / 864e5);
+  return day(full) - day(d);
+}
+const moonText = () => { const n = moonDays(); return n <= 0 ? T("tvMoon0") : n === 1 ? T("tvMoon1") : fmt(T("tvMoonIn"), { n }); };
+
+// ——— плейлист ———
+function chunk(items, max) {
+  const pages = Math.ceil(items.length / max), per = Math.ceil(items.length / pages);
+  return Array.from({ length: pages }, (_, i) => items.slice(i * per, (i + 1) * per));
+}
+function playlist() {
+  const strains = STRAINS.filter((s) => !sold(s));
+  const hit = strains.find((s) => s.hit);
+  const order = hit ? [hit, ...strains.filter((s) => s !== hit)] : strains;
+  const extras = [];
+  for (const cat of ["cocktails", "drinks", "edibles", "hash", "prerolls"]) {
+    const items = PRODUCTS.filter((p) => p.cat === cat && !sold(p));
+    if (items.length) chunk(items, 6).forEach((page, i, all) => extras.push({ kind: "board", cat, items: page, page: i, pages: all.length }));
+  }
+  // «Скрути свой» — после каждых трёх бордов и в конце круга
+  const withQr = [];
+  extras.forEach((x, i) => { withQr.push(x); if (i % 3 === 2 && i < extras.length - 1) withQr.push({ kind: "qr" }); });
+  const list = [{ kind: "intro" }];
+  const step = order.length / Math.max(1, withQr.length);
+  let j = 0;
+  order.forEach((s, i) => {
+    list.push({ kind: "strain", it: s, n: i + 1, of: order.length });
+    while (j < withQr.length && (j + 1) * step <= i + 1 + 1e-6) list.push(withQr[j++]);
+  });
+  while (j < withQr.length) list.push(withQr[j++]);
+  list.push({ kind: "qr" });
+  return list.map((s) => ({ ...s, dur: DUR[s.kind] }));
+}
+
+// ——— камера процедурной шишки ———
+// Два непрозрачных холста по очереди: следующий кадр рисуется в скрытый, затем
+// проявляется поверх. Между кадрами — transform через Web Animations (компоновщик).
+let quality = Math.min(1, devicePixelRatio || 1) * 0.85; // доля от CSS-пикселей; подстраивается между слайдами
+let slowest = 0;
+const Z_END = 10;
+const ease5 = (u) => u * u * u * (u * (u * 6 - 15) + 10);
+class BudCam {
+  constructor(box, it, dur, color) {
+    this.box = box; this.it = it; this.dur = dur; this.color = color;
+    this.model = getModel(it);
+    this.cv = [0, 1].map(() => box.appendChild(el("canvas", { class: "tv-cam" })));
+    const P = [[-0.06, -0.12], [0.07, -0.05], [-0.03, 0.05], [0.05, -0.15], [-0.08, -0.03], [0.02, -0.08]];
+    this.u = P[(it.bud.seed || 0) % P.length];
+    this.k = 0; this.z = 1; this.dead = false; this.interval = 1200; this.renders = [];
+  }
+  measure() {
+    const r = this.box.getBoundingClientRect();
+    this.W = Math.max(50, r.width); this.H = Math.max(50, r.height);
+    this.S0 = Math.min(this.H * 0.68, this.W * 0.8);
+    this.q = quality;
+  }
+  cam(t) {
+    const u = clamp(t / this.dur, 0, 1);
+    const ez = 0.07 * u + 0.93 * ease5(clamp((u - 0.2) / 0.74, 0, 1));
+    const S = this.S0 * Math.exp(Math.log(Z_END) * ez);
+    const c0x = this.W * 0.56, c0y = this.H * 0.53;
+    const p0x = c0x + this.u[0] * this.S0, p0y = c0y + this.u[1] * this.S0;
+    const m = smooth(clamp((u - 0.1) * 1.6, 0, 1));
+    const px = p0x + (this.W * 0.5 - p0x) * m, py = p0y + (this.H * 0.48 - p0y) * m;
+    return { S, cx: px - this.u[0] * S, cy: py - this.u[1] * S };
+  }
+  // CSS-преобразование, которое превращает кадр, снятый камерой a, в вид камеры b
+  rel(a, b) { const k = b.S / a.S; return `translate(${(b.cx - k * a.cx).toFixed(2)}px, ${(b.cy - k * a.cy).toFixed(2)}px) scale(${k.toFixed(5)})`; }
+  render(i, t) {
+    if (this.dead) return;
+    const c = this.cv[i], cam = this.cam(t), q = this.q;
+    const w = Math.round(this.W * q), h = Math.round(this.H * q);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = c.getContext("2d");
+    // непрозрачный фон — иначе при наплыве кадров края шишки двоятся
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = "#07050b"; g.fillRect(0, 0, w, h);
+    const gr = g.createRadialGradient(w * 0.55, h * 0.48, 0, w * 0.55, h * 0.48, Math.max(w, h) * 0.62);
+    gr.addColorStop(0, this.color + "26"); gr.addColorStop(1, "#07050b00");
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const t0 = performance.now();
+    renderBud(g, this.model, { cx: cam.cx * q, cy: cam.cy * q, S: cam.S * q, w, h, lamp: "studio", shadow: true });
+    const vg = g.createRadialGradient(w * 0.55, h * 0.5, Math.min(w, h) * 0.28, w * 0.55, h * 0.5, Math.max(w, h) * 0.75);
+    vg.addColorStop(0, "rgba(7,5,11,0)"); vg.addColorStop(1, "rgba(7,5,11,0.62)");
+    g.fillStyle = vg; g.fillRect(0, 0, w, h);
+    const ms = performance.now() - t0;
+    slowest = Math.max(slowest, ms);
+    this.renders.push(ms);
+    // кадр не успевает — растягиваем интервал (но не дольше 2.4 с)
+    this.interval = clamp(FADE + 140 + Math.max(...this.renders.slice(-3)) * 1.25, 850, 2400);
+    c._cam = cam; c._t = t;
+  }
+  reveal(i, now, instant) {
+    if (this.dead) return;
+    const c = this.cv[i];
+    c.getAnimations().forEach((a) => a.cancel());
+    c.style.zIndex = String(++this.z);
+    const life = this.interval * 2.4 + FADE;
+    const frames = [];
+    for (let s = 0; s <= 8; s++) frames.push({ transform: this.rel(c._cam, this.cam(now + (life * s) / 8)), offset: s / 8 });
+    this.anims = [c.animate(frames, { duration: life, easing: "linear", fill: "forwards" })];
+    if (instant) c.style.opacity = "1";
+    else { c.style.opacity = "0"; this.anims.push(c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE, easing: "ease-in-out", fill: "forwards" })); }
+    this.front = i;
+    this.shownAt = now;
+    this.nextAt = now + this.interval;
+    this.pending = null;
+    const zoom = this.cam(now).S / this.S0;
+    this.onZoom && this.onZoom(zoom);
+  }
+  // первый кадр — заранее, пока на экране ещё предыдущий слайд; движение — с показа
+  prime() { this.measure(); this.render(0, 0); this.cv[0].style.opacity = "1"; }
+  begin() { this.reveal(0, 0, true); }
+  // зовётся из общего таймера ТВ с временем слайда
+  tick(now) {
+    if (this.dead || this.front == null) return;
+    const back = 1 - this.front;
+    // рисуем следующий кадр, когда текущий уже проявился (нижний холст свободен)
+    if (this.pending == null && now >= this.shownAt + FADE + 60) {
+      this.pending = this.nextAt;
+      this.render(back, this.nextAt);
+      return;
+    }
+    if (this.pending != null && now >= this.pending) this.reveal(back, now);
+  }
+  // экран сменил размер (полный экран, поворот) — перемеряем и сразу кладём новый кадр поверх
+  resize(now) {
+    if (this.dead || this.front == null) return;
+    this.measure();
+    const back = 1 - this.front;
+    this.render(back, now);
+    this.reveal(back, now, true);
+  }
+  pause() { this.box.getAnimations({ subtree: true }).forEach((a) => a.pause()); }
+  play() { this.box.getAnimations({ subtree: true }).forEach((a) => a.play()); }
+  destroy() { this.dead = true; this.cv.forEach((c) => { c.getAnimations().forEach((a) => a.cancel()); c.width = c.height = 0; }); }
+}
+
+// ——— разметка слайдов ———
+function nameLines(name) {
+  const w = name.split(" ");
+  if (w.length < 2) return [name];
+  let best = null;
+  for (let i = 1; i < w.length; i++) {
+    const a = w.slice(0, i).join(" "), b = w.slice(i).join(" ");
+    const s = Math.max(a.length, b.length);
+    if (!best || s < best.s) best = { s, l: [a, b] };
+  }
+  return best.l;
+}
+function stars(r) { return `<span class="tv-stars" style="--r:${(r / 5) * 100}%">★★★★★</span>`; }
+
+function strainHTML(s) {
+  const it = s.it, c = COMMUNITY[it.id];
+  const terps = Object.entries(it.terps).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  return `<div class="tv-big">${esc(T(it.type))}</div>
+    <div class="tv-vis${it.photo ? " ph" : ""}"><div class="tv-hud"><svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="1"><path d="M0 18V0h18M102 0h18v18M120 102v18h-18M18 120H0v-18"/><circle cx="60" cy="60" r="1.6"/><path d="M60 50v-6M60 70v6M50 60h-6M70 60h6"/></svg><span class="tv-zoom mono"></span></div></div>
+    <div class="tv-tx">
+      ${it.hit ? `<div class="tv-hitb">★ ${esc(T("tvHit"))}</div>` : ""}
+      <div class="tv-k mono"><b>${String(s.n).padStart(2, "0")}</b> / ${String(s.of).padStart(2, "0")} · <em>${esc(T(it.type))}</em> · ${esc(tr(it.origin))}</div>
+      <h2 class="tv-nm">${nameLines(it.name).map((l) => `<span class="ln"><span>${esc(l)}</span></span>`).join("")}</h2>
+      <div class="tv-row">
+        <div class="tv-price"><b>${it.price}</b><small>${esc(T("tvPerG"))}</small></div>
+        <div class="tv-stat"><small>${esc(T("thc"))}</small><b>${it.thc}%</b></div>
+        <div class="tv-stat"><small>${esc(T("cbd"))}</small><b>${it.cbd}%</b></div>
+        ${c ? `<div class="tv-stat tv-comm"><small>${stars(c.rating)}</small><b>${c.rating.toFixed(1)}<i>${kfmt(c.reviews)} ${esc(T("tvRev"))}</i></b></div>` : ""}
+      </div>
+      <div class="tv-spec"><span>${esc(T("indica"))}</span><i><b style="left:${it.sativa}%"></b></i><span>${esc(fmt(T("tvSat"), { n: it.sativa }))}</span></div>
+      <div class="tv-fx">${it.effects.map((e) => `<span>${EFFECTS[e].e} ${esc(EFFECTS[e][lang])}</span>`).join("")}</div>
+      <div class="tv-fl">👅 ${esc(tr(it.flavor))}</div>
+      <div class="tv-terps">${terps.map(([k, v]) => `<span style="--c:${TERPS[k].color};--v:${v}"><i></i>${esc(TERPS[k][lang])}</span>`).join("")}</div>
+      ${c ? `<p class="tv-say">«${esc(tr(c.say))}»</p>` : ""}
+    </div>`;
+}
+
+function boardHTML(s) {
+  const n = s.items.length;
+  return `<div class="tv-big">${esc(T("tvBoardT")[s.cat])}</div>
+    <div class="tv-btop">
+      <div class="tv-k mono">${esc(T("tvBoard")[s.cat])}${s.pages > 1 ? ` · ${s.page + 1}/${s.pages}` : ""}</div>
+      <h2 class="tv-bt">${esc(T("tvBoardT")[s.cat])}</h2>
+    </div>
+    <div class="tv-grid n${n}">${s.items.map((p, i) => `<div class="tv-item" style="--i:${i}">
+      <div class="tv-art">${p.photo ? `<img src="${esc(p.photo)}" alt="" decoding="async">` : `<canvas data-art="${esc(p.id)}"></canvas>`}</div>
+      <div class="tv-in"><b>${esc(p.name)}</b><small>${esc(tr(p.desc).split(/(?<=[.!?])\s/)[0])}</small></div>
+      <div class="tv-ip mono">${p.price}<small> ฿${p.unit ? " / " + esc(lang === "ru" ? "г" : "g") : ""}</small></div>
+    </div>`).join("")}</div>`;
+}
+
+function introHTML() {
+  const st = STRAINS.filter((x) => !sold(x)).length, ck = PRODUCTS.filter((p) => p.cat === "cocktails" && !sold(p)).length;
+  const s = T("tvIntroS");
+  return `<div class="tv-moon"></div><div class="tv-ring"></div>${palms()}<div class="tv-sea"></div>
+    <div class="tv-tx tv-itx">
+      <div class="tv-k mono">${esc(T("tvIntroK"))}</div>
+      <h2 class="tv-mega"><span class="ln"><span class="g">Stone</span></span><span class="ln"><span class="o">Shop</span></span></h2>
+      <p class="tv-lead">${esc(T("tvIntroL"))}</p>
+      <div class="tv-irow"><div><b>${st}</b><small>${esc(s[0])}</small></div><div><b>${ck}</b><small>${esc(s[1])}</small></div><div><b>∞</b><small>${esc(s[2])}</small></div><div class="tv-im"><b>🌕</b><small>${esc(moonText())}</small></div></div>
+    </div>`;
+}
+
+function qrHTML() {
+  const st = T("tvQrSteps");
+  return `<div class="tv-big">${esc(T("tvQrT").join(" "))}</div>
+    <canvas class="tv-joint"></canvas>
+    <div class="tv-tx tv-qtx">
+      <div class="tv-k mono">${esc(T("tvQrK"))}</div>
+      <h2 class="tv-mega q"><span class="ln"><span>${esc(T("tvQrT")[0])}</span></span><span class="ln"><span class="g">${esc(T("tvQrT")[1])}</span></span></h2>
+      <p class="tv-lead">${esc(T("tvQrL"))}</p>
+      <ol class="tv-steps">${st.map((x, i) => `<li><b>0${i + 1}</b>${esc(x)}</li>`).join("")}</ol>
+    </div>
+    <div class="tv-qrw"><div class="tv-qrbox"></div><span class="tv-qrcap">📱 ${esc(T("tvQrScan"))}</span><span class="tv-qrurl mono">${esc(rollUrl().replace(/^https?:\/\//, ""))}</span></div>`;
+}
+
+function palms() {
+  let s = 7;
+  const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const f = (v) => v.toFixed(2);
+  // пальма: изогнутый ствол + веер листьев-«перьев» (залитые сужающиеся дуги с зубчиками)
+  const palm = (x, h, lean, k) => {
+    const tx = x + lean, ty = 100 - h;
+    let fr = "";
+    // два веера (влево и вправо), без «антенны» строго вверх
+    for (let i = 0; i < 10; i++) {
+      const q = (i % 5) / 4, a = (i < 5 ? -Math.PI * 1.07 + q * Math.PI * 0.45 : -Math.PI * 0.38 + q * Math.PI * 0.45) + (R() - 0.5) * 0.14;
+      const len = (17 + R() * 6) * k, ux = Math.cos(a), uy = Math.sin(a), side = Math.abs(ux);
+      // перо выгибается дугой вверх и свисает к кончику (боковые — сильнее)
+      const ex = tx + ux * len * 0.95, ey = ty + uy * len * 0.5 + len * (0.08 + 0.5 * side ** 1.5);
+      const cx = tx + ux * len * 0.55, cy = ty + uy * len * 0.7 - len * 0.2;
+      const dx = ex - tx, dy = ey - ty, dl = Math.hypot(dx, dy) || 1, nx = -dy / dl, ny = dx / dl, w = 1.3 * k;
+      fr += `<path class="g" d="M${f(tx)},${f(ty)} Q${f(cx + nx * w)},${f(cy + ny * w)} ${f(ex)},${f(ey)} Q${f(cx - nx * w * 0.3)},${f(cy - ny * w * 0.3)} ${f(tx)},${f(ty)}Z"/>`;
+      // листочки свисают с жилки
+      for (let j = 1; j <= 9; j++) {
+        const t = j / 10, mt = 1 - t;
+        const px = mt * mt * tx + 2 * mt * t * cx + t * t * ex, py = mt * mt * ty + 2 * mt * t * cy + t * t * ey;
+        const ll = (1 - t * 0.7) * 4.2 * k;
+        fr += `<path d="M${f(px)},${f(py)} q${f(ux * ll * 0.25)},${f(ll * 0.3)} ${f(ux * ll * 0.45)},${f(ll)}" stroke-width="${f(0.55 * k)}"/>`;
+      }
+    }
+    const trunk = `M${f(x - 0.9 * k)},100 Q${f(x + lean * 0.35 - 0.5 * k)},${f(100 - h * 0.5)} ${f(tx - 0.35 * k)},${f(ty + 1)} L${f(tx + 0.35 * k)},${f(ty + 1)} Q${f(x + lean * 0.35 + 0.5 * k)},${f(100 - h * 0.5)} ${f(x + 0.9 * k)},100Z`;
+    return `<path class="g" d="${trunk}"/>${fr}<circle class="g" cx="${f(tx)}" cy="${f(ty + 0.6)}" r="${f(1.1 * k)}"/>`;
+  };
+  return `<svg class="tv-palms" viewBox="0 0 100 100" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">${palm(16, 62, 7, 1)}${palm(34, 42, -4, 0.75)}${palm(88, 72, -9, 1.15)}${palm(72, 36, 3, 0.62)}<path d="M-60,97 Q20,92 60,96 T160,95 V101 H-60Z" class="g"/></svg>`;
+}
+
+// ——— состояние ТВ ———
+let root = null, list = [], idx = 0, cur = null, nxt = null, paused = false, timer = 0, clockT = 0, idleT = 0, wake = null, langAtOpen = null;
+const clk = { t0: 0, off: 0, pAt: 0 };
+const slideNow = () => (paused ? clk.pAt : performance.now()) - clk.t0 - clk.off;
+const LKEY = "stone.tvLang";
+const tvLang = () => localStorage.getItem(LKEY) || "auto";
+
+function buildSlide(s) {
+  const node = el("section", { class: `tv-slide tv-${s.kind}` });
+  const color = s.kind === "strain" ? TYPE_C[s.it.type] : s.kind === "board" ? CAT_C[s.cat] : s.kind === "qr" ? "#c6ff3d" : "#ff3fa4";
+  node.style.setProperty("--tc", color);
+  node.innerHTML = s.kind === "strain" ? strainHTML(s) : s.kind === "board" ? boardHTML(s) : s.kind === "qr" ? qrHTML() : introHTML();
+  const obj = { s, node, color, live: [], kill: [] };
+  return obj;
+}
+
+// подготовка в DOM (скрыто): подгон имени, первый кадр шишки, картинки
+async function prepare(o) {
+  const { s, node } = o;
+  node.classList.add("pre");
+  $(".tv-slides", root).appendChild(node);
+  fitName(node);
+  if (s.kind === "strain") {
+    const vis = $(".tv-vis", node);
+    if (s.it.photo) {
+      const img = el("img", { src: s.it.photoFull || s.it.photo, alt: "", decoding: "async" });
+      vis.prepend(img);
+      o.img = img;
+      try { await img.decode(); } catch {}
+    } else {
+      const cam = new BudCam(vis, s.it, s.dur, o.color);
+      const z = $(".tv-zoom", node);
+      cam.onZoom = (k) => (z.textContent = `${T("tvMacro")} ×${k.toFixed(1)}`);
+      cam.prime();
+      o.cam = cam;
+    }
+  }
+  if (s.kind === "board") {
+    node.querySelectorAll("canvas[data-art]").forEach((c) => {
+      const p = PRODUCTS.find((x) => x.id === c.dataset.art);
+      const src = productArt(p, 480);
+      c.width = src.width; c.height = src.height;
+      c.getContext("2d").drawImage(src, 0, 0);
+    });
+    await Promise.all([...node.querySelectorAll("img")].map((i) => i.decode().catch(() => {})));
+  }
+  if (s.kind === "qr") {
+    $(".tv-qrbox", node).innerHTML = await qrSvg(rollUrl(), { ecl: "M", margin: 2, fg: "#07050b", bg: "#fff7d6" });
+  }
+  return o;
+}
+
+// подгон крупных заголовков: имя — в колонку текста, мега/доска — до края экрана
+function fitName(node) {
+  const W = node.getBoundingClientRect();
+  const pad = Math.max(16, W.width * 0.03);
+  node.querySelectorAll(".tv-nm, .tv-mega, .tv-bt").forEach((h) => {
+    h.style.fontSize = "";
+    const base = parseFloat(getComputedStyle(h).fontSize);
+    const avail = h.classList.contains("tv-nm") ? $(".tv-tx", node).getBoundingClientRect().width * 0.98 : W.right - h.getBoundingClientRect().left - pad;
+    const spans = [...h.querySelectorAll(".ln > span")];
+    let widest;
+    if (spans.length) widest = Math.max(...spans.map((x) => x.getBoundingClientRect().width));
+    else { const rg = document.createRange(); rg.selectNodeContents(h); widest = rg.getBoundingClientRect().width; }
+    if (widest > avail) h.style.fontSize = `${Math.max(base * 0.45, base * (avail / widest))}px`;
+  });
+}
+
+// живые части слайда стартуют, когда он на экране
+function start(o) {
+  const { s, node } = o;
+  o.cam && o.cam.begin();
+  if (o.img) {
+    const a = o.img.animate([{ transform: "scale(1.06) translate(0, 0)" }, { transform: "scale(1.34) translate(-3.5%, -2.5%)" }], { duration: s.dur + 1500, easing: "cubic-bezier(.45,0,.55,1)", fill: "forwards" });
+    o.live.push(a);
+  }
+  if (s.kind === "qr") o.kill.push(jointLoop($(".tv-joint", node)));
+}
+
+function jointLoop(cv) {
+  const smoke = new Smoke();
+  const spec = { method: "cone", size: "ks", paper: "glass", filter: "glass", strains: [{ id: "gelato-41", g: 0.5 }, { id: "super-lemon-haze", g: 0.5 }], addons: ["rose"], toppings: ["twax", "gold"] };
+  let last = performance.now(), raf = 0, dead = false;
+  const loop = (now) => {
+    if (dead || !cv.isConnected) return;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const r = cv.getBoundingClientRect();
+    const dpr = Math.min(1.5, devicePixelRatio || 1);
+    if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+    const g = cv.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, r.width, r.height);
+    const k = Math.min((r.width * 0.8) / 125, (r.height * 0.34) / 12);
+    const t = now / 1000, ang = -0.42 + Math.sin(t * 0.5) * 0.05;
+    const x = r.width * 0.5, y = r.height * 0.56 + Math.sin(t * 0.8) * 6;
+    const G = drawJoint(g, spec, { x, y, k, angle: ang, appear: 1, time: t, burn: 0.14 });
+    const tip = G.len / 2 - G.len * 0.0864 + G.r1 * 0.5;
+    if (!paused) smoke.emit(x + Math.cos(ang) * tip, y + Math.sin(ang) * tip, 1, 0.8);
+    smoke.step(paused ? 0 : dt); smoke.draw(g);
+    raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+  return () => { dead = true; cancelAnimationFrame(raf); };
+}
+
+function destroy(o) {
+  if (!o || !o.node) return;
+  o.cam && o.cam.destroy();
+  o.live.forEach((a) => a.cancel());
+  o.kill.forEach((f) => f());
+  o.node.remove();
+}
+
+// ——— показ ———
+let busy = false;
+async function go(i, dir = 1) {
+  if (!root || busy) return;
+  busy = true;
+  try {
+    const wrapped = i >= list.length;
+    if (wrapped && tvLang() === "auto") { setLang(lang === "ru" ? "en" : "ru"); }
+    if (wrapped || i < 0) list = playlist();
+    idx = ((i % list.length) + list.length) % list.length;
+    const s = list[idx];
+    let o = nxt && nxt.node && nxt.s === s ? nxt : null;
+    if (!o) { destroy(nxt); nxt = null; adapt(); o = await prepare(buildSlide(s)); }
+    nxt = null;
+    if (!root) return destroy(o);
+    const prev = cur;
+    cur = o;
+    clk.t0 = performance.now(); clk.off = 0; clk.pAt = clk.t0;
+    o.node.classList.remove("pre");
+    o.node.classList.toggle("back", dir < 0);
+    void o.node.offsetWidth;
+    o.node.classList.add("on");
+    root.style.setProperty("--tc", o.color);
+    if (prev) { prev.node.classList.remove("on"); prev.node.classList.add("off"); setTimeout(() => destroy(prev), 1300); }
+    start(o);
+    setTimeout(() => o.node.classList.add("lit"), 1250);
+    if (paused) { o.cam && o.cam.pause(); o.live.forEach((a) => a.pause()); }
+    paintBars();
+    // следующий слайд готовим заранее — в середине показа текущего
+    setTimeout(() => preloadNext(o), Math.min(4000, s.dur * 0.35));
+  } finally { busy = false; }
+}
+// качество кадра — раз на слайд, по самому медленному кадру прошлых шишек
+function adapt() {
+  if (!slowest) return;
+  quality = clamp(slowest > 650 ? quality * 0.85 : slowest < 220 ? quality * 1.08 : quality, 0.5, Math.min(1.5, devicePixelRatio || 1));
+  slowest = 0;
+}
+async function preloadNext(o) {
+  if (!root || cur !== o || nxt) return;
+  const i = idx + 1;
+  if (i >= list.length) return; // новый круг собираем при переходе (язык/наличие)
+  const s = list[i];
+  nxt = { s, pending: true };
+  adapt();
+  const p = await prepare(buildSlide(s));
+  if (!root || cur !== o || nxt?.s !== s) return destroy(p);
+  nxt = p;
+}
+
+// смена размера окна: подгоняем текущий слайд, следующий собираем заново
+let rzT = 0;
+function onResize() {
+  clearTimeout(rzT);
+  rzT = setTimeout(() => {
+    if (!root || !cur) return;
+    fitName(cur.node);
+    if (cur.cam) { cur.cam.resize(slideNow()); paused && cur.cam.pause(); }
+    destroy(nxt?.node ? nxt : null); nxt = null;
+    const o = cur;
+    setTimeout(() => preloadNext(o), 1200);
+  }, 240);
+}
+
+function loop() {
+  if (!root || !cur || busy) return;
+  const now = slideNow();
+  cur.cam && !paused && cur.cam.tick(now);
+  if (!paused && now >= cur.s.dur) go(idx + 1);
+}
+
+function paintBars() {
+  const b = $(".tv-bars", root);
+  if (b.children.length !== list.length) b.innerHTML = list.map(() => "<i></i>").join("");
+  const i = Math.min(idx, list.length - 1);
+  [...b.children].forEach((x, k) => { x.className = k < i ? "done" : ""; });
+  const c = b.children[i];
+  void c.offsetWidth;
+  c.style.setProperty("--d", `${list[i].dur}ms`);
+  c.className = "on";
+  $(".tv-cnt", root).innerHTML = `<b>${String(i + 1).padStart(2, "0")}</b> / ${String(list.length).padStart(2, "0")}`;
+}
+
+function setPaused(p) {
+  if (!cur || paused === p) return;
+  paused = p;
+  if (p) { clk.pAt = performance.now(); cur.cam && cur.cam.pause(); cur.live.forEach((a) => a.pause()); }
+  else { clk.off += performance.now() - clk.pAt; cur.cam && cur.cam.play(); cur.live.forEach((a) => a.play()); }
+  root.classList.toggle("paused", p);
+  wakeUi();
+}
+
+// ——— обвязка: шапка, часы, бегущая строка, управление ———
+function chrome() {
+  $(".tv-top", root).innerHTML = `<div class="tv-logo"><b>Stone</b> Shop<small>BY GTR</small></div>
+    <span class="tv-live mono"><i></i>${esc(T("tvLive"))}</span><span class="tv-moonp mono">🌕 ${esc(moonText())}</span>
+    <div class="tv-sp"></div><div class="tv-clock"><b class="mono"></b><small class="mono"></small></div>`;
+  const ln = tvLang();
+  $(".tv-ctl", root).innerHTML = `<button data-c="prev" aria-label="prev">←</button><button data-c="pause" aria-label="pause"><span class="pa">❚❚</span><span class="pl">▶</span></button><button data-c="next" aria-label="next">→</button>
+    <button data-c="full">⛶ ${esc(T("tvFull"))}</button><button data-c="lang">${ln === "auto" ? `RU/EN · ${esc(T("tvAuto"))}` : ln.toUpperCase()}</button><button data-c="exit">✕ ${esc(T("tvExit"))}</button>
+    <div class="tv-help mono">${esc(T("tvHelp"))}</div>`;
+  $(".tv-ctl", root).querySelectorAll("[data-c]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); act(b.dataset.c); }));
+  $(".tv-pause", root).textContent = `❚❚ ${T("tvPaused")}`;
+  ticker();
+  clock();
+}
+function ticker() {
+  const it = STRAINS.filter((s) => !sold(s)).map((s) => `${esc(s.name)} <b>${s.price}฿</b>`);
+  const pr = PRODUCTS.filter((p) => ["cocktails", "edibles"].includes(p.cat) && !sold(p)).slice(0, 6).map((p) => `${esc(p.name)} <b>${p.price}฿</b>`);
+  const parts = [];
+  it.forEach((x, i) => { parts.push(x); if (i % 4 === 3) parts.push(`<u>${esc(T("tvTick")[(i / 4) % T("tvTick").length | 0])}</u>`); });
+  parts.push(...pr, `<u>${esc(moonText())}</u>`);
+  const line = parts.map((x) => `<span>${x}</span><em>✺</em>`).join("");
+  const t = $(".tv-tick", root);
+  t.innerHTML = `<div class="tv-tickin">${line}${line}</div>`;
+  t.firstChild.style.animationDuration = `${Math.max(40, parts.length * 4.2)}s`;
+}
+function clock() {
+  clearTimeout(clockT);
+  if (!root) return;
+  const d = new Date();
+  const loc = lang === "ru" ? "ru-RU" : "en-GB";
+  $(".tv-clock b", root).innerHTML = `${String(d.getHours()).padStart(2, "0")}<i>:</i>${String(d.getMinutes()).padStart(2, "0")}`;
+  $(".tv-clock small", root).textContent = d.toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").toUpperCase();
+  clockT = setTimeout(clock, 1000 - (Date.now() % 1000) + 20);
+}
+
+function act(c) {
+  if (c === "next") go(idx + 1, 1);
+  else if (c === "prev") go(idx - 1, -1);
+  else if (c === "pause") setPaused(!paused);
+  else if (c === "full") toggleFull();
+  else if (c === "lang") {
+    const order = ["auto", "ru", "en"], n = order[(order.indexOf(tvLang()) + 1) % 3];
+    localStorage.setItem(LKEY, n);
+    if (n !== "auto" && n !== lang) setLang(n); else chrome();
+  } else if (c === "exit") leave();
+  wakeUi();
+}
+function toggleFull() {
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  else document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).catch(() => {});
+}
+function keys(e) {
+  if (!root || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (k === "ArrowRight" || k === "PageDown") act("next");
+  else if (k === "ArrowLeft" || k === "PageUp") act("prev");
+  else if (k === " " || k === "k" || k === "K") act("pause");
+  else if (k === "f" || k === "F") act("full");
+  else if (k === "l" || k === "L") act("lang");
+  else if (k === "Escape" && !document.fullscreenElement) act("exit");
+  else return;
+  e.preventDefault();
+  e.stopPropagation();
+}
+// курсор и панель прячутся, пока мышь не шевелится
+function wakeUi() {
+  if (!root) return;
+  root.classList.remove("idle");
+  clearTimeout(idleT);
+  idleT = setTimeout(() => root && !paused && root.classList.add("idle"), 2600);
+}
+let sx = null;
+function bindTouch() {
+  root.addEventListener("touchstart", (e) => (sx = e.touches[0].clientX), { passive: true });
+  root.addEventListener("touchend", (e) => {
+    if (sx == null) return;
+    const dx = e.changedTouches[0].clientX - sx; sx = null;
+    if (Math.abs(dx) > 50) act(dx < 0 ? "next" : "prev"); else wakeUi();
+  });
+  root.addEventListener("mousemove", wakeUi);
+  root.addEventListener("dblclick", toggleFull);
+}
+
+async function wakeLock() {
+  try { if (!wake && navigator.wakeLock) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => (wake = null)); } } catch { wake = null; }
+}
+function onVis() { if (root && document.visibilityState === "visible") wakeLock(); }
+
+async function open() {
+  if (root) return;
+  langAtOpen = lang;
+  const ln = tvLang();
+  if (ln !== "auto" && ln !== lang) setLang(ln);
+  root = el("div", { class: "tv idle", id: "tv", role: "region", "aria-label": "Stone Shop TV" });
+  root.innerHTML = `<div class="tv-aura"></div><div class="tv-slides"></div><div class="tv-grain"></div>
+    <header class="tv-top"></header>
+    <div class="tv-foot"><div class="tv-cnt mono"></div><div class="tv-bars"></div></div>
+    <div class="tv-tick"></div><div class="tv-pause mono"></div><div class="tv-ctl"></div>`;
+  document.body.appendChild(root);
+  document.body.classList.add("tv-on", "lock");
+  paused = false;
+  list = playlist();
+  chrome();
+  bindTouch();
+  addEventListener("keydown", keys, true);
+  addEventListener("resize", onResize);
+  document.addEventListener("visibilitychange", onVis);
+  wakeLock();
+  // подгон имён меряет шрифт — ждём Unbounded
+  try { await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]); } catch {}
+  if (!root) return;
+  timer = setInterval(loop, 120);
+  idx = 0;
+  await go(0);
+  wakeUi();
+}
+function close() {
+  if (!root) return;
+  clearInterval(timer); clearTimeout(clockT); clearTimeout(idleT);
+  destroy(cur); destroy(nxt?.node ? nxt : null);
+  cur = nxt = null;
+  removeEventListener("keydown", keys, true);
+  removeEventListener("resize", onResize);
+  clearTimeout(rzT);
+  document.removeEventListener("visibilitychange", onVis);
+  try { wake && wake.release(); } catch {}
+  wake = null;
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  root.remove(); root = null;
+  document.body.classList.remove("tv-on", "paused");
+  if (!document.querySelector(".sheet.on, .drawer.on, .builder.on")) document.body.classList.remove("lock");
+  // ТВ сам переключал язык (авто или L) — возвращаем тот, что был до входа
+  if (langAtOpen && langAtOpen !== lang) { setLang(langAtOpen); api.applyLang && api.applyLang(); }
+}
+function leave() { history.replaceState(history.state, "", location.pathname + location.search); close(); }
+
+function route(h = location.hash) { if (h === "#tv") open(); else close(); }
+onReady(() => route());
+on("route", route);
+// смена языка: шапка, бегущая строка и текущий слайд — сразу (при авто-смене на круге go уже идёт)
+on("lang", () => { if (!root) return; chrome(); list = playlist(); destroy(nxt?.node ? nxt : null); nxt = null; if (!busy) go(Math.min(idx, list.length - 1)); else paintBars(); });
+// правки пульта (цены, наличие, хит) — новый плейлист со следующего слайда
+on("overrides", () => { if (!root) return; const s = list[idx]; list = playlist(); const k = list.findIndex((x) => x.kind === s.kind && x.it === s.it && x.cat === s.cat && x.page === s.page); idx = k >= 0 ? k : Math.min(idx, list.length - 1); destroy(nxt?.node ? nxt : null); nxt = null; paintBars(); ticker(); });

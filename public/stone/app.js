@@ -1,13 +1,15 @@
 import { STRAINS, PRODUCTS, CATS, TERPS, EFFECTS, COMMUNITY, FEEL, WEIGHTS, METHODS, SIZES, PAPERS, WRAPS, FILTERS, ADDONS, TOPPINGS, ROLL_FEE } from "./data.js";
-import { budThumb, getModel, renderBud } from "./bud.js";
+import { budThumb, getModel, renderBud, hasThumb } from "./bud.js";
 import { productArt } from "./art.js";
-import { L, lang, T, tr, $, el, baht, strainById, buzz, fmtG, toast, setLang, extendLang, on, emit, api, markReady } from "./core.js";
+import { L, lang, T, tr, $, el, baht, strainById, buzz, fmtG, toast, setLang, extendLang, on, emit, api, markReady, reducedMotion, canvasDpr, idle } from "./core.js";
 import { RollScene, drawPreview, drawJoint, paperTexture, drawBowl, Smoke } from "./roll.js";
+import { lazyArt, cachedRender, whenNear } from "./thumbs.js";
 
 
-// canvas миниатюры товара
+// canvas миниатюры товара (до 360 px — лениво: заглушка, рендер у экрана в простое, thumbs.js)
 function artCanvas(item, size) {
   if (item.photo) { const i = el("img", { src: item.photo, alt: item.name, loading: "lazy" }); return i; }
+  if (size <= 360) return lazyArt(item, size);
   const src = item.bud ? budThumb(item, size) : productArt(item, size);
   const c = el("canvas"); c.width = src.width; c.height = src.height;
   c.getContext("2d").drawImage(src, 0, 0);
@@ -30,10 +32,12 @@ function addToCart(item) {
 }
 
 // ——— deck ———
-let deckIdx = 0, deckTimer = null;
+let deckIdx = 0, deckTimer = null, deckOn = true, heroKick = null, teaserKick = null;
 function buildDeck() {
   const S = $("#slides");
-  const star = STRAINS.find((s) => s.id === "wedding-cake");
+  // хит недели выбирают в пульте (#staff, overrides.js ставит hit:true); иначе — Wedding Cake
+  const star = STRAINS.find((s) => s.hit && s.stock !== false) || STRAINS.find((s) => s.id === "wedding-cake");
+  const [nm1, ...nmR] = star.name.split(" ");
   S.innerHTML = `
   <div class="slide s1">
     <div class="bgfx"><div class="glowtext"></div><div class="moon"></div>${palmsSVG()}<div class="sea"></div></div>
@@ -46,7 +50,7 @@ function buildDeck() {
     <div class="bgfx" style="background:radial-gradient(60% 50% at 70% 40%, rgba(198,255,61,0.12), transparent 70%)"></div>
     <div class="budstage"><div class="ring"></div><canvas class="hero-bud" width="900" height="900"></canvas></div>
     <div class="kicker">${T("s2k")}</div>
-    <div class="mega" style="font-size:clamp(44px,12vw,130px)"><span class="p">Wedding</span><br>Cake</div>
+    <div class="mega" style="font-size:${star.name.length > 14 ? "clamp(34px,9vw,100px)" : "clamp(44px,12vw,130px)"}"><span class="p">${nm1}</span><br>${nmR.join(" ")}</div>
     <div class="lead">${T("s2l")}</div>
     <div class="stat-row"><div class="stat">${T("thc")}<b>${star.thc}%</b></div><div class="stat">${T("type")}<b>${T(star.type)}</b></div><div class="stat">1g<b>${star.price}฿</b></div></div>
     <div class="cta"><button class="btn pink" data-macro="${star.id}">${T("macro")}</button><button class="btn" data-open="${star.id}">→</button></div>
@@ -59,9 +63,22 @@ function buildDeck() {
     <div class="lead">${T("s3l")}</div>
     <div class="cta"><button class="btn lime" data-go="builder">🌀 ${T("roll")}</button></div>
   </div>`;
+  // герой: под реальный размер на экране, не в первый кадр (слайд 2 скрыт), снимок — в Cache Storage
   const hb = $(".hero-bud", S);
-  const hctx = hb.getContext("2d");
-  requestAnimationFrame(() => renderBud(hctx, getModel(star), { cx: 450, cy: 430, S: 760, w: 900, h: 900, lamp: "studio", shadow: true }));
+  let heroDone = false;
+  heroKick = () => {
+    if (heroDone) return;
+    heroDone = true;
+    const css = hb.getBoundingClientRect().width || Math.min(innerWidth, 620);
+    const px = Math.round(Math.min(1240, css * canvasDpr(css, css, { budget: 1.5e6 })) / 20) * 20;
+    cachedRender("hero", star, px, (g, n) => renderBud(g, getModel(star), { cx: n / 2, cy: n * 0.4778, S: n * 0.8444, w: n, h: n, lamp: "studio", shadow: true })).then((src) => {
+      if (!hb.isConnected) return;
+      hb.width = hb.height = px;
+      hb.getContext("2d").drawImage(src, 0, 0);
+      hb.classList.add("lz-in");
+    });
+  };
+  setTimeout(() => idle(heroKick, 2500), 900);
   $("#dTot").textContent = "03";
   $("#dBars").innerHTML = "<i></i><i></i><i></i>";
   const tick = ["Full Moon", "Haad Rin", "Thai Stick", "Live Rosin", "Buckets", "Sunrise", "Gold Leaf", "Jungle", "Stone Shop", "by GTR"];
@@ -77,7 +94,11 @@ function goDeck(i) {
   const cur = $("#dBars").children[deckIdx];
   void cur.offsetWidth; cur.className = "on";
   clearTimeout(deckTimer);
-  deckTimer = setTimeout(() => goDeck(deckIdx + 1), 7000);
+  deckTimer = null;
+  if (deckIdx === 1 && heroKick) heroKick();
+  if (teaserKick) teaserKick();
+  // автолистание — только пока дек на экране и без «уменьшить движение»
+  if (!reducedMotion && deckOn) deckTimer = setTimeout(() => goDeck(deckIdx + 1), 7000);
 }
 function palmsSVG() {
   const palm = (x, h, lean, s) => {
@@ -97,12 +118,13 @@ function palmsSVG() {
 function startTeaser(cv) {
   const smoke = new Smoke();
   const spec = { method: "cone", size: "ks", paper: "glass", filter: "glass", strains: [{ id: "gelato-41", g: 0.5 }, { id: "super-lemon-haze", g: 0.5 }], addons: ["rose"], toppings: ["twax", "gold"] };
-  let last = performance.now();
+  let last = 0, running = false;
   const loop = (now) => {
-    // после смены языка слайды пересобраны: старый холст отцеплен — гасим его цикл
-    if (!cv.isConnected) return;
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (deckIdx === 2) {
+    // цикл живёт, только пока виден слайд 3: иначе гасим и ждём teaserKick (goDeck, возврат к деку, вкладка)
+    // после смены языка слайды пересобраны: старый холст отцеплен — тоже гасим
+    if (!cv.isConnected || deckIdx !== 2 || !deckOn || document.hidden) { running = false; return; }
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; last = now;
+    {
       const r = cv.getBoundingClientRect();
       const dpr = Math.min(2, devicePixelRatio || 1);
       if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
@@ -117,9 +139,11 @@ function startTeaser(cv) {
       smoke.emit(r.width / 2 + Math.cos(ang) * tipL, r.height * 0.58 + Math.sin(ang) * tipL, 1, 0.7);
       smoke.step(dt); smoke.draw(g);
     }
+    if (reducedMotion) { running = false; return; } // «уменьшить движение» — один статичный кадр
     requestAnimationFrame(loop);
   };
-  requestAnimationFrame(loop);
+  teaserKick = () => { if (!running && cv.isConnected) { running = true; last = 0; requestAnimationFrame(loop); } };
+  teaserKick();
 }
 
 // ——— меню ———
@@ -164,7 +188,7 @@ function card(it) {
   }
   b.appendChild(art);
   const price = it.bud ? `${it.price}<small>${T("perG")}</small>` : it.unit ? `${it.price}<small>${T("perG")}</small>` : it.price;
-  const sub = it.bud ? tr(it.flavor).split(",")[0] : tr(it.desc).split(/[.,]/)[0];
+  const sub = it.bud ? tr(it.flavor).split(",")[0] : tr(it.desc).split(/[.,](?!\d)/)[0]; // «0.7 г» не рвём по точке
   const cm = it.bud && COMMUNITY[it.id];
   b.insertAdjacentHTML("beforeend", `<div class="meta"><div class="nm">${it.name}</div>${cm ? `<div class="rate">★ ${cm.rating.toFixed(1)} <small>(${cm.reviews >= 1000 ? (cm.reviews / 1000).toFixed(1) + "k" : cm.reviews})</small></div>` : ""}<div class="tag" style="background:none;padding:0;text-transform:none;letter-spacing:0">${sub}</div><div class="row"><span class="pr">${price} ฿</span><span class="add">+</span></div></div>`);
   b.addEventListener("click", (e) => {
@@ -181,9 +205,9 @@ function banner() {
   const d = el("div", { class: "builder-banner" });
   d.innerHTML = `<div class="kicker">${T("bannerK")}</div><h3>${T("bannerT")}</h3><p>${T("bannerP")}</p><button class="btn lime">🌀 ${T("roll")}</button><canvas></canvas>`;
   d.querySelector("button").onclick = () => openBuilder();
-  requestAnimationFrame(() => {
+  whenNear(d, () => {
     const cv = d.querySelector("canvas");
-    drawPreview(cv, { method: "cone", size: "ks", paper: "gold", filter: "glass", strains: [{ id: "runtz", g: 1 }], addons: [], toppings: ["gold", "uv"] });
+    if (cv.isConnected) drawPreview(cv, { method: "cone", size: "ks", paper: "gold", filter: "glass", strains: [{ id: "runtz", g: 1 }], addons: [], toppings: ["gold", "uv"] });
   });
   return d;
 }
@@ -212,9 +236,19 @@ function openSheet(it) {
     </div>`;
   const art = $(".sh-art", S);
   if (isBud && !it.photo) {
-    const c = el("canvas"); c.width = c.height = 720;
+    // размер подложки — по месту в шторке; пока крупный рендер готовится, стоит растянутый мастер
+    const c = el("canvas", { "aria-hidden": "true" });
     art.appendChild(c);
-    requestAnimationFrame(() => renderBud(c.getContext("2d"), getModel(it), { cx: 360, cy: 340, S: 600, w: 720, h: 720, lamp: "studio", shadow: true }));
+    const hh = art.clientHeight * 0.92 || 300;
+    const px = Math.round(Math.min(900, Math.max(320, hh * canvasDpr(hh, hh, { budget: 1e6 }))) / 20) * 20;
+    c.width = c.height = px;
+    if (hasThumb(it)) c.getContext("2d").drawImage(budThumb(it, 360), 0, 0, px, px); else c.className = "lz";
+    cachedRender("sheet", it, px, (g, n) => renderBud(g, getModel(it), { cx: n / 2, cy: n * 0.4722, S: n * 0.8333, w: n, h: n, lamp: "studio", shadow: true })).then((src) => {
+      if (!c.isConnected) return;
+      const g = c.getContext("2d");
+      g.clearRect(0, 0, px, px); g.drawImage(src, 0, 0);
+      c.classList.remove("lz");
+    });
   } else art.appendChild(artCanvas(it, 600));
   if (isBud) {
     const mb = el("button", { class: "btn pink macro-btn" }, T("macro"));
@@ -288,7 +322,7 @@ function openMacro(it, opts = {}) {
   box.dataset.mode = M.mode;
   document.body.classList.add("lock");
   const cv = $("#macroCv");
-  const dpr = Math.min(2, devicePixelRatio || 1);
+  const dpr = canvasDpr(innerWidth, innerHeight, { budget: 2.6e6 }); // телефон — полный dpr 2, большой экран — в бюджете пикселей
   M.dpr = dpr;
   M.w = innerWidth; M.h = innerHeight;
   cv.width = Math.round(M.w * dpr); cv.height = Math.round(M.h * dpr);
@@ -399,6 +433,7 @@ function zoomAt(px, py, f) {
 }
 function animateTo(t, dur = 600) {
   cancelAnimationFrame(M.anim);
+  if (reducedMotion) dur = 1; // без наездов камеры — сразу в точку
   const s0 = { S: M.S, cx: M.cx, cy: M.cy }, t0 = performance.now();
   const step = (now) => {
     const u = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - u, 3);
@@ -811,11 +846,14 @@ function init() {
   let sx = null;
   $("#deck").addEventListener("touchstart", (e) => (sx = e.touches[0].clientX), { passive: true });
   $("#deck").addEventListener("touchend", (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) goDeck(deckIdx + (dx < 0 ? 1 : -1)); sx = null; });
+  // дек вне экрана: не листаем слайды и не крутим тизер; вкладка вернулась — снова
+  new IntersectionObserver(([e]) => { const was = deckOn; deckOn = e.isIntersecting; if (deckOn && !was) goDeck(deckIdx); }).observe($("#deck"));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && teaserKick) teaserKick(); });
   // FAB появляется после героя
   const fab = $("#fab");
   addEventListener("scroll", () => fab.classList.toggle("on", scrollY > innerHeight * 0.7), { passive: true });
   addEventListener("resize", () => { if (scene) scene.resize(); });
-  Object.assign(api, { openSheet, closeSheet, openMacro, closeMacro, openBuilder, closeBuilder, addToCart, openCart, closeCart, getSpec: () => spec, jointName, price, thcMg, level, blend, recapRows, startRoll, buildMenu, applyLang, getCart: () => cart });
+  Object.assign(api, { openSheet, closeSheet, openMacro, closeMacro, openBuilder, closeBuilder, closeStage, addToCart, openCart, closeCart, getSpec: () => spec, jointName, price, thcMg, level, blend, recapRows, startRoll, buildMenu, applyLang, getCart: () => cart });
   markReady();
   const route = () => { if (location.hash === "#roll") openBuilder(); emit("route", location.hash); };
   addEventListener("hashchange", route);

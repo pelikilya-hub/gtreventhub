@@ -623,7 +623,8 @@ export class RollScene {
   destroy() { cancelAnimationFrame(this.raf); this.dead = true; this.cue("stop"); }
   cue(name, data) { emit("roll:cue", { name, scene: this, ...(data || {}) }); }
   resize() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    // dprCap ставит shell.js: бюджет пикселей + снижение, если кадры не успевают
+    const dpr = this.dprCap || Math.min(2, window.devicePixelRatio || 1);
     const r = this.c.getBoundingClientRect();
     this.W = r.width; this.H = r.height;
     this.c.width = Math.round(r.width * dpr); this.c.height = Math.round(r.height * dpr);

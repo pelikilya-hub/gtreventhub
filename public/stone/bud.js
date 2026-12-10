@@ -462,13 +462,35 @@ export function getModel(strain) {
   if (!modelCache.has(strain.id)) modelCache.set(strain.id, buildBud(strain.bud));
   return modelCache.get(strain.id);
 }
+// Мастер-миниатюра 360 px: мелкие размеры (конструктор, корзина, гриндер) — её уменьшенные копии,
+// так на сорт приходится один тяжёлый рендер. thumbs.js кладёт мастера в Cache Storage
+// (thumbHooks.onRender) и возвращает их при повторном визите (primeThumb).
+export const THUMB_MASTER = 360;
+export const thumbHooks = { onRender: null };
+export const hasThumb = (strain, lamp = "studio") => thumbCache.has(strain.id + THUMB_MASTER + lamp);
+export function primeThumb(strain, canvas, lamp = "studio") { thumbCache.set(strain.id + THUMB_MASTER + lamp, canvas); }
 export function budThumb(strain, size = 420, lamp = "studio") {
   const key = strain.id + size + lamp;
   if (thumbCache.has(key)) return thumbCache.get(key);
   const c = document.createElement("canvas");
   c.width = c.height = size;
   const ctx = c.getContext("2d");
-  renderBud(ctx, getModel(strain), { cx: size / 2, cy: size * 0.47, S: size * 0.82, w: size, h: size, lamp, shadow: true });
+  if (size < THUMB_MASTER) {
+    let src = budThumb(strain, THUMB_MASTER, lamp);
+    // уменьшение в два шага, чтобы не было «лесенки» (Safari игнорирует imageSmoothingQuality)
+    if (size * 2 < THUMB_MASTER) {
+      const m = document.createElement("canvas");
+      m.width = m.height = size * 2;
+      const mg = m.getContext("2d"); mg.imageSmoothingQuality = "high";
+      mg.drawImage(src, 0, 0, m.width, m.height);
+      src = m;
+    }
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(src, 0, 0, size, size);
+  } else {
+    renderBud(ctx, getModel(strain), { cx: size / 2, cy: size * 0.47, S: size * 0.82, w: size, h: size, lamp, shadow: true });
+    if (size === THUMB_MASTER && thumbHooks.onRender) thumbHooks.onRender(strain, c, lamp);
+  }
   thumbCache.set(key, c);
   return c;
 }

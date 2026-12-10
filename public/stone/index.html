@@ -10,11 +10,16 @@
 <title>Stone Shop by GTR — Koh Phangan</title>
 <link rel="manifest" href="/stone/manifest.webmanifest">
 <link rel="icon" href="/stone/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/stone/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="/stone/stone.css">
 <link rel="stylesheet" href="/stone/order.css">
 <link rel="stylesheet" href="/stone/photos.css">
 <link rel="stylesheet" href="/stone/discover.css">
 <link rel="stylesheet" href="/stone/builder-x.css">
+<link rel="stylesheet" href="/stone/shell.css">
+<link rel="stylesheet" href="/stone/qr.css">
+<link rel="stylesheet" href="/stone/tv.css">
+<link rel="stylesheet" href="/stone/staff.css">
 </head>
 <body>
 <div class="noise"></div>
@@ -91,11 +96,17 @@
 <div class="ticket" id="ticket"></div>
 <div class="toast" id="toast"></div>
 
+<!-- правки пульта (цены, наличие, хит) — до app.js, чтобы меню сразу рисовалось с ними -->
+<script type="module" src="/stone/overrides.js"></script>
 <script type="module" src="/stone/app.js"></script>
+<script type="module" src="/stone/shell.js"></script>
 <script type="module" src="/stone/order.js"></script>
 <script type="module" src="/stone/photos.js"></script>
 <script type="module" src="/stone/discover.js"></script>
 <script type="module" src="/stone/sfx.js"></script>
 <script type="module" src="/stone/builder-x.js"></script>
+<script type="module" src="/stone/qr.js"></script>
+<script type="module" src="/stone/tv.js"></script>
+<script type="module" src="/stone/staff.js"></script>
 </body>
 </html>

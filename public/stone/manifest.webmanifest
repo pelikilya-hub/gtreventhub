@@ -1,1 +1,37 @@
-{"name":"Stone Shop by GTR","short_name":"Stone Shop","start_url":"/stone/","scope":"/stone/","display":"standalone","background_color":"#07050b","theme_color":"#07050b","icons":[{"src":"/stone/icon.svg","sizes":"any","type":"image/svg+xml"}]}
+{
+  "id": "/stone/",
+  "name": "Stone Shop by GTR",
+  "short_name": "Stone Shop",
+  "description": "Крафтовое меню Stone Shop на Ко Пангане: шишки под макро, конструктор джойнта, заказ к столику. Работает и без сети.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "/stone/",
+  "scope": "/stone/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#07050b",
+  "theme_color": "#07050b",
+  "categories": ["food", "shopping", "lifestyle"],
+  "icons": [
+    { "src": "/stone/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/stone/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/stone/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/stone/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Скрутить джойнт",
+      "short_name": "Скрутить",
+      "description": "Конструктор джойнта: сорта, бумага, фильтр, добавки",
+      "url": "/stone/#roll",
+      "icons": [{ "src": "/stone/icons/shortcut-roll.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Меню",
+      "short_name": "Меню",
+      "description": "Шишки, гаш, напитки и коктейли",
+      "url": "/stone/#menu",
+      "icons": [{ "src": "/stone/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

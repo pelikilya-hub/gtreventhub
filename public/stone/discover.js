@@ -118,6 +118,7 @@ const glowOf = (it) => {
 // миниатюра: фото или готовая (кешированная) отрисовка из bud.js / art.js
 function thumb(it, px = 56) {
   if (it.photo) return el("img", { src: it.photo, alt: "", loading: "lazy", decoding: "async", draggable: "false" });
+  if (api.lazyThumb) return api.lazyThumb(it, px); // thumbs.js: заглушка → рендер у экрана в простое
   const src = it.bud ? budThumb(it, 360) : productArt(it, 360);
   const n = Math.min(src.width, Math.round(px * Math.min(2, devicePixelRatio || 1)));
   const c = el("canvas"); c.width = c.height = n;

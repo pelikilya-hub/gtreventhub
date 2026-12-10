@@ -105,3 +105,119 @@ export const api = {};
 let isReady = false;
 export function onReady(fn) { if (isReady) fn(); else on("ready", fn); }
 export function markReady() { isReady = true; emit("ready"); }
+
+// ——— движение, плотность пикселей, простой ———
+const rmq = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+export let reducedMotion = !!(rmq && rmq.matches);
+rmq?.addEventListener?.("change", (e) => { reducedMotion = e.matches; emit("motion", reducedMotion); });
+// dpr тяжёлого холста: не выше max и не больше budget пикселей подложки (телефон с dpr 3 не рисует 9× пикселей)
+export function canvasDpr(w, h, { max = 2, budget = 1.2e6, min = 1 } = {}) {
+  const d = Math.min(max, window.devicePixelRatio || 1);
+  return Math.max(Math.min(min, d), Math.min(d, Math.sqrt(budget / Math.max(1, w * h))));
+}
+// работа в простое; в Safari нет requestIdleCallback — таймер с честным «бюджетом»
+export function idle(fn, timeout = 1500) {
+  if (window.requestIdleCallback) return requestIdleCallback(fn, { timeout });
+  return setTimeout(() => { const t0 = performance.now(); fn({ didTimeout: false, timeRemaining: () => Math.max(0, 12 - (performance.now() - t0)) }); }, 40);
+}
+
+// ——— слои: «Назад» и Esc закрывают верхний оверлей, фокус заперт внутри и возвращается ———
+// Подключение: registerLayer(".my-panel", { close: () => closeMyPanel(), label: (el) => T("...") }).
+// Без регистрации слоем считается любой [role=dialog][aria-modal=true] или [data-layer] с классом "on".
+// История: пока открыт хоть один слой, поверх стоит одна «защитная» запись; «Назад» её съедает
+// и закрывает верхний слой, а если слои остались — запись ставится заново.
+const layerDefs = [];
+export const layers = []; // открытые: { el, def, back — куда вернуть фокус, z, t }
+export const FOCUSABLE = 'button:not([disabled]),[href],input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+const AUTO = '[role="dialog"][aria-modal="true"],[data-layer]';
+let guard = false, skipPop = 0, unguardT = 0, lastHit = null;
+const defOf = (n) => layerDefs.find((d) => n.matches(d.sel)) || (n.matches(AUTO) ? {} : null);
+const layerOpen = (n, d) => n.isConnected && (d.isOpen ? d.isOpen(n) : n.classList.contains("on"));
+export const topLayer = () => layers.reduce((a, b) => (!a || b.z > a.z || (b.z === a.z && b.t >= a.t) ? b : a), null);
+export function registerLayer(sel, opts = {}) { layerDefs.push({ sel, ...opts }); document.querySelectorAll(sel).forEach(scanLayer); }
+export function scanLayer(n) {
+  if (!n || n.nodeType !== 1) return;
+  const i = layers.findIndex((l) => l.el === n);
+  const d = i >= 0 ? layers[i].def : defOf(n);
+  if (!d) return;
+  const open = layerOpen(n, d);
+  if (open && i < 0) openedLayer(n, d);
+  else if (!open && i >= 0) closedLayer(i);
+}
+function openedLayer(n, d) {
+  const a = document.activeElement;
+  const back = a && a !== document.body && !n.contains(a) ? a : lastHit;
+  layers.push({ el: n, def: d, back, z: parseInt(getComputedStyle(n).zIndex, 10) || 0, t: performance.now() });
+  if (!n.hasAttribute("tabindex")) n.setAttribute("tabindex", "-1");
+  if (d.label) n.setAttribute("aria-label", d.label(n));
+  // фокус внутрь (если модуль сам не поставил, как поиск — на своё поле)
+  setTimeout(() => { if (layers.some((l) => l.el === n) && !n.contains(document.activeElement)) n.focus({ preventScroll: true }); }, 30);
+  syncGuard();
+  emit("layer:open", n);
+}
+function closedLayer(i) {
+  const [l] = layers.splice(i, 1);
+  const top = topLayer(), b = l.back;
+  if (l.el.contains(document.activeElement) || document.activeElement === document.body) {
+    if (b && b.isConnected && (!top || top.el.contains(b)) && b.getClientRects().length) b.focus({ preventScroll: true });
+    else if (top) top.el.focus({ preventScroll: true });
+  }
+  syncGuard();
+  emit("layer:close", l.el);
+}
+// закрыть верхний (или указанный) слой его же функцией; запасной путь — кнопка ✕ или снять "on"
+export function closeLayer(l = topLayer()) {
+  if (!l) return false;
+  const n = l.el;
+  try {
+    if (l.def.close) l.def.close(n);
+    else { const x = n.querySelector('[data-close],.x,[aria-label="close" i],[aria-label="закрыть" i]'); if (x) x.click(); else n.classList.remove("on"); }
+  } catch (e) { console.error(e); }
+  if (layerOpen(n, l.def) && !l.def.isOpen) n.classList.remove("on");
+  scanLayer(n);
+  return true;
+}
+function syncGuard() {
+  clearTimeout(unguardT);
+  if (layers.length && !guard) { guard = true; history.pushState({ ...(history.state || {}), stoneLayer: 1 }, ""); }
+  // закрыли кнопкой — убираем свою запись; пауза ловит «закрыл одно → сразу открыл другое»
+  else if (!layers.length && guard) unguardT = setTimeout(() => { if (!layers.length && guard) { guard = false; skipPop++; history.back(); } }, 80);
+}
+addEventListener("popstate", () => {
+  if (skipPop) { skipPop--; return; }
+  if (!guard) return;
+  guard = false;
+  closeLayer();
+  if (layers.length) syncGuard();
+});
+if (history.state?.stoneLayer) history.replaceState({ ...history.state, stoneLayer: 0 }, "");
+// Esc и Tab: захват на window раньше обработчиков модулей
+addEventListener("keydown", (e) => {
+  if (!layers.length || e.defaultPrevented || e.isComposing) return;
+  // фокус в чужом модальном окне (пульт персонала и т.п.) — клавиатура его, не наша
+  const own = document.activeElement?.closest?.('[role="dialog"][aria-modal="true"]');
+  if (own && !layers.some((l) => l.el === own)) return;
+  if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeLayer(); }
+  else if (e.key === "Tab") trapTab(e);
+}, true);
+function trapTab(e) {
+  const top = topLayer();
+  const f = [...top.el.querySelectorAll(FOCUSABLE)].filter((x) => x.getClientRects().length && !x.closest('[inert],[aria-hidden="true"]') && getComputedStyle(x).visibility !== "hidden");
+  const a = document.activeElement;
+  if (!f.length) { e.preventDefault(); top.el.focus(); return; }
+  const first = f[0], last = f[f.length - 1];
+  if (!top.el.contains(a)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  else if (e.shiftKey && (a === first || a === top.el)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
+}
+addEventListener("pointerdown", (e) => { const h = e.target.closest?.(FOCUSABLE); if (h) lastHit = h; }, true);
+// слои ловим по смене класса — модулям не нужно ничего вызывать
+new MutationObserver((recs) => {
+  for (const r of recs) {
+    if (r.type === "attributes") scanLayer(r.target);
+    else {
+      r.addedNodes.forEach(scanLayer);
+      if (r.removedNodes.length) for (let i = layers.length - 1; i >= 0; i--) if (!layers[i].el.isConnected) closedLayer(i);
+    }
+  }
+}).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });

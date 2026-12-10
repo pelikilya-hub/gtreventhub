@@ -349,6 +349,43 @@ encoder_args = ["-preset", "ultrafast", "-crf", "28"]   # если процес�
 - Заводской загрузчик приставки остаётся на месте; Android стирается только при переносе
   системы во встроенную память.
 
+### Что из этого есть на Ozon
+
+Проверено по поисковой выдаче 10 декабря 2026 года: сам сайт Ozon при подготовке открыть не
+удалось, поэтому цены и наличие — из снимков карточек и могли измениться. Часть карточек в
+снимках помечена «нет в наличии» — искать по названию соседние предложения.
+
+| Позиция | Есть на Ozon? | Что брать | Цена в выдаче |
+|---|---|---|---|
+| Плата ТВ-приставки | Да | [X96 Max Plus, S905X3, 4/32 ГБ](https://www.ozon.ru/product/cmart-tv-pristavka-x96-max-plus-amlogic-s905x3-4-32-170949984/) | 5 990 ₽ |
+| Мост USB – I2C и GPIO | MCP2221A — нет; CP2112 — да | [Модуль CP2112](https://www.ozon.ru/product/cp2112-modul-otladki-platy-micro-usb-v-smbus-i2c-modul-svyazi-mcu-2112-1-sht-3268195379/) | от 299 ₽ |
+| Адаптер Bluetooth | Да | [TP-Link UB500](https://www.ozon.ru/product/setevoy-adapter-bluetooth-5-0-tp-link-ub500-usb-2-0-352050523/) | 1 100–1 600 ₽ |
+| USB-хаб с питанием | Да | [На 4 порта, с блоком питания 2 А в комплекте](https://www.ozon.ru/category/usb-hub-s-blokom-pitaniya/) | около 1 100 ₽ |
+| Экран | Да | [Elecrow 5" HDMI 800×480](https://www.ozon.ru/product/sensornyy-tft-displey-elecrow-hdmi-800x480-dlya-raspberry-pi-3b-b-729160847/) | около 4 200 ₽ |
+| Камера | Да | [Любая веб-камера USB 1080p](https://www.ozon.ru/category/veb-kamery-s-razresheniem-1080p-full-hd/) | не проверялась |
+| Тонометр | UA-651BLE — нет; A&D UA-911BT-C — да | [A&D UA-911BT-C](https://www.ozon.ru/product/tonometr-and-ua-911bt-c-s-peredachey-dannyh-po-bluetooth-160263119/) — совместимость не подтверждена, см. ниже | 4 200–6 900 ₽ |
+| Алкотестер ZE29A | Не найден | Заказывать у производителя или на AliExpress; на Ozon есть [магазин Winsen Sensor](https://www.ozon.ru/seller/winsen-sensor-1808475/products/) | — |
+| Переходник USB–UART | Да | [CP2102 с выводами 3,3 В, 5 В, TXD, RXD, GND](https://www.ozon.ru/product/arduino-usb-to-ttl-na-baze-cp2102-297836184/) | 230–500 ₽ |
+| Термометр MLX90614 | Обычный — да; исполнения DCC и DCI — нет | [GY-906](https://www.ozon.ru/product/datchik-temperatury-gy-906-mlx90614-1290378816/): для отладки годится, точность ±0,5 °C | 700–1 150 ₽ |
+| Датчик воздуха | Да | [GY-SHT31-D](https://www.ozon.ru/product/tsifrovoy-datchik-temperatury-i-vlazhnosti-gy-sht31d-1290379314/) | около 410 ₽ |
+| Датчик освещённости | Да | [GY-302 (BH1750)](https://www.ozon.ru/product/datchik-intensivnosti-sveta-gy-302-bh1750-330727407/) | 235–410 ₽ |
+| Концевик | Да | [KW11-3Z](https://www.ozon.ru/product/mikropereklyuchatel-kw11-3z-on-on-kontsevoy-250v-5a-3pin-s-rychagom-905138812/) или [Omron D2HW](https://www.ozon.ru/category/d2hw-bl211h/) | 450–680 ₽ за Omron |
+| Модем 4G (по желанию) | Да | [Huawei E3372h-320](https://www.ozon.ru/category/usb-modem-4g-huawei-e3372h/) | около 2 600 ₽ |
+
+Что меняется, если покупать на Ozon:
+
+- **Мост — CP2112 вместо MCP2221A.** Драйвер `hid-cp2112` тоже включён в ядрах сборки и сам
+  настраивает выводы, так что разовая настройка входа не нужна. В системе мост виден как шина
+  `CP2112 SMBus Bridge` (`i2cdetect -l`) и микросхема `cp2112_gpio` (`gpiodetect`). Концевик —
+  на свободный вывод GPIO, не занятый светодиодом платы, с резистором 10 кОм к 3,3 В.
+  Питание 5 В для алкотестера брать с вывода 5 В переходника USB–UART.
+- **Тонометр A&D UA-911BT-C** — вероятная замена, но стандартный профиль Blood Pressure в его
+  описании найти не удалось. Проверить сразу после покупки: приложение nRF Connect на
+  телефоне должно показать у прибора службу Blood Pressure (0x1810). Если её нет,
+  понадобится отдельный драйвер.
+- **Алкотестер** можно докупить позже: драйвера для него пока нет, канал алкоголя на стенде
+  работает от эмулятора.
+
 ## Что изменится в серийном изделии
 
 Про выбор зарегистрированных приборов, их точность, поверку и подключение к программе —

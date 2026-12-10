@@ -1,8 +1,9 @@
 """Уведомления для долгих запросов (long-poll).
 
 Клиент спрашивает «что изменилось после версии N» и ждёт до 25 секунд. Внутри
-процесса его будит Hub, а между процессами страхует периодическая перепроверка
-базы: никакой отдельной шины для этого не нужно, сервер остаётся без состояния.
+процесса его будит Hub. Между процессами сообщение переносит PostgreSQL
+(см. fanout.py), а на случай обрыва этой связи страхует периодическая
+перепроверка базы. Отдельной шины нет, сервер остаётся без состояния.
 """
 
 from __future__ import annotations
@@ -39,6 +40,14 @@ class Hub:
                 if not fut.done():
                     fut.set_result(None)
 
+    def notify_all(self) -> None:
+        """Разбудить всех: каждый перечитает базу и решит сам, изменилось ли что-то для него."""
+        waiters, self._waiters = self._waiters, defaultdict(set)
+        for futures in waiters.values():
+            for fut in futures:
+                if not fut.done():
+                    fut.set_result(None)
+
 
 async def long_poll(
     hub: Hub,
@@ -46,14 +55,16 @@ async def long_poll(
     fetch: Callable[[], Awaitable[T]],
     changed: Callable[[T], bool],
     max_wait: float,
-    recheck: float,
+    recheck: Callable[[], float],
     gone: Callable[[], Awaitable[bool]] | None = None,
 ) -> T:
     """Вернуть свежее значение, как только оно изменится, либо по истечении max_wait.
 
     Подписка оформляется ДО чтения базы: событие, случившееся между чтением и
-    ожиданием, не теряется. gone — проверка «клиент отключился»: ждать ради
-    ушедшего клиента незачем.
+    ожиданием, не теряется. recheck — через сколько секунд перечитать базу, даже
+    если никто не разбудил; спрашивается на каждом круге, потому что зависит от
+    того, жива ли сейчас связь между процессами. gone — проверка «клиент
+    отключился»: ждать ради ушедшего клиента незачем.
     """
     deadline = time.monotonic() + max(0.0, max_wait)
     while True:
@@ -66,7 +77,7 @@ async def long_poll(
             if gone is not None and await gone():
                 return value
             try:
-                await asyncio.wait_for(asyncio.shield(fut), timeout=min(recheck, remaining))
+                await asyncio.wait_for(asyncio.shield(fut), timeout=min(recheck(), remaining))
             except asyncio.TimeoutError:
                 pass
         finally:

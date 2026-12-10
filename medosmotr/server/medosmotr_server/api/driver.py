@@ -110,7 +110,9 @@ async def me(request: Request, driver: DriverIdentity = Depends(require_driver))
 async def consent(request: Request, driver: DriverIdentity = Depends(require_driver)) -> None:
     async with runtime(request).uow() as ctx:
         employee = (
-            await ctx.session.execute(select(Employee).where(Employee.id == driver.employee_id).with_for_update())
+            await ctx.session.execute(
+                select(Employee).where(Employee.id == driver.employee_id).with_for_update(key_share=True)
+            )
         ).scalar_one()
         employee.consent_at = utcnow()
         employee.consent_version = exams.CONSENT_VERSION
@@ -155,7 +157,7 @@ async def get_exam(
         lambda: _own_exam_view(request, exam_id, driver),
         lambda view: view["version"] != v,
         min(max(wait, 0.0), rt.settings.longpoll_max_wait_s),
-        rt.settings.longpoll_db_recheck_s,
+        lambda: rt.recheck_s,
         request.is_disconnected,
     )
 
@@ -182,6 +184,17 @@ async def start_step(
     rt = runtime(request)
     async with rt.uow() as ctx:
         exam = await exams.start_step(ctx, driver.employee_id, exam_id, kind)
+        return await views.driver_view(ctx.session, exam, rt.settings)
+
+
+@router.post("/exams/{exam_id}/steps/{kind}/skip-repeat")
+async def skip_repeat(
+    exam_id: str, kind: str, request: Request, driver: DriverIdentity = Depends(require_driver)
+) -> dict:
+    """Отказаться от повторного измерения: медработник будет решать по первому результату."""
+    rt = runtime(request)
+    async with rt.uow() as ctx:
+        exam = await exams.skip_repeat(ctx, driver.employee_id, exam_id, kind)
         return await views.driver_view(ctx.session, exam, rt.settings)
 
 

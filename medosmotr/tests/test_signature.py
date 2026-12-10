@@ -11,6 +11,7 @@ import base64
 import hashlib
 import re
 import subprocess
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -21,8 +22,8 @@ from medosmotr_server.errors import DomainError
 from medosmotr_server.signature import OpensslCmsVerifier, normalize_thumbprint
 
 
-def _openssl(*args: str, cwd: Path) -> None:
-    subprocess.run(["openssl", *args], cwd=cwd, check=True, capture_output=True)
+def _openssl(*args: str, cwd: Path) -> str:
+    return subprocess.run(["openssl", *args], cwd=cwd, check=True, capture_output=True).stdout.decode()
 
 
 class Pki:
@@ -57,6 +58,10 @@ class Pki:
         body = re.search(r"-----BEGIN CERTIFICATE-----(.+?)-----END", (self.root / f"{name}.pem").read_text(), re.S)
         return hashlib.sha1(base64.b64decode(body.group(1))).hexdigest()  # noqa: S324 — так устроен «отпечаток»
 
+    def serial(self, name: str) -> str:
+        shown = _openssl("x509", "-in", f"{name}.pem", "-noout", "-serial", cwd=self.root)
+        return shown.strip().partition("=")[2].upper()
+
     def sign(self, payload: bytes, name: str) -> str:
         (self.root / "payload.bin").write_bytes(payload)
         _openssl(
@@ -78,10 +83,15 @@ def test_verifier_accepts_only_exact_text_from_trusted_ca(pki: Pki) -> None:
     verifier = OpensslCmsVerifier(pki.ca_file)
     text = '{"decision":"admitted","имя":"Иванов"}'.encode()
 
-    assert verifier.verify(text, pki.sign(text, "medic")) == pki.thumbprint("medic")
+    signer = verifier.verify(text, pki.sign(text, "medic"))
+    assert signer.thumbprint == pki.thumbprint("medic")
+    # Номер и срок действия сертификата — те же, что показывает сам openssl.
+    assert signer.serial == pki.serial("medic") and signer.subject == "CN=medic"
+    assert signer.not_before < datetime.now(timezone.utc) < signer.not_after
+    assert timedelta(days=1) < signer.not_after - signer.not_before <= timedelta(days=2)
     # Плагин в браузере отдаёт base64 с переносами строк — это не должно мешать.
     wrapped = "\r\n".join(re.findall(".{1,64}", pki.sign(text, "medic")))
-    assert verifier.verify(text, wrapped) == pki.thumbprint("medic")
+    assert verifier.verify(text, wrapped).thumbprint == pki.thumbprint("medic")
 
     for payload, signature in (
         (text + b" ", pki.sign(text, "medic")),  # подписан другой текст
@@ -133,6 +143,13 @@ def test_conclusion_is_signed_with_medics_own_certificate(server_factory, pki: P
         done = ok(send(pki.sign(text, "medic")))
         assert done["state"] == "completed"
         assert done["decision"]["signature_format"] == "cades-bes"
+
+        # Работодателю для путевого листа нужны номер сертификата медработника и срок его действия.
+        row = ok(admin.get("/api/admin/exams"))["items"][0]
+        assert row["signer"]["serial"] == pki.serial("medic")
+        assert row["signer"]["not_before"] < row["signer"]["not_after"]
+        line = admin.get("/api/admin/exams.csv").content.decode("utf-8-sig").strip().split("\r\n")[1]
+        assert f";cades-bes;{row['record']};{pki.serial('medic')};" in line
 
 
 def test_signature_is_refused_when_server_cannot_check_it(http) -> None:  # noqa: ANN001

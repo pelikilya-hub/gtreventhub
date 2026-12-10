@@ -68,7 +68,7 @@ async def queue(
         fetch,
         lambda view: view["sig"] != sig,
         min(max(wait, 0.0), rt.settings.longpoll_max_wait_s),
-        rt.settings.longpoll_db_recheck_s,
+        lambda: rt.recheck_s,
         request.is_disconnected,
     )
 
@@ -108,7 +108,7 @@ async def get_exam(
         fetch,
         lambda view: view["version"] != v,
         min(max(wait, 0.0), rt.settings.longpoll_max_wait_s),
-        rt.settings.longpoll_db_recheck_s,
+        lambda: rt.recheck_s,
         request.is_disconnected,
     )
 
@@ -165,7 +165,9 @@ async def set_norms(
     """Индивидуальные границы нормы давления и пульса для конкретного человека."""
     async with runtime(request).uow() as ctx:
         employee = (
-            await ctx.session.execute(select(Employee).where(Employee.id == employee_id).with_for_update())
+            await ctx.session.execute(
+                select(Employee).where(Employee.id == employee_id).with_for_update(key_share=True)
+            )
         ).scalar_one_or_none()
         if employee is None:
             raise not_found("Сотрудник не найден")

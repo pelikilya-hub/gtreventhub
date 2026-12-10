@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date, datetime
 from typing import Any
 
@@ -26,14 +27,25 @@ def _age(birth: date | None, today: date) -> int | None:
 
 
 def _steps_view(steps: list[ExamStep], results: dict[str, Any]) -> list[dict[str, Any]]:
+    now = utcnow()
+
+    def seconds(moment: datetime | None) -> int | None:
+        return None if moment is None else max(0, math.ceil((moment - now).total_seconds()))
+
     return [
         {
             "kind": s.kind,
             "status": s.status,
             "attempts": s.attempts,
+            "failures": s.failures,
             "error": s.error,
             "progress": s.progress if s.status == "running" else None,
-            "result": results.get(s.kind) if s.status == "done" else None,
+            "result": results.get(s.kind) if s.status in ("done", "repeat") else None,
+            # Повторное измерение: сколько уже сделано, через сколько секунд можно и сколько осталось до конца окна.
+            "repeats": s.repeats,
+            "repeat_in_s": seconds(s.repeat_from) if s.status == "repeat" else None,
+            "repeat_left_s": seconds(s.repeat_until) if s.status == "repeat" else None,
+            "repeat_missed": s.repeat_missed,
         }
         for s in steps
     ]
@@ -50,6 +62,9 @@ def _decision_view(exam: Exam, medic_name: str | None) -> dict[str, Any] | None:
         "decided_at": iso(exam.decided_at),
         "conclusion_no": exam.conclusion_no,
         "signature_format": exam.signature_format,
+        "record": conclusion.journal_record(
+            exam.kind, exam.decision, exam.decision_reasons or [], exam.decision_comment or ""
+        ),
     }
 
 

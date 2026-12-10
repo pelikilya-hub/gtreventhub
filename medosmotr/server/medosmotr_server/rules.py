@@ -60,13 +60,33 @@ def _num(value: float) -> str:
     return f"{value:.2f}".replace(".", ",")
 
 
+def bp_deviates(bp: dict[str, Any], norms: Norms) -> bool:
+    """Давление или пульс вне нормы — по Порядку это повод для повторного измерения."""
+    sys_v, dia_v, pulse = int(bp["systolic"]), int(bp["diastolic"]), int(bp["pulse"])
+    return (
+        not norms.sys_min <= sys_v <= norms.sys_max
+        or not norms.dia_min <= dia_v <= norms.dia_max
+        or not norms.pulse_min <= pulse <= norms.pulse_max
+    )
+
+
+def _bp_text(bp: dict[str, Any]) -> str:
+    return f"{bp['systolic']}/{bp['diastolic']}, пульс {bp['pulse']}"
+
+
 def evaluate(
     results: dict[str, Any],
     complaints: dict[str, Any] | None,
-    attempts: dict[str, int],
+    failures: dict[str, int],
     norms: Norms,
+    *,
+    bp_history: list[dict[str, Any]] | None = None,
+    bp_repeat_missed: bool = False,
 ) -> list[dict[str, str]]:
-    """Список отклонений. severity: critical — основание не допускать, warning — обратить внимание."""
+    """Список отклонений. severity: critical — основание не допускать, warning — обратить внимание.
+
+    bp_history — все измерения давления по порядку, если их было больше одного.
+    """
     flags: list[dict[str, str]] = []
 
     alcohol = results.get("alcohol")
@@ -110,6 +130,22 @@ def evaluate(
             flags.append(_flag("pulse_low", "critical", f"Пульс {pulse} ниже нормы (от {norms.pulse_min})"))
         if bp.get("irregular_pulse"):
             flags.append(_flag("pulse_irregular", "warning", "Тонометр отметил нерегулярный пульс"))
+        if bp_history and len(bp_history) > 1:
+            flags.append(
+                _flag(
+                    "bp_repeated",
+                    "warning",
+                    "Давление измерялось повторно: " + " → ".join(_bp_text(item) for item in bp_history),
+                )
+            )
+        if bp_repeat_missed:
+            flags.append(
+                _flag(
+                    "bp_repeat_missed",
+                    "warning",
+                    "Повторное измерение давления не состоялось — учтён первый результат",
+                )
+            )
 
     temp = results.get("temperature")
     if temp is not None:
@@ -127,9 +163,10 @@ def evaluate(
         text = (complaints.get("text") or "").strip()
         flags.append(_flag("complaints", "warning", "Есть жалобы" + (f": {text}" if text else "")))
 
-    for kind, count in attempts.items():
-        if count > 1:
-            flags.append(_flag(f"retries_{kind}", "warning", f"{_STEP_TITLES.get(kind, kind)}: попыток — {count}"))
+    for kind, count in failures.items():
+        if count > 0:
+            title = _STEP_TITLES.get(kind, kind)
+            flags.append(_flag(f"retries_{kind}", "warning", f"{title}: неудачных попыток измерения — {count}"))
 
     return flags
 

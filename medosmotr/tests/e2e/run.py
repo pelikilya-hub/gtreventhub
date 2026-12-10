@@ -1,8 +1,9 @@
 """Сквозная проверка в настоящем браузере.
 
-Поднимает сервер и два терминала с эмуляторами приборов (на втором «водитель»
-выпил), а затем сценарий в Chromium проходит весь путь: QR на экране терминала,
-телефон водителя, рабочее место медработника, кабинет администратора.
+Поднимает сервер и три терминала с эмуляторами приборов (на втором «водитель»
+выпил, на третьем пришёл с повышенным давлением), а затем сценарий в Chromium
+проходит весь путь: QR на экране терминала, телефон водителя, рабочее место
+медработника, кабинет администратора.
 
     python tests/e2e/run.py --out /tmp/shots
 
@@ -86,7 +87,7 @@ def main() -> int:
     work = Path(tempfile.mkdtemp(prefix="medosmotr-e2e-"))
     out = (args.out or work / "shots").resolve()
     out.mkdir(parents=True, exist_ok=True)
-    port, kiosk_a, kiosk_b = free_port(), free_port(), free_port()
+    port, kiosk_a, kiosk_b, kiosk_c = free_port(), free_port(), free_port(), free_port()
     server = f"http://127.0.0.1:{port}"
     env = {
         **os.environ,
@@ -96,6 +97,9 @@ def main() -> int:
         "MEDOSMOTR_PUBLIC_BASE_URL": server,
         "MEDOSMOTR_SECRET_KEY": "e2e-secret",
         "MEDOSMOTR_DEV_MODE": "1",
+        # Перерыв перед повторным измерением давления: в жизни 5–10 минут, здесь — секунды.
+        "MEDOSMOTR_BP_REPEAT_MIN_S": "8",
+        "MEDOSMOTR_BP_REPEAT_MAX_S": "120",
     }
     python = sys.executable
     procs: list[subprocess.Popen] = []
@@ -117,6 +121,12 @@ def main() -> int:
             env=env, check=True, capture_output=True, text=True,
         )  # fmt: skip
         key_b = re.search(r":\s*(\S+)\s*$", created.stdout.strip()).group(1)
+        created = subprocess.run(
+            [python, "-m", "medosmotr_server.cli", "create-device", "--serial", "T-0003", "--org-id", "1",
+             "--location", "Проходная"],
+            env=env, check=True, capture_output=True, text=True,
+        )  # fmt: skip
+        key_c = re.search(r":\s*(\S+)\s*$", created.stdout.strip()).group(1)
 
         spawn("server", python, "-m", "medosmotr_server.cli", "serve", "--host", "127.0.0.1", "--port", str(port))
         wait_http(f"{server}/api/health")
@@ -124,9 +134,12 @@ def main() -> int:
         device_config(work / "a.toml", server, "T-0001", "e2e-key-1", kiosk_a, "normal", args.speed)
         device_config(work / "b.toml", server, "T-0002", key_b, kiosk_b, "alcohol", args.speed)
         spawn("device-a", python, "-m", "medosmotr_device", "-c", str(work / "a.toml"), "run")
+        device_config(work / "c.toml", server, "T-0003", key_c, kiosk_c, "after_rest", args.speed)
         spawn("device-b", python, "-m", "medosmotr_device", "-c", str(work / "b.toml"), "run")
+        spawn("device-c", python, "-m", "medosmotr_device", "-c", str(work / "c.toml"), "run")
         wait_http(f"http://127.0.0.1:{kiosk_a}/")
         wait_http(f"http://127.0.0.1:{kiosk_b}/")
+        wait_http(f"http://127.0.0.1:{kiosk_c}/")
 
         photo = work / "reference.jpg"
         subprocess.run(
@@ -142,6 +155,7 @@ def main() -> int:
                 "MEDOSMOTR_URL": server,
                 "KIOSK_NORMAL": f"http://127.0.0.1:{kiosk_a}",
                 "KIOSK_ALCOHOL": f"http://127.0.0.1:{kiosk_b}",
+                "KIOSK_REST": f"http://127.0.0.1:{kiosk_c}",
                 "REF_PHOTO": str(photo),
                 "OUT_DIR": str(out),
             },

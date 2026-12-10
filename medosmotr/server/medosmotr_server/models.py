@@ -212,6 +212,8 @@ class Exam(Base):
     signed_hash: Mapped[str | None] = mapped_column(String(64))
     signature: Mapped[str | None] = mapped_column(Text)
     signature_format: Mapped[str | None] = mapped_column(String(30))
+    # Сертификат подписи: номер, срок действия, владелец (для отметки в путевом листе).
+    signer: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
     cancel_reason: Mapped[str | None] = mapped_column(String(50))
 
 
@@ -225,8 +227,16 @@ class ExamStep(Base):
     exam_id: Mapped[str] = mapped_column(ForeignKey("exams.id"), index=True)
     kind: Mapped[str] = mapped_column(String(30))
     position: Mapped[int] = mapped_column(Integer)
-    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending|running|done|failed
-    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    # pending|running|done|failed|repeat. repeat — результат вне нормы, назначено повторное измерение.
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)  # сколько раз измерение запускалось
+    failures: Mapped[int] = mapped_column(Integer, default=0)  # сколько раз оно не удалось
+    # Повторные измерения давления и пульса (пункт 12 Порядка): сколько сделано,
+    # в какое окно можно сделать следующее, и не пропущено ли оно.
+    repeats: Mapped[int] = mapped_column(Integer, default=0)
+    repeat_from: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    repeat_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    repeat_missed: Mapped[bool] = mapped_column(Boolean, default=False)
     error: Mapped[str | None] = mapped_column(String(300))
     # Что сейчас происходит на приборе: {"stage": "...", "message": "...", "percent": 40}
     progress: Mapped[dict[str, Any] | None] = mapped_column(JsonType)

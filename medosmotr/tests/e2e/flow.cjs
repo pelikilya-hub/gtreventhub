@@ -1,5 +1,5 @@
 // Сценарий сквозной проверки. Запускается из run.py, сам ничего не поднимает.
-// Проходит два осмотра (нормальный и с алкоголем) глазами всех участников.
+// Проходит три осмотра (в норме, с алкоголем, с повторным измерением давления) глазами всех участников.
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -8,6 +8,7 @@ const { chromium, devices } = require("playwright");
 const SERVER = process.env.MEDOSMOTR_URL;
 const KIOSK_NORMAL = process.env.KIOSK_NORMAL;
 const KIOSK_ALCOHOL = process.env.KIOSK_ALCOHOL;
+const KIOSK_REST = process.env.KIOSK_REST;
 const REF_PHOTO = process.env.REF_PHOTO;
 const OUT = process.env.OUT_DIR;
 
@@ -30,7 +31,7 @@ async function staffLogin(page, url, login, password) {
 }
 
 // Водитель проходит осмотр до передачи данных медработнику. Возвращает страницу телефона.
-async function driverExam(phoneContext, kiosk, phoneNumber, tag, { complaint } = {}) {
+async function driverExam(phoneContext, kiosk, phoneNumber, tag, { complaint, repeat } = {}) {
   await kiosk.waitForFunction(() => document.body.dataset.mode === "idle" && document.body.dataset.pairingUrl, null, { timeout: LONG });
   const pairingUrl = await kiosk.evaluate(() => document.body.dataset.pairingUrl);
   check(pairingUrl.startsWith(`${SERVER}/m/?t=`), `в QR-коде адрес приложения, а не ${pairingUrl}`);
@@ -71,8 +72,30 @@ async function driverExam(phoneContext, kiosk, phoneNumber, tag, { complaint } =
       await shot(phone, `phone-4-measuring-${tag}`);
       await shot(kiosk, `kiosk-2-measuring-${tag}`);
     }
+    if (repeat && title === "Давление и пульс") {
+      // Давление вне нормы: к медработнику осмотр не уходит, назначено повторное измерение.
+      await phone.locator(".step.repeat", { hasText: title }).waitFor({ timeout: LONG });
+      continue;
+    }
+    if (repeat && title === "Температура") {
+      await phone.locator(".step.done", { hasText: title }).waitFor({ timeout: LONG });
+      continue;
+    }
     // После последнего измерения список шагов сменяется экраном ожидания — его ждём ниже.
     if (title !== "Температура") await phone.locator(".step.done", { hasText: title }).waitFor({ timeout: LONG });
+  }
+  if (repeat) {
+    const again = phone.getByRole("button", { name: "Измерить повторно" });
+    await again.waitFor();
+    await phone.getByText("Показатель вне нормы").waitFor();
+    check(await again.isDisabled(), "до конца перерыва повторное измерение начать нельзя");
+    await phone.getByText("Повторное измерение через").waitFor();
+    await shot(phone, "phone-8-repeat-wait");
+    await shot(kiosk, "kiosk-4-repeat-wait");
+    await phone.getByText("Можно измерять").waitFor({ timeout: LONG });
+    check(await again.isEnabled(), "после перерыва кнопка повторного измерения доступна");
+    await shot(phone, "phone-9-repeat-ready");
+    await again.click();
   }
   await phone.getByRole("heading", { name: "Данные у медработника" }).waitFor({ timeout: LONG });
   await shot(phone, `phone-5-waiting-${tag}`);
@@ -97,7 +120,8 @@ async function main() {
   const adminContext = await browser.newContext({ ...desk, acceptDownloads: true });
   const phoneA = await browser.newContext({ ...devices["iPhone 13"], locale: "ru-RU", timezoneId: "Europe/Moscow" });
   const phoneB = await browser.newContext({ ...devices["Pixel 7"], locale: "ru-RU", timezoneId: "Europe/Moscow" });
-  for (const context of [kioskContext, medicContext, adminContext, phoneA, phoneB]) context.on("page", (page) => watch(page, page.url() || "страница"));
+  const phoneC = await browser.newContext({ ...devices["iPhone 13"], locale: "ru-RU", timezoneId: "Europe/Moscow" });
+  for (const context of [kioskContext, medicContext, adminContext, phoneA, phoneB, phoneC]) context.on("page", (page) => watch(page, page.url() || "страница"));
 
   // --- администратор: эталонное фото водителя, чтобы медработнику было с чем сверять
   console.log("администратор готовит справочники");
@@ -172,6 +196,24 @@ async function main() {
   await phone2.getByText("Не допущен", { exact: true }).waitFor({ timeout: LONG });
   await shot(phone2, "phone-7-not-admitted");
 
+  // --- осмотр 3: давление выше нормы, после отдыха — в норме
+  console.log("осмотр 3: повторное измерение давления");
+  const kiosk3 = await kioskContext.newPage();
+  await kiosk3.goto(KIOSK_REST);
+  const phone3 = await driverExam(phoneC, kiosk3, "+7 999 000-00-03", "c", { repeat: true });
+
+  await medic.locator("#claim").click({ timeout: LONG });
+  await medic.getByRole("heading", { name: "Смирнова Анна Олеговна" }).waitFor();
+  await medic.locator("#admit:not([disabled])").waitFor();
+  await medic.locator('tr[data-row="blood_pressure"]', { hasText: "измерено 2 раза" }).waitFor();
+  await medic.getByText("Давление измерялось повторно").waitFor();
+  check((await medic.locator('tr[data-row="blood_pressure"].bad').count()) === 0, "итоговое давление в норме — строка не красная");
+  await shot(medic, "medic-4-card-repeat");
+  // Повторное измерение — замечание, а не основание для отказа: допуск без дополнительного подтверждения.
+  await medic.locator("#admit").click();
+  await medic.getByText("Смирнова Анна Олеговна: допущен").waitFor();
+  await phone3.getByText("Допущен", { exact: true }).waitFor({ timeout: LONG });
+
   // --- администратор: сводка, журнал, выгрузка, новый терминал
   console.log("администратор смотрит итоги");
   await admin.getByRole("tab", { name: "Сегодня" }).click();
@@ -179,26 +221,27 @@ async function main() {
   await shot(admin, "admin-1-today");
 
   await admin.getByRole("tab", { name: "Журнал" }).click();
-  await admin.locator("tbody tr").nth(1).waitFor();
-  check((await admin.locator("tbody tr").count()) === 2, "в журнале два осмотра");
+  await admin.locator("tbody tr").nth(2).waitFor();
+  check((await admin.locator("tbody tr").count()) === 3, "в журнале три осмотра");
   await shot(admin, "admin-2-journal");
   const [download] = await Promise.all([admin.waitForEvent("download"), admin.locator("#csv").click()]);
   const csv = fs.readFileSync(await download.path(), "utf8");
   check(csv.charCodeAt(0) === 0xfeff, "CSV начинается с метки UTF-8 — Excel откроет кириллицу");
   check(csv.includes("Иванов Иван Иванович") && csv.includes("Не допущен"), "в CSV есть оба осмотра");
-  check(csv.trim().split("\r\n").length === 3, "в CSV заголовок и две строки");
+  check(csv.trim().split("\r\n").length === 4, "в CSV заголовок и три строки");
+  check(csv.includes("прошел предсменный (предрейсовый) медицинский осмотр, к исполнению трудовых обязанностей НЕ допущен"), "запись в журнале — в формулировке приказа");
 
   await admin.getByRole("tab", { name: "Сотрудники" }).click();
   await admin.locator("tr", { hasText: "Иванов Иван Иванович" }).locator(".badge.ok").waitFor();
   await shot(admin, "admin-3-employees");
 
   await admin.getByRole("tab", { name: "Терминалы" }).click();
-  await admin.getByLabel("Номер терминала").fill("T-0003");
+  await admin.getByLabel("Номер терминала").fill("T-0009");
   await admin.getByLabel("Где стоит").fill("Автопарк, въезд");
   await admin.getByRole("button", { name: "Добавить терминал" }).click();
   await admin.locator("#new-key .secret").waitFor();
   check((await admin.locator("#new-key .secret").innerText()).length >= 32, "ключ нового терминала показан");
-  check((await admin.locator("tbody tr").count()) === 3, "в списке три терминала");
+  check((await admin.locator("tbody tr").count()) === 4, "в списке четыре терминала");
   await shot(admin, "admin-4-devices");
 
   // --- медработнику нельзя в кабинет администратора, и наоборот

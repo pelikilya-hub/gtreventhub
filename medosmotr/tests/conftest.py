@@ -82,22 +82,26 @@ def make_settings(tmp_path: Path, port: int, **overrides: object) -> Settings:
 
 @pytest.fixture
 def server_factory(tmp_path: Path) -> Iterator[object]:
-    """Поднять сервер с нужными настройками: server_factory(require_video=False)."""
+    """Поднять сервер с нужными настройками: server_factory(require_video=False).
+
+    fresh=False — ещё один процесс сервера на той же базе, без её пересоздания.
+    """
     started: list[LiveServer] = []
 
-    def factory(**overrides: object) -> LiveServer:
+    def factory(fresh: bool = True, **overrides: object) -> LiveServer:
         port = free_port()
         settings = make_settings(tmp_path, port, **overrides)
-        asyncio.run(_reset_database(settings.database_url))
-        rt = cli._runtime(settings)
+        if fresh:
+            asyncio.run(_reset_database(settings.database_url))
+            rt = cli._runtime(settings)
 
-        async def seed() -> None:
-            try:
-                await cli.seed_demo(rt, DEVICE_SERIAL, DEVICE_KEY)
-            finally:
-                await rt.engine.dispose()
+            async def seed() -> None:
+                try:
+                    await cli.seed_demo(rt, DEVICE_SERIAL, DEVICE_KEY)
+                finally:
+                    await rt.engine.dispose()
 
-        asyncio.run(seed())
+            asyncio.run(seed())
         live = LiveServer(settings, port)
         live.start()
         started.append(live)

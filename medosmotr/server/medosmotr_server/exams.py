@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import secrets
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -135,9 +136,18 @@ def _enqueue(ctx: Ctx, device_id: int, type_: str, exam_id: str | None = None, *
     ctx.notify(f"device:{device_id}")
 
 
+# О блокировках строк. Везде берётся FOR NO KEY UPDATE (key_share=True), а не FOR UPDATE:
+# первичные ключи мы не меняем, а FOR UPDATE конфликтует со вставкой дочерних строк
+# (команда терминалу ссылается и на осмотр, и на терминал). С FOR UPDATE запросы
+# терминала (терминал → осмотр) и водителя (осмотр → команда терминалу) намертво
+# блокировали друг друга в PostgreSQL. Порядок явных блокировок: сначала терминал, потом осмотр.
+
+
 async def load_exam(ctx: Ctx, exam_id: str) -> Exam:
     """Загрузить осмотр под блокировкой строки: параллельные изменения выстраиваются в очередь."""
-    exam = (await ctx.session.execute(select(Exam).where(Exam.id == exam_id).with_for_update())).scalar_one_or_none()
+    exam = (
+        await ctx.session.execute(select(Exam).where(Exam.id == exam_id).with_for_update(key_share=True))
+    ).scalar_one_or_none()
     if exam is None:
         raise not_found("Осмотр не найден")
     return exam
@@ -220,7 +230,9 @@ async def heartbeat(
 ) -> dict[str, Any]:
     settings = ctx.settings
     now = utcnow()
-    device = (await ctx.session.execute(select(Device).where(Device.id == device_id).with_for_update())).scalar_one()
+    device = (
+        await ctx.session.execute(select(Device).where(Device.id == device_id).with_for_update(key_share=True))
+    ).scalar_one()
     device.last_seen_at = now
     device.sw_version = sw_version
     device.model = model
@@ -229,14 +241,21 @@ async def heartbeat(
     active = (
         (
             await ctx.session.execute(
-                select(Exam).where(Exam.device_id == device.id, Exam.state == "in_progress").with_for_update()
+                select(Exam)
+                .where(Exam.device_id == device.id, Exam.state == "in_progress")
+                .with_for_update(key_share=True)
             )
         )
         .scalars()
         .first()
     )
     # Терминал уже начинал этот осмотр, а теперь о нём не знает — значит, перезагрузился.
-    if active is not None and active.device_started_at is not None and current_exam_id != active.id:
+    if (
+        active is not None
+        and active.device_started_at is not None
+        and current_exam_id != active.id
+        and (now - active.device_started_at).total_seconds() >= settings.device_lost_exam_grace_s
+    ):
         await cancel_exam(ctx, active, "device_restarted", actor=("system", None))
         active = None
 
@@ -314,7 +333,7 @@ async def create_exam(ctx: Ctx, employee_id: int, token: str, kind: str) -> Exam
         raise DomainError("bad_kind", "Неизвестный вид осмотра", 422)
 
     device = (
-        await ctx.session.execute(select(Device).where(_pairing_match(token, now)).with_for_update())
+        await ctx.session.execute(select(Device).where(_pairing_match(token, now)).with_for_update(key_share=True))
     ).scalar_one_or_none()
     if device is None:
         raise _pairing_expired()
@@ -348,7 +367,7 @@ async def create_exam(ctx: Ctx, employee_id: int, token: str, kind: str) -> Exam
                     Exam.employee_id == employee.id,
                     Exam.state.in_(("in_progress", "finishing", "awaiting_medic", "in_review")),
                 )
-                .with_for_update()
+                .with_for_update(key_share=True)
             )
         )
         .scalars()
@@ -406,7 +425,19 @@ async def start_step(ctx: Ctx, employee_id: int, exam_id: str, kind: str) -> Exa
         raise DomainError("step_running", "Дождитесь окончания текущего измерения")
     if step.status == "done":
         raise DomainError("step_done", "Это измерение уже выполнено")
-    if step.attempts >= ctx.settings.step_max_attempts:
+    if step.status == "repeat":
+        now = utcnow()
+        if step.repeat_until is not None and now > step.repeat_until:
+            raise DomainError("repeat_expired", "Время повторного измерения вышло — учтён первый результат")
+        if step.repeat_from is not None and now < step.repeat_from:
+            left = math.ceil((step.repeat_from - now).total_seconds())
+            raise DomainError(
+                "repeat_too_early",
+                f"Повторное измерение можно сделать через {left // 60}:{left % 60:02d}. Посидите спокойно",
+            )
+        step.repeats += 1
+        step.repeat_from = step.repeat_until = None
+    if step.failures >= ctx.settings.step_max_attempts:
         raise DomainError("attempts_exhausted", "Попытки измерения исчерпаны")
     step.status = "running"
     step.attempts += 1
@@ -476,11 +507,12 @@ async def step_progress(
 async def step_failed(ctx: Ctx, device_id: int, exam_id: str, kind: str, code: str, message: str) -> None:
     exam, step = await _running_step(ctx, device_id, exam_id, kind)
     step.status = "failed"
+    step.failures += 1
     step.error = message[:300] or "Измерение не удалось"
     step.progress = None
     step.finished_at = utcnow()
     await audit(ctx, "device", device_id, "step_failed", exam.id, kind=kind, code=code, attempt=step.attempts)
-    if step.attempts >= ctx.settings.step_max_attempts:
+    if step.failures >= ctx.settings.step_max_attempts:
         await cancel_exam(ctx, exam, "measurement_failed", actor=("system", None))
     else:
         _bump(ctx, exam)
@@ -512,7 +544,51 @@ async def add_measurement(
     step.progress = None
     step.finished_at = now
     exam.results = {**(exam.results or {}), kind: clean}
+    if kind == "blood_pressure" and step.repeats < ctx.settings.bp_repeat_max:
+        individual = await ctx.session.scalar(select(Employee.norms).where(Employee.id == exam.employee_id))
+        if rules.bp_deviates(clean, rules.norms_for(individual, ctx.settings)):
+            # Вне нормы: по Порядку — повторное измерение после отдыха, а не сразу к медработнику.
+            step.status = "repeat"
+            step.repeat_from = now + timedelta(seconds=ctx.settings.bp_repeat_min_s)
+            step.repeat_until = now + timedelta(seconds=ctx.settings.bp_repeat_max_s)
     await audit(ctx, "device", device_id, "measurement", exam.id, kind=kind, attempt=step.attempts)
+    _bump(ctx, exam)
+    await ctx.session.flush()
+    await _maybe_finish(ctx, exam)
+
+
+async def skip_repeat(ctx: Ctx, employee_id: int, exam_id: str, kind: str) -> Exam:
+    """Водитель отказался от повторного измерения — это та же «неявка на повторное исследование»."""
+    exam = await load_exam(ctx, exam_id)
+    _require_owner(exam, employee_id=employee_id)
+    _require_state(exam, "in_progress")
+    step = next((s for s in await _load_steps(ctx, exam.id) if s.kind == kind), None)
+    if step is None or step.status != "repeat":
+        raise DomainError("no_repeat", "Повторное измерение не назначено")
+    await _repeat_missed(ctx, exam, step, actor=("employee", employee_id))
+    return exam
+
+
+async def _repeat_missed(ctx: Ctx, exam: Exam, step: ExamStep, *, actor: tuple[str, int | None]) -> None:
+    """Повторного измерения не было: «учитываются первично полученные результаты» (пункт 12 Порядка)."""
+    first = (
+        (
+            await ctx.session.execute(
+                select(Measurement)
+                .where(Measurement.exam_id == exam.id, Measurement.kind == step.kind)
+                .order_by(Measurement.id)
+                .limit(1)
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if first is not None:
+        exam.results = {**(exam.results or {}), step.kind: first.data}
+    step.status = "done"
+    step.repeat_from = step.repeat_until = None
+    step.repeat_missed = True
+    await audit(ctx, actor[0], actor[1], "repeat_missed", exam.id, kind=step.kind, repeats=step.repeats)
     _bump(ctx, exam)
     await ctx.session.flush()
     await _maybe_finish(ctx, exam)
@@ -527,7 +603,26 @@ async def _maybe_finish(ctx: Ctx, exam: Exam) -> None:
         return
     employee = (await ctx.session.execute(select(Employee).where(Employee.id == exam.employee_id))).scalar_one()
     norms = rules.norms_for(employee.norms, ctx.settings)
-    exam.flags = rules.evaluate(exam.results, exam.complaints, {s.kind: s.attempts for s in steps}, norms)
+    pressure = next((s for s in steps if s.kind == "blood_pressure"), None)
+    bp_history: list[dict[str, Any]] = []
+    if pressure is not None and (pressure.repeats or pressure.repeat_missed):
+        bp_history = list(
+            (
+                await ctx.session.execute(
+                    select(Measurement.data)
+                    .where(Measurement.exam_id == exam.id, Measurement.kind == "blood_pressure")
+                    .order_by(Measurement.id)
+                )
+            ).scalars()
+        )
+    exam.flags = rules.evaluate(
+        exam.results,
+        exam.complaints,
+        {s.kind: s.failures for s in steps},
+        norms,
+        bp_history=bp_history,
+        bp_repeat_missed=bool(pressure is not None and pressure.repeat_missed),
+    )
     exam.state = "finishing"
     exam.submitted_at = utcnow()
     _enqueue(ctx, exam.device_id, "finish_exam", exam.id)
@@ -622,7 +717,7 @@ async def _device_media(ctx: Ctx, device_id: int, media_id: str) -> Media:
             select(Media, Exam.device_id)
             .join(Exam, Exam.id == Media.exam_id)
             .where(Media.id == media_id)
-            .with_for_update(of=Media)
+            .with_for_update(of=Media, key_share=True)
         )
     ).first()
     if row is None or row[1] != device_id:
@@ -656,7 +751,7 @@ async def claim_next(ctx: Ctx, medic_id: int) -> Exam | None:
                 .order_by(Exam.submitted_at)
                 .limit(1)
                 # Два медработника не получат один и тот же осмотр и не будут ждать друг друга.
-                .with_for_update(skip_locked=True)
+                .with_for_update(skip_locked=True, key_share=True)
             )
         )
         .scalars()
@@ -767,6 +862,9 @@ async def prepare_decision(
         "media": [{"id": m.id, "kind": m.kind, "sha256": m.sha256, "size": m.size} for m in media],
         "flags": [f.get("code") for f in exam.flags or []],
         "decision": {"result": decision, "reasons": reasons, "comment": comment.strip()[:2000]},
+        # Запись в журнал — в той формулировке, которую предписывает Порядок.
+        "record": conclusion.journal_record(exam.kind, decision, reasons, comment.strip()[:2000]),
+        "basis": conclusion.ORDER,
         "medic": {"id": medic.id, "full_name": medic.full_name, "cert_thumbprint": medic.cert_thumbprint},
         "decided_at": decided_at.isoformat(),
     }
@@ -788,15 +886,16 @@ async def commit_decision(ctx: Ctx, medic_id: int, exam_id: str, payload_sha256:
     if signature:
         if ctx.verifier is None:
             raise DomainError("signature_unavailable", "На сервере не настроена проверка электронной подписи", 503)
-        thumbprint = await asyncio.to_thread(ctx.verifier.verify, exam.signed_payload.encode("utf-8"), signature)
+        signer = await asyncio.to_thread(ctx.verifier.verify, exam.signed_payload.encode("utf-8"), signature)
         expected = await ctx.session.scalar(select(StaffUser.cert_thumbprint).where(StaffUser.id == medic_id))
-        if not normalize_thumbprint(expected) or thumbprint != normalize_thumbprint(expected):
+        if not normalize_thumbprint(expected) or signer.thumbprint != normalize_thumbprint(expected):
             raise DomainError(
                 "wrong_certificate",
                 "Подпись сделана не тем сертификатом, который закреплён за вашей учётной записью",
                 422,
             )
         fmt = ctx.verifier.format
+        exam.signer = signer.as_dict()
     elif ctx.settings.dev_mode:
         signature = conclusion.dev_sign(ctx.settings.secret_key, exam.signed_payload)
         fmt = "dev-hmac"
@@ -828,16 +927,44 @@ async def watchdog_tick(ctx: Ctx) -> dict[str, int]:
     """Закрыть брошенные осмотры, вернуть в очередь зависшие, прибрать просроченные коды."""
     settings = ctx.settings
     now = utcnow()
-    stats = {"expired": 0, "unblocked": 0, "released": 0}
+    stats = {"expired": 0, "unblocked": 0, "released": 0, "repeats_missed": 0}
 
+    # Окно повторного измерения закрылось, а человек не подошёл: дальше идём с первым результатом.
+    overdue = (
+        await ctx.session.execute(
+            select(ExamStep.id, ExamStep.exam_id).where(ExamStep.status == "repeat", ExamStep.repeat_until < now)
+        )
+    ).all()
+    for step_id, exam_id in overdue:
+        exam = (
+            await ctx.session.execute(
+                select(Exam).where(Exam.id == exam_id).with_for_update(skip_locked=True, key_share=True)
+            )
+        ).scalar_one_or_none()
+        if exam is None or exam.state != "in_progress":
+            continue
+        # Шаги меняются только под блокировкой осмотра — перечитываем уже под ней.
+        step = (
+            await ctx.session.execute(
+                select(ExamStep).where(ExamStep.id == step_id).execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        if step.status == "repeat" and step.repeat_until is not None and step.repeat_until < now:
+            await _repeat_missed(ctx, exam, step, actor=("system", None))
+            stats["repeats_missed"] += 1
+
+    awaiting_repeat = select(ExamStep.id).where(ExamStep.exam_id == Exam.id, ExamStep.status == "repeat").exists()
     stale = (
         (
             await ctx.session.execute(
                 select(Exam)
                 .where(
-                    Exam.state == "in_progress", Exam.updated_at < now - timedelta(seconds=settings.exam_idle_timeout_s)
+                    Exam.state == "in_progress",
+                    Exam.updated_at < now - timedelta(seconds=settings.exam_idle_timeout_s),
+                    # Кто ждёт повторного измерения, тот не «бросил» осмотр: его срок — окно повтора.
+                    ~awaiting_repeat,
                 )
-                .with_for_update(skip_locked=True)
+                .with_for_update(skip_locked=True, key_share=True)
             )
         )
         .scalars()
@@ -852,7 +979,7 @@ async def watchdog_tick(ctx: Ctx) -> dict[str, int]:
             await ctx.session.execute(
                 select(Exam)
                 .where(Exam.state == "finishing", Exam.submitted_at < now - timedelta(seconds=settings.finish_grace_s))
-                .with_for_update(skip_locked=True)
+                .with_for_update(skip_locked=True, key_share=True)
             )
         )
         .scalars()
@@ -871,7 +998,7 @@ async def watchdog_tick(ctx: Ctx) -> dict[str, int]:
                     Exam.state == "in_review",
                     Exam.claimed_at < now - timedelta(seconds=settings.review_claim_timeout_s),
                 )
-                .with_for_update(skip_locked=True)
+                .with_for_update(skip_locked=True, key_share=True)
             )
         )
         .scalars()
@@ -900,7 +1027,7 @@ async def purge_expired_media(ctx: Ctx, limit: int = 500) -> int:
                 select(Media)
                 .where(Media.expires_at < now, Media.deleted_at.is_(None))
                 .limit(limit)
-                .with_for_update(skip_locked=True)
+                .with_for_update(skip_locked=True, key_share=True)
             )
         )
         .scalars()

@@ -42,6 +42,8 @@
 .step.done .step-mark { background: var(--ok); color: #fff; }
 .step.failed .step-mark { background: var(--bad); color: #fff; }
 .step.running .step-mark { background: var(--accent-soft); color: var(--accent); }
+.step.repeat .step-mark { background: var(--warn-soft); color: var(--warn); }
+.step.repeat.current { border-color: var(--warn); }
 .step-title { font-weight: 650; font-size: 17px; }
 .step-value { margin-left: auto; font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; text-align: right; }
 .step-sub { font-size: 13px; color: var(--muted); font-weight: 500; }

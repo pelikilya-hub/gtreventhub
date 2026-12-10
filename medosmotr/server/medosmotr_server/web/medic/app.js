@@ -437,8 +437,13 @@ function valuesTable(view) {
   const source = (kind) => {
     const measurement = last(kind);
     const parts = [];
-    const attempts = step(kind) ? step(kind).attempts : 1;
-    if (attempts > 1) parts.push(`попыток: ${attempts}`);
+    // Давление при отклонении измеряют повторно — медработник должен видеть все значения по порядку.
+    const all = view.measurements.filter((item) => item.kind === kind);
+    if (kind === "blood_pressure" && all.length > 1) {
+      parts.push(`измерено ${all.length} раза: ${all.map((item) => `${item.data.systolic}/${item.data.diastolic} (${item.data.pulse})`).join(" → ")}`);
+    }
+    const failures = step(kind) ? step(kind).failures : 0;
+    if (failures > 0) parts.push(`неудачных попыток: ${failures}`);
     const tool = measurement && measurement.instrument;
     if (tool && tool.model) parts.push(`${tool.model}${tool.serial ? ` № ${tool.serial}` : ""}`);
     if (tool && tool.verified_until) parts.push(`поверка до ${new Date(tool.verified_until).toLocaleDateString("ru-RU")}`);

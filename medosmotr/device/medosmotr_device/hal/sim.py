@@ -3,7 +3,7 @@
 Сценарий задаётся в настройках:
 
     [sim]
-    scenario = "normal"   # normal | alcohol | hypertension | fever | fail_once
+    scenario = "normal"   # normal | alcohol | hypertension | after_rest | fever | fail_once
     speed = 1.0           # 0.05 — почти мгновенно (для тестов)
 """
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import time
 from typing import Any
 
 from .base import Instrument, MeasureError, Progress
@@ -52,6 +53,7 @@ class SimBreathalyzer(_Sim):
 
 class SimBloodPressure(_Sim):
     kind = "blood_pressure"
+    _measured_at: float | None = None
 
     async def measure(self, progress: Progress) -> dict[str, Any]:
         await progress("prepare", "Наденьте манжету, сядьте ровно, не разговаривайте", 5)
@@ -62,7 +64,12 @@ class SimBloodPressure(_Sim):
         self._maybe_fail()
         await progress("deflate", "Почти готово", 90)
         await self._pause(1.0)
-        if self.scenario == "hypertension":
+        # «after_rest» — человек пришёл быстрым шагом: первое измерение завышено, повторное
+        # после отдыха в норме. «Первое» — если предыдущее было давно (другой посетитель).
+        now = time.monotonic()
+        rushed = self.scenario == "after_rest" and (self._measured_at is None or now - self._measured_at > 900)
+        self._measured_at = now
+        if self.scenario == "hypertension" or rushed:
             systolic, diastolic, pulse = (
                 self._rng.randint(158, 176),
                 self._rng.randint(96, 106),

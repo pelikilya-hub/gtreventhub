@@ -5,6 +5,8 @@ from __future__ import annotations
 import threading
 import time
 
+import httpx
+
 from helpers import DeviceClient, DriverClient, StaffClient, err, ok, run_exam
 
 
@@ -248,18 +250,24 @@ def test_driver_restart_supersedes_unfinished_exam(http):  # noqa: ANN001
     assert ok(http.get("/api/driver/me", headers=driver.headers))["open_exam_id"] == second
 
 
-def test_device_restart_cancels_running_exam(http):  # noqa: ANN001
-    device = DeviceClient(http)
-    driver = DriverClient(http).login()
-    exam_id = driver.create_exam(device.pairing_token())["id"]
-    device.expect("start_exam")
-    device.started(exam_id)
-    # Терминал перезагрузился и про осмотр не помнит.
-    device.exam_id = None
-    beat = device.heartbeat(need_pairing=True)
-    assert beat["pairing"]["token"] and not beat["busy"]
-    view = driver.exam(exam_id)
-    assert view["state"] == "cancelled" and view["cancel_reason"] == "device_restarted"
+def test_device_restart_cancels_running_exam(server_factory):  # noqa: ANN001
+    server = server_factory(device_lost_exam_grace_s=0.5)
+    with httpx.Client(base_url=server.url, timeout=30) as http:
+        device = DeviceClient(http)
+        driver = DriverClient(http).login()
+        exam_id = driver.create_exam(device.pairing_token())["id"]
+        device.expect("start_exam")
+        device.started(exam_id)
+        device.exam_id = None
+        # Сообщение, отправленное терминалом до начала осмотра и опоздавшее в пути, осмотр не срывает.
+        assert device.heartbeat()["busy"]
+        assert driver.exam(exam_id)["state"] == "in_progress"
+        # А вот если терминал и дальше не знает про осмотр — он перезагрузился.
+        time.sleep(0.6)
+        beat = device.heartbeat(need_pairing=True)
+        assert beat["pairing"]["token"] and not beat["busy"]
+        view = driver.exam(exam_id)
+        assert view["state"] == "cancelled" and view["cancel_reason"] == "device_restarted"
 
 
 def test_two_medics_never_get_the_same_exam(http):  # noqa: ANN001
@@ -378,6 +386,11 @@ def test_journal_and_csv(http):  # noqa: ANN001
     assert journal["total"] == 1
     row = journal["items"][0]
     assert row["decision_title"] == "Допущен" and row["medic_name"] == "Кузнецова Елена Викторовна"
+    # Формулировка записи — дословно из пункта 23 Порядка (приказ Минздрава № 266н).
+    assert (
+        row["record"]
+        == "прошел предсменный (предрейсовый) медицинский осмотр, к исполнению трудовых обязанностей допущен"
+    )
 
     export = admin.get("/api/admin/exams.csv")
     assert export.status_code == 200

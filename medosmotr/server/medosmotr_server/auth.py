@@ -176,7 +176,7 @@ async def verify_otp(ctx: Ctx, phone_raw: str, code: str) -> tuple[str, Employee
             .where(OtpCode.phone == phone, OtpCode.used_at.is_(None), OtpCode.expires_at > now)
             .order_by(OtpCode.id.desc())
             .limit(1)
-            .with_for_update()
+            .with_for_update(key_share=True)
         )
     ).scalar_one_or_none()
     if otp is None or otp.attempts >= settings.otp_max_attempts:

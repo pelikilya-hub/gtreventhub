@@ -31,6 +31,34 @@ REASONS: dict[str, str] = {
 }
 
 
+# Записи в журнале — дословно по пункту 23 Порядка, утверждённого приказом Минздрава России
+# от 30.05.2023 № 266н. Менять формулировки по вкусу нельзя: именно их подписывает медработник.
+ORDER = "приказ Минздрава России от 30.05.2023 № 266н"
+_PRE_KINDS = ("pre_trip", "pre_shift")
+_RECORDS: dict[tuple[bool, str], str] = {
+    (True, "admitted"): "прошел предсменный (предрейсовый) медицинский осмотр, "
+    "к исполнению трудовых обязанностей допущен",
+    (True, "not_admitted"): "прошел предсменный (предрейсовый) медицинский осмотр, "
+    "к исполнению трудовых обязанностей НЕ допущен",
+    (False, "admitted"): "прошел послесменный, послерейсовый медицинский осмотр",
+    (False, "not_admitted"): "прошел послесменный, послерейсовый медицинский осмотр, выявлены признаки",
+}
+
+
+def journal_record(kind: str, decision: str, reasons: list[str], comment: str = "") -> str:
+    """Запись в журнал осмотров. При недопуске — с перечнем выявленных признаков, как требует Порядок."""
+    text = _RECORDS[(kind in _PRE_KINDS, decision)]
+    if decision != "not_admitted":
+        return text
+    signs = [REASONS.get(code, code) for code in reasons if code != "other"]
+    if comment.strip():
+        signs.append(comment.strip())
+    if not signs:
+        return text
+    joined = "; ".join(sign[:1].lower() + sign[1:] for sign in signs)
+    return f"{text}: {joined}"
+
+
 def canonical(payload: dict[str, Any]) -> str:
     """Один и тот же объект всегда даёт одну и ту же строку — иначе подпись не сверить."""
     return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))

@@ -151,6 +151,11 @@ def run_exam(
         ok(driver.post(f"/exams/{exam_id}/steps/{kind}/start"))
         assert device.expect("run_step")["payload"]["kind"] == kind
         ok(device.measure(exam_id, kind, values[kind]))
+    # Давление вне нормы — сервер назначает повторное измерение. В общих сценариях
+    # водитель от него отказывается; само правило проверяется в test_bp_repeat.py.
+    for step in driver.exam(exam_id)["steps"]:
+        if step["status"] == "repeat":
+            ok(driver.post(f"/exams/{exam_id}/steps/{step['kind']}/skip-repeat"))
     assert device.expect("finish_exam")["exam_id"] == exam_id
     device.exam_id = None
     if video is None:

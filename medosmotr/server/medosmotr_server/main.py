@@ -23,6 +23,7 @@ from .auth import LoginThrottle, SmsSender
 from .config import Settings
 from .db import Runtime, make_engine
 from .errors import DomainError, not_found
+from .fanout import PgFanout, is_postgres
 from .hub import Hub
 from .models import Base, Employee, Media
 from .security import check_media_sig
@@ -90,12 +91,14 @@ async def _watchdog(rt: Runtime) -> None:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     engine = make_engine(settings.database_url)
+    hub = Hub()
     rt = Runtime(
         settings=settings,
         engine=engine,
         sessionmaker=async_sessionmaker(engine, expire_on_commit=False),
-        hub=Hub(),
+        hub=hub,
         storage=LocalStorage(settings.media_dir),
+        fanout=PgFanout(settings.database_url, hub) if is_postgres(settings.database_url) else None,
         verifier=(
             OpensslCmsVerifier(settings.signature_ca_file, settings.openssl_bin, settings.openssl_conf)
             if settings.signature_ca_file
@@ -114,12 +117,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             log.warning(
                 "Проверка электронной подписи не настроена (MEDOSMOTR_SIGNATURE_CA_FILE): заключения оформить нельзя"
             )
-        task = asyncio.create_task(_watchdog(rt))
+        tasks = [asyncio.create_task(_watchdog(rt))]
+        if rt.fanout is not None:
+            tasks.append(asyncio.create_task(rt.fanout.run()))
         try:
             yield
         finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             await engine.dispose()
 
     app = FastAPI(

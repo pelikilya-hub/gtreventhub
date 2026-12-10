@@ -165,6 +165,10 @@ def main(argv: list[str] | None = None) -> int:
             port=args.port,
             workers=args.workers,
             proxy_headers=True,
+            # Простаивающее соединение сервер должен закрывать позже, чем nginx (60 с) и чем
+            # пауза между выходами терминала на связь: иначе запрос изредка попадает в
+            # соединение, которое сервер в этот миг закрывает, и обрывается.
+            timeout_keep_alive=75,
         )
         return 0
 

@@ -321,8 +321,15 @@ function stepValue(step) {
 // Последнее полученное состояние осмотра: по нему экран перерисовывается без запроса к серверу.
 let lastView = null;
 
+// Обратный отсчёт до повторного измерения: раз в секунду обновляет только цифры и кнопку.
+let repeatTimer = null;
+
 function renderExam(view) {
   lastView = view;
+  // Момент, когда это состояние пришло с сервера: от него идёт отсчёт до повторного измерения.
+  if (!view.receivedAt) view.receivedAt = Date.now();
+  clearInterval(repeatTimer);
+  repeatTimer = null;
   if (!state.device) state.device = view.device;
   const head = [h("h1", null, `${view.kind_title} осмотр`), terminalLine()];
 
@@ -364,7 +371,10 @@ function renderExam(view) {
     return;
   }
 
-  const current = view.steps.find((step) => step.status !== "done");
+  // Сначала то, что ещё не измерено; ожидающее повторного измерения — в последнюю очередь.
+  const current =
+    view.steps.find((step) => step.status !== "done" && step.status !== "repeat") ||
+    view.steps.find((step) => step.status === "repeat");
   screen(
     ...head,
     h("div", { class: "steps" }, view.steps.map((step, index) => stepCard(step, index, step === current, view))),
@@ -399,33 +409,72 @@ function renderAgain() {
   if (lastView) renderExam(lastView);
 }
 
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+// Сколько секунд осталось до момента, который сервер назвал как «через N секунд».
+const secondsLeft = (view, seconds) => Math.max(0, Math.ceil(seconds - (Date.now() - view.receivedAt) / 1000));
+
+function repeatBody(step, view) {
+  const countdown = h("b", { class: "num" });
+  const hint = h("p", { class: "step-how" });
+  const again = action("Измерить повторно", "primary big block", () => post(`/steps/${step.kind}/start`));
+  const refuse = action("Отказаться от повторного измерения", "ghost block", async () => {
+    if (!confirm("Без повторного измерения медработник будет решать по первому результату. Отказаться?")) return;
+    await post(`/steps/${step.kind}/skip-repeat`);
+  });
+  const tick = () => {
+    const wait = secondsLeft(view, step.repeat_in_s);
+    const left = secondsLeft(view, step.repeat_left_s);
+    again.disabled = wait > 0 || state.busy;
+    if (wait > 0) {
+      countdown.textContent = clock(wait);
+      hint.replaceChildren("Повторное измерение через ", countdown, ". Посидите спокойно, не разговаривайте.");
+    } else {
+      countdown.textContent = clock(left);
+      hint.replaceChildren("Можно измерять. Сделайте это в течение ", countdown, " — иначе будет учтён первый результат.");
+    }
+  };
+  tick();
+  repeatTimer = setInterval(tick, 1000);
+  return [
+    h("p", { class: "notice warn" }, "Показатель вне нормы. По правилам осмотра его измеряют повторно после отдыха."),
+    hint,
+    again,
+    refuse,
+  ];
+}
+
 function stepCard(step, index, isCurrent, view) {
   const cls = ["step", step.status, isCurrent ? "current" : ""].join(" ");
-  const mark = step.status === "done" ? "✓" : step.status === "failed" && !isCurrent ? "!" : String(index + 1);
+  const mark =
+    step.status === "done" ? "✓" : step.status === "repeat" ? "↻" : step.status === "failed" && !isCurrent ? "!" : String(index + 1);
   const card = h("section", { class: cls },
     h("div", { class: "step-head" },
       h("span", { class: "step-mark", "aria-hidden": "true" }, mark),
-      h("span", { class: "step-title" }, STEP_TITLES[step.kind] || step.kind),
+      h("span", { class: "step-title" }, STEP_TITLES[step.kind] || step.kind,
+        step.status === "repeat" && !isCurrent && h("div", { class: "step-sub" }, "будет измерено повторно")),
       h("span", { class: "step-value" }, stepValue(step)),
     ),
   );
   if (!isCurrent) return card;
 
   const body = h("div", { class: "step-body" });
-  if (step.status === "running") {
+  if (step.status === "repeat") {
+    body.append(...repeatBody(step, view));
+  } else if (step.status === "running") {
     const progress = step.progress || {};
     body.append(
       h("p", { class: "live" }, progress.message || "Приготовьтесь…"),
       h("div", { class: "bar" }, h("div", { style: `width:${progress.percent ?? 3}%` })),
     );
   } else {
-    const left = view.max_attempts - step.attempts;
+    const left = view.max_attempts - step.failures;
     if (step.status === "failed") {
       body.append(h("p", { class: "notice bad" }, step.error || "Измерение не удалось", ` Осталось попыток: ${left}.`));
     }
     body.append(
       h("p", { class: "step-how" }, HOW[step.kind] || ""),
-      action(step.status === "failed" ? "Повторить измерение" : "Начать измерение", "primary big block", () => post(`/steps/${step.kind}/start`)),
+      action(step.status === "failed" ? "Повторить измерение" : step.repeats > 0 ? "Измерить повторно" : "Начать измерение", "primary big block", () => post(`/steps/${step.kind}/start`)),
     );
   }
   card.append(body);

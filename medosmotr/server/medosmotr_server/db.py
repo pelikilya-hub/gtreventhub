@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 if TYPE_CHECKING:
     from .config import Settings
+    from .fanout import PgFanout
     from .hub import Hub
     from .signature import SignatureVerifier
     from .storage import MediaStorage
@@ -63,6 +64,20 @@ class Runtime:
     hub: Hub
     storage: MediaStorage
     verifier: SignatureVerifier | None = None
+    # Оповещения между процессами сервера. Есть только на PostgreSQL.
+    fanout: PgFanout | None = None
+
+    @property
+    def recheck_s(self) -> float:
+        """Как часто долгий запрос сам перечитывает базу.
+
+        Пока сообщения между процессами доставляет PostgreSQL, перепроверка — лишь
+        страховка, и частить незачем. Без этой связи она единственный способ
+        узнать о событии из соседнего процесса.
+        """
+        if self.fanout is not None and self.fanout.connected:
+            return self.settings.longpoll_idle_recheck_s
+        return self.settings.longpoll_db_recheck_s
 
     @property
     def signing_mode(self) -> str:
@@ -78,6 +93,8 @@ class Runtime:
             ctx = Ctx(session=session, settings=self.settings, storage=self.storage, verifier=self.verifier)
             async with session.begin():
                 yield ctx
+                if self.fanout is not None and ctx.channels:
+                    await self.fanout.publish(session, ctx.channels)
         self.hub.notify(*ctx.channels)
 
     @asynccontextmanager

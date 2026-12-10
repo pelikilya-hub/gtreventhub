@@ -23,6 +23,8 @@ import os
 import re
 import subprocess
 import tempfile
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol
 
@@ -40,11 +42,40 @@ def _bad(message: str) -> DomainError:
     return DomainError("bad_signature", message, 422)
 
 
+@dataclass(frozen=True)
+class Signer:
+    """Чьим сертификатом подписано. Номер и срок действия нужны работодателю для путевого листа."""
+
+    thumbprint: str  # SHA-1 сертификата, 40 шестнадцатеричных знаков
+    serial: str = ""
+    not_before: datetime | None = None
+    not_after: datetime | None = None
+    subject: str = ""
+
+    def as_dict(self) -> dict[str, str | None]:
+        return {
+            "thumbprint": self.thumbprint,
+            "serial": self.serial,
+            "not_before": self.not_before.isoformat() if self.not_before else None,
+            "not_after": self.not_after.isoformat() if self.not_after else None,
+            "subject": self.subject,
+        }
+
+
+def _parse_date(value: str) -> datetime | None:
+    for fmt in ("%Y-%m-%d %H:%M:%SZ", "%b %d %H:%M:%S %Y GMT"):
+        try:
+            return datetime.strptime(" ".join(value.split()), fmt).replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+    return None
+
+
 class SignatureVerifier(Protocol):
     format: str
 
-    def verify(self, payload: bytes, signature_b64: str) -> str:
-        """Проверить подпись под payload. Возвращает отпечаток (SHA-1) сертификата подписанта."""
+    def verify(self, payload: bytes, signature_b64: str) -> Signer:
+        """Проверить подпись под payload. Возвращает сведения о сертификате подписанта."""
         ...
 
 
@@ -67,7 +98,7 @@ class OpensslCmsVerifier:
         self.openssl_conf = openssl_conf
         self.timeout_s = timeout_s
 
-    def verify(self, payload: bytes, signature_b64: str) -> str:
+    def verify(self, payload: bytes, signature_b64: str) -> Signer:
         try:
             der = base64.b64decode(signature_b64, validate=False)
         except (binascii.Error, ValueError):
@@ -104,6 +135,34 @@ class OpensslCmsVerifier:
             if done.returncode != 0 or not signer_path.is_file():
                 raise _bad("Электронная подпись не прошла проверку")
             certs = _PEM_CERT.findall(signer_path.read_text())
-        if len(certs) != 1:
-            raise _bad("У заключения должен быть ровно один подписант")
-        return hashlib.sha1(base64.b64decode(certs[0]), usedforsecurity=False).hexdigest()
+            if len(certs) != 1:
+                raise _bad("У заключения должен быть ровно один подписант")
+            details = self._describe(signer_path, env)
+        thumbprint = hashlib.sha1(base64.b64decode(certs[0]), usedforsecurity=False).hexdigest()
+        return Signer(
+            thumbprint=thumbprint,
+            serial=details.get("serial", "").upper(),
+            not_before=_parse_date(details.get("notBefore", "")),
+            not_after=_parse_date(details.get("notAfter", "")),
+            subject=details.get("subject", ""),
+        )
+
+    def _describe(self, cert_path: Path, env: dict[str, str]) -> dict[str, str]:
+        """Номер, срок действия и владелец сертификата. Сбой здесь подпись недействительной не делает."""
+        command = [
+            self.openssl_bin, "x509", "-in", str(cert_path), "-noout",
+            "-serial", "-startdate", "-enddate", "-subject",
+            "-nameopt", "RFC2253,utf8,-esc_msb", "-dateopt", "iso_8601",
+        ]  # fmt: skip
+        try:
+            done = subprocess.run(command, capture_output=True, timeout=self.timeout_s, env=env, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return {}
+        if done.returncode != 0:
+            return {}
+        found: dict[str, str] = {}
+        for line in done.stdout.decode("utf-8", "replace").splitlines():
+            key, sep, value = line.partition("=")
+            if sep:
+                found[key.strip()] = value.strip()
+        return found

@@ -97,7 +97,7 @@ async def commands(
         fetch,
         bool,
         min(max(wait, 0.0), rt.settings.longpoll_max_wait_s),
-        rt.settings.longpoll_db_recheck_s,
+        lambda: rt.recheck_s,
         request.is_disconnected,
     )
     return {"commands": found}

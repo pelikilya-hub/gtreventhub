@@ -111,6 +111,12 @@ async def _journal(
                 "decided_local": exam.decided_at.astimezone(tz).strftime("%d.%m.%Y %H:%M") if exam.decided_at else "",
                 "conclusion_no": exam.conclusion_no,
                 "signature_format": exam.signature_format,
+                "record": conclusion.journal_record(
+                    exam.kind, exam.decision, exam.decision_reasons or [], exam.decision_comment or ""
+                )
+                if exam.decision
+                else "",
+                "signer": exam.signer,
             }
         )
     return items, total
@@ -171,12 +177,17 @@ async def export_exams(
             "Дата и время заключения",
             "Номер заключения",
             "Вид подписи",
+            "Запись в журнале",
+            "Номер сертификата подписи",
+            "Сертификат действует с",
+            "Сертификат действует по",
         ]
     )
     for item in items:
         results = item["results"]
         bp = results.get("blood_pressure")
         complaints = item["complaints"]
+        signer = item["signer"] or {}
         writer.writerow(
             [
                 item["created_local"],
@@ -202,6 +213,10 @@ async def export_exams(
                 item["decided_local"],
                 item["conclusion_no"] or "",
                 item["signature_format"] or "",
+                item["record"],
+                signer.get("serial") or "",
+                (signer.get("not_before") or "")[:10],
+                (signer.get("not_after") or "")[:10],
             ]
         )
     body = "﻿" + buf.getvalue()
@@ -383,7 +398,7 @@ async def patch_employee(
                 select(Employee, Organization.name)
                 .join(Organization, Organization.id == Employee.org_id)
                 .where(Employee.id == employee_id)
-                .with_for_update(of=Employee)
+                .with_for_update(of=Employee, key_share=True)
             )
         ).first()
         if row is None:
@@ -413,7 +428,9 @@ async def put_employee_photo(employee_id: int, request: Request, admin: StaffIde
         raise DomainError("too_large", "Фото больше 10 МБ", 413) from None
     async with rt.uow() as ctx:
         employee = (
-            await ctx.session.execute(select(Employee).where(Employee.id == employee_id).with_for_update())
+            await ctx.session.execute(
+                select(Employee).where(Employee.id == employee_id).with_for_update(key_share=True)
+            )
         ).scalar_one()
         old_key, employee.photo_key = employee.photo_key, key
         await exams.audit(ctx, "staff", admin.id, "employee_photo_changed", employee=employee.id)
@@ -504,7 +521,7 @@ async def patch_device(
                 select(Device, Organization.name)
                 .join(Organization, Organization.id == Device.org_id)
                 .where(Device.id == device_id)
-                .with_for_update(of=Device)
+                .with_for_update(of=Device, key_share=True)
             )
         ).first()
         if row is None:

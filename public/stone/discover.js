@@ -23,13 +23,13 @@ extendLang({
     dShown: "{n} из {t}", dReset: "Сбросить", dPrice: "Цена за грамм",
     dEmptyT: ["Таких шишек нет. Пока.", "Слишком строгий фейс-контроль.", "Даже Thai Stick сюда не прошёл."], dEmptyS: "Убери пару фильтров — и всё найдётся.", dEmptyB: "Сбросить фильтры",
     dHitsK: "НЕДЕЛЯ {w} · ПО ОЦЕНКАМ СМОКЕРОВ", dHitsT: "Хиты недели", dRev: "отз.", dAdd1: "+ 1 г",
-    dQK: "4 ВОПРОСА · 20 СЕКУНД", dQT: ["Подбери под", "настроение"], dQP: "Скажи, какой вайб, — подберём три сорта, напиток к ним и сразу скрутим.", dQGo: "🔮 Начать", dQHero: "🔮 Под настроение",
+    dQK: "4 ВОПРОСА · 20 СЕКУНД", dQT: ["Подбери под", "настроение"], dQP: "Скажи, какой вайб, — подберём три сорта, напиток к ним и сразу скрутим.", dQGo: "🔮 Начать", dQHero: "Подбери под настроение",
     dCmp: "Сравнить", dCmpMax: "Максимум 3 сорта — убери один", dCmpN: "Сравнение", dCmpOf: "{n} из 3", dCmpMore: "Добавь ещё один сорт ⚖️", dCmpGo: "Сравнить",
     dCmpT: "Сравнение", dCmpClear: "Очистить", dCmpRadar: "Терпеновый профиль", dCmpPot: "ТГК / КБД", dCmpSpec: "Индика ↔ Сатива", dCmpFx: "Эффекты", dCmpComm: "Смокеры", dCmpPrice: "Цена за грамм",
     dCmpFl: "Вкус", dCmpBest: "выгоднее", dCmpTop: "сильнее", dCmpOpen: "Открыть", dCmpMix: "🌀 Скрутить микс", dCmpShared: "общее", dCmpAdd: "⚖️ Сравнить", dCmpIn: "✓ В сравнении",
     dSoldShort: "Закончилось", dSoldNote: "Эта банка закончилась — спроси бармена, когда завезут новую партию.", dSoldToast: "Закончилось — скоро завезём",
     dq: {
-      next: "Дальше →", swipe: "свайпай или жми", restart: "↺ Заново", toMenu: "В меню", match: "совпадение", yourMatch: "ТВОЙ МЭТЧ",
+      next: "Дальше →", swipe: "свайпай или жми", restart: "↺ Заново", toMenu: "В меню", match: "мэтч", yourMatch: "ТВОЙ МЭТЧ",
       roll: "🌀 Скрутить из этого", open: "Открыть", addDrink: "+ в заказ", drink: "Напиток к нему", added: "В заказе: {n}",
       edT: "А если съесть", drT: "Без дыма — что выпить", strT: "Сорта под твой вайб", alt: "сорта, если захочется",
       first: "Первый раз? Пара затяжек — и подожди 10 минут. Вода рядом, бармен тоже.", edible: "Съедобное накрывает через 45–90 минут — не добавляй раньше времени.",
@@ -62,7 +62,7 @@ extendLang({
     dShown: "{n} of {t}", dReset: "Reset", dPrice: "Price per gram",
     dEmptyT: ["No buds like that. Yet.", "Door policy too strict.", "Even Thai Stick didn’t get in."], dEmptyS: "Drop a filter or two and it’ll show up.", dEmptyB: "Reset filters",
     dHitsK: "WEEK {w} · RATED BY SMOKERS", dHitsT: "Hits of the week", dRev: "rev.", dAdd1: "+ 1 g",
-    dQK: "4 QUESTIONS · 20 SECONDS", dQT: ["Match my", "mood"], dQP: "Tell us the vibe — we’ll pick three strains, a drink to go with them, and roll it right away.", dQGo: "🔮 Start", dQHero: "🔮 Match my mood",
+    dQK: "4 QUESTIONS · 20 SECONDS", dQT: ["Match my", "mood"], dQP: "Tell us the vibe — we’ll pick three strains, a drink to go with them, and roll it right away.", dQGo: "🔮 Start", dQHero: "Match my mood",
     dCmp: "Compare", dCmpMax: "Max 3 strains — remove one first", dCmpN: "Compare", dCmpOf: "{n} of 3", dCmpMore: "Add one more strain ⚖️", dCmpGo: "Compare",
     dCmpT: "Compare", dCmpClear: "Clear", dCmpRadar: "Terpene profile", dCmpPot: "THC / CBD", dCmpSpec: "Indica ↔ Sativa", dCmpFx: "Effects", dCmpComm: "Smokers", dCmpPrice: "Price per gram",
     dCmpFl: "Flavor", dCmpBest: "best deal", dCmpTop: "strongest", dCmpOpen: "Open", dCmpMix: "🌀 Roll a mix", dCmpShared: "shared", dCmpAdd: "⚖️ Compare", dCmpIn: "✓ Comparing",
@@ -105,6 +105,7 @@ const plural = (n, f) => (lang === "ru" ? f[n % 10 === 1 && n % 100 !== 11 ? 0 :
 const kfmt = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n));
 const catOf = (it) => (it.bud ? "flower" : it.cat);
 const DQ = () => T("dq");
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
 // ?soldout=a,b — отладочная пометка «закончилось»
 new URLSearchParams(location.search).get("soldout")?.split(",").forEach((id) => { const it = byId(id.trim()); if (it) it.stock = false; });
@@ -157,7 +158,7 @@ const toCyr = (s) => { let r = norm(s); for (const [a, b] of LAT) r = r.split(a)
 // как названия звучат по-русски
 const ALIAS = {
   "thai-stick": "тай стик тайская палочка", "gelato-41": "джелато желато", zkittlez: "скитлз скиттлс", "og-kush": "оджи куш ог куш", "purple-punch": "пёрпл панч перпл панч",
-  "super-lemon-haze": "супер лемон хейз хейз", "wedding-cake": "веддинг кейк свадебный торт", "blue-dream": "блю дрим блу дрим", "phangan-mango": "панган манго", "gorilla-glue": "горилла глю гг4 клей",
+  "super-lemon-haze": "супер лемон хейз лимон хейз", "wedding-cake": "веддинг кейк свадебный торт", "blue-dream": "блю дрим блу дрим", "phangan-mango": "панган манго", "gorilla-glue": "горилла глю гг4 клей",
   "northern-lights": "нозерн лайтс северное сияние", runtz: "рантц ранц", "banana-kush": "банана куш", "blackberry-kush": "блэкберри куш ежевика", "white-widow-x-og-kush": "уайт видоу белая вдова",
   "c-mojito": "мохито", "c-pina": "пина колада", "c-bucket": "ведро бакет", "c-mule": "мул", "c-sunrise": "санрайз", "c-margarita": "маргарита", "c-cbdtini": "эспрессо мартини", "c-chang": "чанг пиво beer",
   "d-thaitea": "тайский чай", "d-coco": "кокос coconut", "d-mango": "смузи", "d-cbd": "лимонад", "d-butterfly": "анчан баттерфляй", "d-kombucha": "комбуча чайный гриб",
@@ -169,24 +170,26 @@ const CAT_SYN = {
   edibles: "съесть еда сладкое edible eat sweets food", drinks: "напиток безалкогольный попить drink soft", cocktails: "коктейль алкоголь бар cocktail alcohol booze",
   tobacco: "табак курить tobacco smoke", gear: "аксессуары gear",
 };
-// поле: [вид, текст для показа, вес]
-function fieldsOf(it) {
-  const F = [["name", it.name, 100], ["alias", (ALIAS[it.id] || "") + " " + toCyr(it.name), 85]];
-  const cat = CATS.find((c) => c.id === catOf(it));
-  if (cat) F.push(["cat", `${cat.ru} · ${cat.en} ${CAT_SYN[cat.id] || ""}`, 50]);
-  if (it.bud) {
-    F.push(["type", `${it.type} ${L_TYPE[it.type]}`, 62]);
-    F.push(["fx", Object.keys(fxWeights(it)).map((e) => `${EFFECTS[e].ru} ${EFFECTS[e].en}`).join(" · "), 52]);
-    F.push(["terp", Object.keys(it.terps).map((k) => `${TERPS[k].ru} ${TERPS[k].en} ${TERPS[k].note.ru} ${TERPS[k].note.en}`).join(" · "), 44]);
-    F.push(["flavor", `${it.flavor.ru} · ${it.flavor.en}`, 46]);
-    const c = COMMUNITY[it.id];
-    if (c) F.push(["comm", `${c.flav.ru} · ${c.flav.en} · ${c.feel.concat(c.neg).map((k) => FEEL[k].join(" ")).join(" ")}`, 30]);
-    F.push(["origin", `${it.origin.ru} ${c ? c.lineage.en : ""}`, 26]);
-  }
-  if (it.desc) F.push(["desc", `${it.desc.ru} ${it.desc.en}`, 14]);
-  return F.map(([k, s, w]) => ({ k, s, n: norm(s), w, words: [...new Set(norm(s).split(/\s+/).filter((x) => x.length >= 3))] }));
-}
+// поле: k — вид, w — вес; parts — куски { t: что ищем, show: что показать (ru/en), m: множитель веса }
 const L_TYPE = { indica: "индика", sativa: "сатива", hybrid: "гибрид" };
+const P = (t, show = t, m = 1) => ({ t, show, m });
+function fieldsOf(it) {
+  const F = [["name", 100, [P(it.name)]], ["alias", 85, [P((ALIAS[it.id] || "") + " " + toCyr(it.name), it.name)]]];
+  const cat = CATS.find((c) => c.id === catOf(it));
+  if (cat) F.push(["cat", 50, [P(`${cat.ru} ${cat.en} ${CAT_SYN[cat.id] || ""}`, { ru: cat.ru, en: cat.en })]]);
+  if (it.bud) {
+    const c = COMMUNITY[it.id];
+    F.push(["type", 62, [P(`${it.type} ${L_TYPE[it.type]}`, { ru: L_TYPE[it.type], en: it.type })]]);
+    // сила эффекта/терпена влияет на место в выдаче
+    F.push(["fx", 52, Object.entries(fxWeights(it)).map(([e, w]) => P(`${EFFECTS[e].ru} ${EFFECTS[e].en}`, { ru: `${EFFECTS[e].e} ${EFFECTS[e].ru}`, en: `${EFFECTS[e].e} ${EFFECTS[e].en}` }, 0.55 + 0.45 * Math.min(1, w)))]);
+    F.push(["terp", 44, Object.entries(it.terps).map(([k, v]) => P(`${TERPS[k].ru} ${TERPS[k].en} ${TERPS[k].note.ru} ${TERPS[k].note.en}`, { ru: `${TERPS[k].ru} ${Math.round(v * 100)}% — ${TERPS[k].note.ru}`, en: `${TERPS[k].en} ${Math.round(v * 100)}% — ${TERPS[k].note.en}` }, 0.5 + 0.5 * v))]);
+    F.push(["flavor", 46, [P(it.flavor.ru), P(it.flavor.en)]]);
+    if (c) F.push(["comm", 30, [P(c.flav.ru), P(c.flav.en), ...c.feel.concat(c.neg).map((k) => P(FEEL[k].join(" "), { ru: FEEL[k][0], en: FEEL[k][1] }))]]);
+    F.push(["origin", 26, [P(it.origin.ru), ...(c ? [P(c.lineage.en, c.lineage)] : [])]]);
+  }
+  if (it.desc) F.push(["desc", 14, [P(it.desc.ru), P(it.desc.en)]]);
+  return F.map(([k, w, parts]) => ({ k, w, parts: parts.map((p) => ({ ...p, n: norm(p.t), words: [...new Set(norm(p.t).split(/\s+/).filter((x) => x.length >= 3))] })) }));
+}
 let INDEX = null;
 const index = () => (INDEX ||= ALL.map((it) => ({ it, f: fieldsOf(it) })));
 
@@ -204,17 +207,19 @@ function lev(a, b, max) {
   }
   return prev[b.length];
 }
+const maxTypo = (tok) => (tok.length >= 7 ? 2 : 1);
+const near = (tok, w) => w.length >= tok.length - 1 && (lev(tok, w.slice(0, tok.length), maxTypo(tok)) <= maxTypo(tok) || lev(tok, w, maxTypo(tok)) <= maxTypo(tok));
 // токен против поля: точное вхождение (начало слова — дороже) или опечатка в префиксе слова
 function hit(tok, f) {
-  const i = f.n.indexOf(tok);
-  if (i >= 0) return { s: f.w * (i === 0 || f.n[i - 1] === " " ? 1 : 0.7), i, len: tok.length };
-  if (tok.length < 4) return null;
-  const max = tok.length >= 7 ? 2 : 1;
-  for (const w of f.words) {
-    if (w.length < tok.length - 1) continue;
-    if (lev(tok, w.slice(0, tok.length), max) <= max || lev(tok, w, max) <= max) return { s: f.w * 0.5, i: f.n.indexOf(w), len: Math.min(w.length, tok.length), fuzzy: true };
+  let top = null;
+  for (const p of f.parts) {
+    const i = p.n.indexOf(tok);
+    let s = 0, fuzzy = false;
+    if (i >= 0) s = f.w * p.m * (i === 0 || p.n[i - 1] === " " ? 1 : 0.7);
+    else if (tok.length >= 4 && p.words.some((w) => near(tok, w))) { s = f.w * p.m * 0.5; fuzzy = true; }
+    if (s && (!top || s > top.s)) top = { s, p, f, tok, fuzzy };
   }
-  return null;
+  return top;
 }
 function search(q) {
   const toks = tokens(q);
@@ -224,10 +229,11 @@ function search(q) {
     let score = 0, best = null;
     for (const tok of toks) {
       let top = null;
-      for (const f of row.f) { const h = hit(tok, f); if (h && (!top || h.s > top.s)) top = { ...h, f }; }
+      for (const f of row.f) { const h = hit(tok, f); if (h && (!top || h.s > top.s)) top = h; }
       if (!top) { score = -1; break; }
       score += top.s;
-      if (!best || (best.f.k === "name" ? false : top.f.k === "name" || top.s > best.s)) best = top;
+      // для подписи: совпадение в названии важнее, иначе — самое весомое
+      if (!best || (best.f.k !== "name" && (top.f.k === "name" || top.s > best.s))) best = top;
     }
     if (score > 0) out.push({ it: row.it, score: score + (sold(row.it) ? -40 : 0) + rating(row.it) * 2, best });
   }
@@ -237,22 +243,19 @@ function search(q) {
 const EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`", RU = "йцукенгшщзхъфывапролджэячсмитьбюё";
 const swapLayout = (q) => [...q.toLowerCase()].map((c) => { const i = EN.indexOf(c); if (i >= 0) return RU[i]; const j = RU.indexOf(c); return j >= 0 ? EN[j] : c; }).join("");
 
-// подсветка куска исходного текста
-function mark(s, i, len) {
-  if (i == null || i < 0) return esc(s);
-  return esc(s.slice(0, i)) + "<mark>" + esc(s.slice(i, i + len)) + "</mark>" + esc(s.slice(i + len));
-}
-function snippet(f, i, len) {
-  // поле из двух языков: показываем ту половину, где совпало
-  let s = f.s, a = 0;
-  if (f.k === "fx" || f.k === "terp" || f.k === "flavor" || f.k === "comm") {
-    const parts = s.split(" · ");
-    let pos = 0;
-    for (const p of parts) { if (i >= pos && i < pos + p.length) { s = p; a = pos; break; } pos += p.length + 3; }
+// подсветка токенов в показываемом тексте (норма сохраняет длину — индексы совпадают)
+function mark(s, toks, clip = 0) {
+  const n = norm(s);
+  let at = -1, len = 0;
+  for (const t of toks) {
+    let i = n.indexOf(t), l = t.length;
+    if (i < 0 && t.length >= 4) { const w = n.split(/\s+/).find((x) => x.length >= 3 && near(t, x)); if (w) { i = n.indexOf(w); l = Math.min(w.length, t.length + 1); } }
+    if (i >= 0 && (at < 0 || i < at)) { at = i; len = l; }
   }
-  let lo = Math.max(0, i - a - 28), hi = Math.min(s.length, i - a + len + 40);
-  const pre = lo > 0 ? "…" : "", post = hi < s.length ? "…" : "";
-  return pre + mark(s.slice(lo, hi), i - a - lo, len) + post;
+  if (at < 0) return esc(clip && s.length > clip ? s.slice(0, clip) + "…" : s);
+  let lo = 0, hi = s.length;
+  if (clip && s.length > clip) { lo = Math.max(0, at - 26); hi = Math.min(s.length, lo + clip); }
+  return (lo ? "…" : "") + esc(s.slice(lo, at)) + "<mark>" + esc(s.slice(at, at + len)) + "</mark>" + esc(s.slice(at + len, hi)) + (hi < s.length ? "…" : "");
 }
 
 const S = { q: "", recent: JSON.parse(localStorage.getItem("stone.recent") || "[]") };
@@ -264,7 +267,7 @@ function searchEl() {
   document.body.appendChild(d);
   const inp = $("input", d);
   inp.addEventListener("input", () => { S.q = inp.value; renderResults(); });
-  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { remember(S.q); inp.blur(); } if (e.key === "Escape") closeSearch(); });
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { remember(S.q); inp.blur(); } });
   $(".d-sp-clr", d).onclick = () => { inp.value = S.q = ""; renderResults(); inp.focus(); };
   $(".d-sp-x", d).onclick = closeSearch;
   $(".d-sp-body", d).addEventListener("click", (e) => {
@@ -303,10 +306,13 @@ function closeSearch() { const d = $("#dSearch"); if (!d) return; d.classList.re
 
 function resultRow(r, toks) {
   const it = r.it, b = r.best;
-  const nameHTML = b && b.f.k === "name" && !b.fuzzy ? mark(it.name, b.i, b.len) : (() => { const i = norm(it.name).indexOf(toks[0] || "\u0000"); return i >= 0 ? mark(it.name, i, toks[0].length) : esc(it.name); })();
-  let sub;
-  if (b && b.f.k !== "name" && b.f.k !== "alias") sub = `<em>${T("dIn")[b.f.k]}</em> ${b.fuzzy ? esc(b.f.s.split(" · ")[0].slice(0, 70)) : snippet(b.f, b.i, b.len)}`;
-  else sub = esc(it.bud ? tr(it.flavor) : tr(it.desc || {}).split(/[.!]/)[0]);
+  const nameHTML = mark(it.name, toks);
+  const def = esc(it.bud ? tr(it.flavor) : (tr(it.desc) || "").split(/[.!]/)[0]);
+  let sub = def;
+  if (b && b.f.k !== "name" && b.f.k !== "alias") {
+    const show = tr(b.p.show);
+    sub = `<em>${T("dIn")[b.f.k]}</em> ${mark(show, [b.tok], 90)}${b.f.k === "cat" || b.f.k === "type" ? " · " + def : ""}`;
+  }
   const price = `${it.price}${it.bud || it.unit ? `<small>${T("perG")}</small>` : ""} ฿`;
   const row = el("button", { class: "d-res" + (sold(it) ? " d-sold" : ""), "data-id": it.id });
   row.style.setProperty("--glow", glowOf(it));
@@ -327,7 +333,7 @@ function renderResults() {
       <div class="d-sp-sec"><div class="lbl">🔥 ${T("dHitsT")}</div><div class="d-sp-list" id="dSpHits"></div></div>
       <p class="d-sp-hint">${T("dHint")}</p>`;
     const L = $("#dSpHits", body);
-    STRAINS.slice().sort(byRating).slice(0, 4).forEach((s) => L.appendChild(resultRow({ it: s, best: null }, [])));
+    STRAINS.filter((x) => !sold(x)).sort(byRating).slice(0, 4).forEach((s) => L.appendChild(resultRow({ it: s, best: null }, [])));
     return;
   }
   let res = search(q), shownQ = null;
@@ -450,7 +456,6 @@ function resetFilters() {
   buzz(12);
   applyFilters();
 }
-const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 // состояние панели: активные чипы, счётчики фасетов, диапазоны
 function syncBar() {
   const bar = $(".d-fbar");
@@ -584,14 +589,15 @@ function injectHits(sec) {
 function injectQuizTile(sec) {
   if (sec.querySelector(".d-qtile")) return;
   const t = el("button", { class: "d-qtile", "data-quiz": "" });
-  t.innerHTML = `<span class="d-qtile-orb"><i>🪩</i><i>🌅</i><i>🎨</i><i>😴</i><i>💬</i><b>%</b></span>
+  t.innerHTML = `<span class="d-qtile-orb"><i>🪩</i><i>🌅</i><i>🎨</i><i>😴</i><i>💬</i><b>97<small>%</small></b></span>
     <span class="kicker">${T("dQK")}</span><span class="d-qtile-t">${T("dQT")[0]}<br><em>${T("dQT")[1]}</em></span><span class="d-qtile-p">${T("dQP")}</span><span class="btn pink">${T("dQGo")}</span>`;
   (sec.querySelector(".d-hits") || sec.querySelector("p.sub") || sec.querySelector("h2")).after(t);
 }
+// бейдж над заголовком первого слайда — ряд кнопок не переносится
 function injectHeroBtn() {
-  const cta = $("#slides .s1 .cta");
-  if (!cta || cta.querySelector("[data-quiz]")) return;
-  cta.insertAdjacentHTML("beforeend", `<button class="btn d-herob" data-quiz>${T("dQHero")}</button>`);
+  const k = $("#slides .s1 .kicker");
+  if (!k || k.parentElement.querySelector(".d-herob")) return;
+  k.insertAdjacentHTML("beforebegin", `<button class="d-herob" data-quiz><span class="d-herob-o">🔮</span>${T("dQHero")}<i>→</i></button>`);
 }
 
 /* ════════════════ SOLD OUT + ⚖️ на карточках ════════════════ */
@@ -662,7 +668,7 @@ function toggleCmp(id, src) {
   const i = cmp.indexOf(id);
   if (i >= 0) cmp.splice(i, 1);
   else {
-    if (cmp.length >= 3) { toast(T("dCmpMax")); buzz(40); $(".d-tray")?.animate([{ transform: "translateX(-50%)" }, { transform: "translateX(calc(-50% - 8px))" }, { transform: "translateX(calc(-50% + 8px))" }, { transform: "translateX(-50%)" }], { duration: 320 }); return; }
+    if (cmp.length >= 3) { toast(T("dCmpMax")); buzz(40); $(".d-tray")?.animate([{ transform: "none" }, { transform: "translateX(-8px)" }, { transform: "translateX(8px)" }, { transform: "none" }], { duration: 320 }); return; }
     cmp.push(id);
     flyToTray(id, src);
   }
@@ -691,11 +697,11 @@ function trayEl() {
 }
 function renderTray() {
   const t = trayEl();
-  t.classList.toggle("on", cmp.length > 0 && !$(".d-cs.on"));
+  t.classList.toggle("on", cmp.length > 0 && !$(".d-cs.on") && scrollY > innerHeight * 0.6);
   document.body.classList.toggle("d-tray-on", cmp.length > 0);
   const slots = [0, 1, 2].map((i) => {
     const s = cmp[i] && byId(cmp[i]);
-    return s ? `<button class="d-slot" data-rm="${s.id}" style="--cc:${CMPC[i]}" title="${esc(s.name)}"></button>` : `<span class="d-slot empty">+</span>`;
+    return s ? `<button class="d-slot" data-rm="${s.id}" style="--cc:${CMPC[i]}" title="${esc(s.name)}"></button>` : `<span class="d-slot d-slot-e">+</span>`;
   }).join("");
   t.innerHTML = `<div class="d-slots">${slots}</div><div class="d-tray-tx"><b>⚖️ ${T("dCmpN")}</b><small>${cmp.length < 2 ? T("dCmpMore") : fmt(T("dCmpOf"), { n: cmp.length })}</small></div><button class="btn lime d-tray-go"${cmp.length < 2 ? " disabled" : ""}>${T("dCmpGo")} →</button><button class="d-tray-x" aria-label="clear">✕</button>`;
   $$(".d-slot[data-rm]", t).forEach((b) => b.appendChild(thumb(byId(b.dataset.rm), 44)));
@@ -707,12 +713,13 @@ function flyToTray(id, src) {
     const slot = $$(".d-tray .d-slot")[cmp.indexOf(id)];
     const from = (src.closest(".card") || src).getBoundingClientRect();
     if (!slot) return;
-    const to = slot.getBoundingClientRect();
+    const to = slot.getBoundingClientRect(), m = new DOMMatrix(getComputedStyle(slot.closest(".d-tray")).transform);
+    to.y -= m.m42;
     const f = thumb(byId(id), 60);
     f.className = "d-fly";
     document.body.appendChild(f);
     const x0 = from.left + from.width / 2 - 30, y0 = from.top + Math.min(from.height, from.width) / 2 - 30;
-    const x1 = to.left + to.width / 2 - 30, y1 = to.top + to.height / 2 - 30;
+    const x1 = to.x + to.width / 2 - 30, y1 = to.y + to.height / 2 - 30;
     f.animate([{ transform: `translate(${x0}px,${y0}px) scale(1.6)`, opacity: 0.2 }, { transform: `translate(${(x0 + x1) / 2}px,${Math.min(y0, y1) - 80}px) scale(1.1)`, opacity: 1, offset: 0.45 }, { transform: `translate(${x1}px,${y1}px) scale(0.7)`, opacity: 1 }], { duration: 640, easing: "cubic-bezier(.5,0,.3,1)" }).onfinish = () => { f.remove(); slot.animate([{ transform: "scale(1.3)" }, { transform: "scale(1)" }], { duration: 300, easing: "cubic-bezier(.2,.9,.3,1.4)" }); };
   });
 }
@@ -777,7 +784,7 @@ function radar(cv, list) {
   const keys = Object.keys(TERPS), N = keys.length;
   const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
   cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
-  const g = cv.getContext("2d"), W = r.width, H = r.height, cx = W / 2, cy = H / 2, R = Math.min(W * 0.33, H * 0.38);
+  const g = cv.getContext("2d"), W = r.width, H = r.height, cx = W / 2, cy = H / 2, R = Math.min(W * 0.3, H * 0.36);
   const ang = (i) => -Math.PI / 2 + (i / N) * Math.PI * 2;
   const pt = (i, v) => [cx + Math.cos(ang(i)) * R * v, cy + Math.sin(ang(i)) * R * v];
   const t0 = performance.now();
@@ -795,14 +802,19 @@ function radar(cv, list) {
     keys.forEach((k, i) => {
       const [x, y] = pt(i, 1);
       g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.strokeStyle = "rgba(255,255,255,0.07)"; g.stroke();
-      const [lx, ly] = pt(i, 1.2);
-      const c = Math.cos(ang(i));
-      g.textAlign = Math.abs(c) < 0.2 ? "center" : c > 0 ? "left" : "right";
-      g.textBaseline = "middle";
+      // подпись оси: точка цвета терпена + название; не вылезает за край холста
+      const txt = TERPS[k][lang].toUpperCase(), tw = g.measureText(txt).width;
+      const c = Math.cos(ang(i)), sn = Math.sin(ang(i));
+      let [lx, ly] = pt(i, 1.14);
+      g.textBaseline = "middle"; g.textAlign = "left";
+      let dx, dy, tx, ty;
+      if (Math.abs(c) < 0.2) { tx = lx - tw / 2; ty = sn < 0 ? ly - 8 : ly + 10; dx = lx; dy = sn < 0 ? ly + 3 : ly - 1; }
+      else if (c > 0) { tx = Math.min(lx + 9, W - 4 - tw); ty = ly + (Math.abs(sn) > 0.3 ? sn * 4 : 0); dx = tx - 7; dy = ty; }
+      else { tx = Math.max(4, lx - 9 - tw); ty = ly + (Math.abs(sn) > 0.3 ? sn * 4 : 0); dx = tx + tw + 7; dy = ty; }
       g.fillStyle = TERPS[k].color;
-      g.beginPath(); g.arc(lx + (g.textAlign === "left" ? -6 : g.textAlign === "right" ? 6 : 0), ly - (g.textAlign === "center" ? 9 : 0), 2.5, 0, 7); g.fill();
-      g.fillStyle = "rgba(246,241,255,0.78)";
-      g.fillText(TERPS[k][lang].toUpperCase(), lx, ly + (g.textAlign === "center" ? (Math.sin(ang(i)) < 0 ? -18 : 4) : 0));
+      g.beginPath(); g.arc(dx, dy, 2.5, 0, 7); g.fill();
+      g.fillStyle = "rgba(246,241,255,0.8)";
+      g.fillText(txt, tx, ty);
     });
     // сорта
     let done = true;
@@ -844,16 +856,42 @@ const VIBES = {
 const EXP = { first: { thc: 18, sd: 3, g: 0.3 }, regular: { thc: 22, sd: 3.5, g: 0.5 }, heavy: { thc: 27, sd: 3, g: 0.8 } };
 const TIMEQ = { day: { sat: 15 }, evening: { sat: 0 }, night: { sat: -22 } };
 const METHOD = { joint: "cone", spliff: "spliff", bong: "bong", edible: "cone", drink: "cone" };
-// напиток к сорту по главному терпену: сначала коктейли/напитки, которые «рифмуются»
+// напиток к сорту: по терпенам сорта, у каждой пары — своё объяснение
 export const PAIRINGS = {
-  myrcene: { items: ["c-pina", "d-mango"], ru: "Манго и мирцен — старые друзья: сочно, мягко, тело тает.", en: "Mango and myrcene are old friends: juicy, soft, body melt." },
-  limonene: { items: ["c-mojito", "d-butterfly", "d-cbd"], ru: "Цитрус к цитрусу: лайм подсвечивает лимонен — настроение вверх.", en: "Citrus meets citrus: lime lights up the limonene — mood goes up." },
-  caryophyllene: { items: ["c-margarita", "d-kombucha", "c-mule"], ru: "Перец и чили рифмуются с пряным кариофилленом.", en: "Pepper and chili rhyme with spicy caryophyllene." },
-  pinene: { items: ["c-mule", "d-cbd"], ru: "Лемонграсс и хвоя — свежо, голова ясная.", en: "Lemongrass and pine — fresh, with a clear head." },
-  linalool: { items: ["d-coco", "d-thaitea"], ru: "Кокосовая вода и лавандовый линалоол — спокойно, как гамак.", en: "Coconut water and lavender linalool — calm as a hammock." },
-  terpinolene: { items: ["c-sunrise", "d-butterfly"], ru: "Свежий терпинолен любит яркие фруктовые слои.", en: "Fresh terpinolene loves bright fruity layers." },
-  humulene: { items: ["c-chang", "d-kombucha"], ru: "Хумулен — терпен хмеля. Холодный Chang — очевидная пара.", en: "Humulene is the hop terpene. An ice-cold Chang is the obvious pair." },
-  ocimene: { items: ["d-coco", "c-sunrise"], ru: "Сладкие тропики к сладким тропикам.", en: "Sweet tropics with sweet tropics." },
+  myrcene: [
+    ["c-pina", { ru: "Кокос, ананас и мирцен — тело тает, как в гамаке.", en: "Coconut, pineapple and myrcene — the body melts like in a hammock." }],
+    ["d-mango", { ru: "Манго и мирцен — старые друзья: сочно и мягко.", en: "Mango and myrcene are old friends: juicy and soft." }],
+  ],
+  limonene: [
+    ["c-mojito", { ru: "Лайм и мята подсвечивают цитрусовый лимонен — настроение вверх.", en: "Lime and mint light up citrusy limonene — mood goes up." }],
+    ["d-butterfly", { ru: "Цитрус к цитрусу: лайм к лимонену, а цвет меняется прямо в стакане.", en: "Citrus on citrus: lime meets limonene, and the colour shifts right in the glass." }],
+    ["d-cbd", { ru: "Лимонад с КБД смягчает подъём и держит голову ясной.", en: "CBD lemonade softens the lift and keeps the head clear." }],
+  ],
+  caryophyllene: [
+    ["c-margarita", { ru: "Чили и перец рифмуются с пряным кариофилленом.", en: "Chili and pepper rhyme with spicy caryophyllene." }],
+    ["d-kombucha", { ru: "Имбирная кислинка к перечному кариофиллену — бодро и пряно.", en: "Ginger tang with peppery caryophyllene — zesty and spicy." }],
+    ["c-mule", { ru: "Имбирь и лемонграсс подхватывают пряные ноты кариофиллена.", en: "Ginger and lemongrass pick up caryophyllene’s spicy notes." }],
+  ],
+  pinene: [
+    ["c-mule", { ru: "Лемонграсс и хвоя — свежо, голова ясная.", en: "Lemongrass and pine — fresh, with a clear head." }],
+    ["d-cbd", { ru: "Кислый лимонад и хвойный пинен — как глоток леса.", en: "Tart lemonade and piney pinene — a sip of forest." }],
+  ],
+  linalool: [
+    ["d-coco", { ru: "Кокосовая вода и лавандовый линалоол — спокойно, как шум волн.", en: "Coconut water and lavender linalool — calm as the waves." }],
+    ["d-thaitea", { ru: "Сливочный тайский чай мягко укутывает цветочный линалоол.", en: "Creamy Thai tea wraps floral linalool in a soft blanket." }],
+  ],
+  terpinolene: [
+    ["c-sunrise", { ru: "Яркие фруктовые слои к свежему терпинолену — заряд до рассвета.", en: "Bright fruity layers for fresh terpinolene — fuel till sunrise." }],
+    ["d-butterfly", { ru: "Свежий терпинолен и лайм — холодно и звонко.", en: "Fresh terpinolene with lime — cold and crisp." }],
+  ],
+  humulene: [
+    ["c-chang", { ru: "Хумулен — терпен хмеля. Холодный Chang — очевидная пара.", en: "Humulene is the hop terpene. An ice-cold Chang is the obvious pair." }],
+    ["d-kombucha", { ru: "Травяная комбуча к древесному хумулену.", en: "Herbal kombucha for woody humulene." }],
+  ],
+  ocimene: [
+    ["d-coco", { ru: "Сладкие тропики к сладким тропикам — молодой кокос.", en: "Sweet tropics with sweet tropics — a young coconut." }],
+    ["c-sunrise", { ru: "Тропический оцимен и апельсин — закат в стакане.", en: "Tropical ocimene and orange — a sunset in a glass." }],
+  ],
 };
 const isAlc = (id) => byId(id)?.cat === "cocktails";
 
@@ -876,23 +914,27 @@ function scoreStrain(s, a) {
   const domTerp = Object.entries(s.terps).sort((x, y) => y[1] * (v.terp[y[0]] || 0.3) - x[1] * (v.terp[x[0]] || 0.3))[0][0];
   return { s, total, fx: fxHits.filter((x) => x[1] > 0).slice(0, 2).map((x) => x[0]), thcFit: thc, domTerp };
 }
+// цена выбора: чем дальше терпен от главного и чем ниже в списке — тем дороже;
+// алкоголь днём — чуть дороже, новичкам — никогда
 function pairFor(r, a, used) {
   const preferAlc = a.exp !== "first" && a.time !== "day";
   const terps = Object.entries(r.s.terps).sort((x, y) => y[1] - x[1]).map((x) => x[0]);
-  for (const pass of [0, 1]) {
-    for (const t of terps) {
-      const P = PAIRINGS[t]; if (!P) continue;
-      const ok = P.items.filter((id) => byId(id) && !sold(byId(id)) && !used.has(id));
-      const pick = pass === 0 ? ok.find((id) => isAlc(id) === preferAlc) : ok[0];
-      if (pick) { used.add(pick); return { id: pick, terp: t, why: tr(P) }; }
-    }
-  }
-  return null;
+  let best = null;
+  terps.forEach((t, rank) => (PAIRINGS[t] || []).forEach(([id, why], j) => {
+    const it = byId(id);
+    if (!it || sold(it) || used.has(id)) return;
+    const cost = rank * 2 + j * 0.5 + (isAlc(id) === preferAlc ? 0 : a.exp === "first" ? 50 : 1.5);
+    if (!best || cost < best.cost) best = { id, terp: t, why: tr(why), cost };
+  }));
+  if (best) used.add(best.id);
+  return best;
 }
-function computeQuiz(a) {
+export function computeQuiz(a) {
   const ranked = STRAINS.filter((s) => !sold(s)).map((s) => scoreStrain(s, a)).sort((x, y) => y.total - x.total);
   const used = new Set();
-  return ranked.slice(0, 3).map((r) => ({ ...r, pct: Math.round(clamp(52 + 50 * r.total, 50, 99)), pair: pairFor(r, a, used) }));
+  // лидер — по абсолютному скору, остальные — с усиленным отрывом, чтобы проценты не слипались
+  const top = ranked[0] ? clamp(100 - (1 - ranked[0].total) * 70, 72, 98) : 0;
+  return ranked.slice(0, 3).map((r, i) => ({ ...r, pct: Math.round(i ? clamp(top - (ranked[0].total - r.total) * 100 - i * 2.5, 52, top - i) : top), pair: pairFor(r, a, used) }));
 }
 
 const Q = { idx: 0, ans: {}, res: null };
@@ -912,9 +954,8 @@ function quizEl() {
     if (dx < 0 && Q.ans[QK[Q.idx]]) goQ(Q.idx + 1); else if (dx > 0) goQ(Q.idx - 1);
   });
   addEventListener("keydown", (e) => {
-    if (!d.classList.contains("on") || $("#sheet.on")) return;
-    if (e.key === "Escape") closeQuiz();
-    else if (e.key === "ArrowRight" && Q.ans[QK[Q.idx]]) goQ(Q.idx + 1);
+    if (!d.classList.contains("on") || $("#sheet.on") || $("#builder.on")) return;
+    if (e.key === "ArrowRight" && Q.ans[QK[Q.idx]]) goQ(Q.idx + 1);
     else if (e.key === "ArrowLeft") goQ(Q.idx - 1);
     else if (/^[1-5]$/.test(e.key) && Q.idx < 4) { const o = $$(".dq-slide")[Q.idx]?.querySelectorAll(".dq-opt")[+e.key - 1]; o && o.click(); }
   });
@@ -1019,7 +1060,7 @@ function renderResult() {
   }
   box.innerHTML = `<div class="dq-in dq-rin">
     <div class="kicker">${D.yourMatch}</div>
-    <h2 class="dq-h dq-per" style="--p1:${v.c[0]};--p2:${v.c[1]}">${per[0]}<br><span>${per[1]}</span></h2>
+    <h2 class="dq-h dq-per" style="--p1:${v.c[0]};--p2:${v.c[1]};--n:${Math.max(6, ...per.slice(0, 2).join(" ").split(/\s+/).map((w) => w.length))}"><span class="dq-g">${per[0]}</span><br><span class="dq-o">${per[1]}</span></h2>
     <p class="dq-lead">${per[2]}</p>
     <div class="dq-ans">${chips}</div>
     ${extra}
@@ -1030,6 +1071,9 @@ function renderResult() {
   </div>`;
   $$(".dq-card", box).forEach((c) => { const s = byId(c.dataset.id); $(".dq-th", c).appendChild(thumb(s, 96)); const p = $(".dq-pth", c); if (p) p.appendChild(thumb(byId(p.dataset.id), 48)); });
   $$(".dq-x-th", box).forEach((t) => t.appendChild(thumb(byId(t.dataset.id), 64)));
+  // страховка: если слово всё равно шире колонки — ужимаем кегль по факту
+  const h = $(".dq-per", box), wide = h && Math.max(...$$("span", h).map((s) => s.offsetWidth));
+  if (h && wide > h.clientWidth) h.style.fontSize = parseFloat(getComputedStyle(h).fontSize) * h.clientWidth / wide * 0.98 + "px";
 }
 function extraRow(title, items) {
   if (!items.length) return "";
@@ -1044,7 +1088,7 @@ function resCard(r, i) {
   return `<article class="dq-card" data-id="${s.id}" style="--cc:${col};--glow:${glowOf(s)};animation-delay:${200 + i * 120}ms">
     <div class="dq-c-top"><span class="dq-rk">#${i + 1}</span><span class="dq-th" data-a="open" data-id="${s.id}"></span>
       <div class="dq-c-tx"><b>${esc(s.name)}</b><small><span class="tag ${s.type}">${T(s.type)}</span> ${s.price}฿${T("perG")}</small></div>
-      <div class="dq-pct" data-p="${r.pct}">${ringSVG(r.pct, col)}<span><b>0</b>%<small>${D.match}</small></span></div></div>
+      <div class="dq-pct" data-p="${r.pct}">${ringSVG(r.pct, col)}<span><em><b>0</b>%</em><small>${D.match}</small></span></div></div>
     <div class="dq-why">${why.map((w) => `<span>${w}</span>`).join("")}</div>
     ${p ? `<div class="dq-pair"><span class="dq-pth" data-id="${p.id}"></span><span class="dq-p-tx"><small>${D.drink}</small><b>${esc(p.name)}</b><em>${esc(r.pair.why)}</em></span><button class="dq-add" data-a="add" data-id="${p.id}">${D.addDrink}<br>${baht(p.price)}</button></div>` : ""}
     <div class="dq-c-act"><button class="btn lime" data-a="roll" data-id="${s.id}">${D.roll}</button><button class="btn" data-a="open" data-id="${s.id}">${D.open}</button></div>
@@ -1058,6 +1102,8 @@ function countUp(box) {
     if (still) b.textContent = to; else requestAnimationFrame(step);
   });
 }
+
+addEventListener("scroll", () => { const t = $(".d-tray"); if (t) t.classList.toggle("on", cmp.length > 0 && !$(".d-cs.on") && scrollY > innerHeight * 0.6); }, { passive: true });
 
 /* ════════════════ ЗАПУСК ════════════════ */
 function injectAll() {
@@ -1079,11 +1125,13 @@ on("lang", () => {
   if ($(".d-cs.on")) renderCompare();
   syncCmp();
 });
-// «/» — поиск, Esc — закрыть свои оверлеи
+// «/» — поиск, Esc — закрыть свой верхний оверлей (захват: раньше, чем app.js закроет шторку)
 addEventListener("keydown", (e) => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName);
-  if (e.key === "/" && !typing && !document.body.classList.contains("lock") && !$(".dq.on")) { e.preventDefault(); openSearch(); }
-  if (e.key === "Escape" && !$("#sheet.on") && !$("#macro.on")) { if ($(".d-cs.on")) closeCompare(); else if ($("#dSearch.on")) closeSearch(); }
-});
+  if (e.key === "/" && !typing && !document.body.classList.contains("lock") && !$(".dq.on") && !$("#dSearch.on")) { e.preventDefault(); openSearch(); }
+  if (e.key === "Escape" && !$("#sheet.on") && !$("#macro.on") && !$("#builder.on") && !$("#stage.on") && !$("#drawer.on")) {
+    if ($(".d-cs.on")) closeCompare(); else if ($(".dq.on")) closeQuiz(); else if ($("#dSearch.on")) closeSearch();
+  }
+}, true);
 // открыть шторку из оверлея: шторка (z 51) ляжет поверх, после закрытия вернёмся сюда
 Object.assign(api, { openSearch, closeSearch, openQuiz, closeQuiz, openCompare, closeCompare, toggleCompare: toggleCmp, applyFilters, isSoldOut: (id) => sold(byId(id)) });

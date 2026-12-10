@@ -262,23 +262,46 @@ export function flowerMaterial(atlas, uniforms) {
 
 // ——— the particle system ———
 // kinds
-const K_CLUMP = 0, K_CRUMB = 1, K_CHUNK = 2, K_STEM = 3, K_KIEF = 4, K_FLAKE = 5;
+const K_CLUMP = 0, K_CRUMB = 1, K_CHUNK = 2, K_STEM = 3, K_KIEF = 4, K_FLAKE = 5, K_SHAG = 6, K_ADD = 7;
+
+// fine-cut tobacco: a thin ribbon, slightly curled
+function shagGeometry() {
+  const g = new THREE.BoxGeometry(1, 0.11, 0.26, 8, 1, 1);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setY(i, p.getY(i) + Math.sin((x + 0.5) * Math.PI) * 0.12); p.setZ(i, p.getZ(i) + Math.sin((x + 0.5) * Math.PI * 2 + 0.6) * 0.1); }
+  g.computeVertexNormals();
+  return g;
+}
+// dry add-ins (by ADDONS id): look + how many / how big (mm)
+const ADD_LOOK = {
+  hash: { geo: () => clusterGeometry(91, 3, 0, { rough: 0.22, spread: 0.8 }), s: [1.4, 3.0], n: 34, k: 1.35 },
+  terp: { geo: () => new THREE.IcosahedronGeometry(0.5, 1), s: [0.8, 1.35], n: 26, wet: true, k: 1.25 },
+  lavender: { geo: () => clusterGeometry(101, 3, 0, { rough: 0.3, spread: 0.7 }), s: [0.9, 1.45], n: 64, k: 1.2 },
+  rose: { geo: () => clusterGeometry(111, 2, 0, { rough: 0.25, flat: 0.1, spread: 1.3 }), s: [2.6, 4.2], n: 26 },
+  mint: { geo: () => clusterGeometry(121, 2, 0, { rough: 0.3, flat: 0.14, spread: 1.2 }), s: [1.8, 3.0], n: 32 },
+  damiana: { geo: () => clusterGeometry(131, 2, 0, { rough: 0.32, flat: 0.18 }), s: [1.2, 2.2], n: 40 },
+};
 
 export class Flower {
-  // J: joint geometry {L, x0, zAxis, uMix0, uMix1, rho(u)}; opts: {quality, strains:[{st,w}], kief, kiefPal, atlas}
+  // J: joint geometry {L, x0, zAxis, uMix0, uMix1, rho(u)}
+  // opts: {quality, strains:[{st,w}], kief, kiefPal, atlas, tobacco (0..1), adds:[{id, c:"#hex"}]}
   constructor(J, opts) {
     this.J = J;
     const q = opts.quality ?? 1;
     const R = (this.R = rng(opts.seed || 4242));
     this.atlas = opts.atlas;
+    this.wetMat = opts.wetMaterial || null;
     // core volume decides how much flower we need (joint always looks properly filled)
     let vol = 0;
     for (let u = J.uMix0; u < J.uMix1; u += 0.5) vol += Math.PI * J.rho(u) ** 2 * 0.5;
     this.coreVol = vol;
     const k = clamp(vol / 7000, 0.45, 1.6) * q;
+    // spliff: tobacco takes its share of the volume (fewer buds, many fine strands)
+    const tob = clamp(opts.tobacco || 0, 0, 0.8), kw = 1 - tob * 0.62;
     const counts = {
-      chunk: Math.max(6, Math.round(14 * k)), clump: Math.round(1450 * k), crumb: Math.round(1400 * k),
-      flake: Math.round(160 * k), stem: Math.max(4, Math.round(12 * k)), kief: opts.kief ? Math.round(820 * Math.min(1.2, k)) : 0,
+      chunk: Math.max(4, Math.round(14 * k * kw)), clump: Math.round(1450 * k * kw), crumb: Math.round(1400 * k * kw),
+      flake: Math.round(160 * k * kw), stem: Math.max(3, Math.round(12 * k * kw)), shag: Math.round(2600 * k * tob),
+      kief: opts.kief ? Math.round(820 * Math.min(1.2, k)) : 0,
     };
     this.counts = counts;
     // geometries (variants)
@@ -291,6 +314,9 @@ export class Flower {
       kief: clusterGeometry(81, 1, 0, { rough: 0.35 }),
       pistil: pistilGeometry(5),
     };
+    if (counts.shag) this.geos.shag = shagGeometry();
+    const adds = (opts.adds || []).filter((a) => ADD_LOOK[a.id]);
+    for (const a of adds) this.geos["add-" + a.id] = ADD_LOOK[a.id].geo();
     // ——— particle table ———
     const P = [];
     const pickStrain = () => { let r = R(), acc = 0; for (let i = 0; i < opts.strains.length; i++) { acc += opts.strains[i].w; if (r <= acc) return i; } return opts.strains.length - 1; };
@@ -305,8 +331,15 @@ export class Flower {
     for (let i = 0; i < counts.crumb; i++) { const s = 0.3 + R() * R() * 0.6 + R() * 0.12; add(K_CRUMB, s, s, s * (0.6 + R() * 0.4), s * (0.8 + R() * 0.4)); }
     for (let i = 0; i < counts.flake; i++) { const s = 1.0 + R() * 1.5; add(K_FLAKE, s, s * 1.2, s, s * (0.7 + R() * 0.4)); }
     for (let i = 0; i < counts.stem; i++) { const l = 2.4 + R() * 3.8; add(K_STEM, l * 0.5, 0.5 + R() * 0.25, l, 0.5 + R() * 0.25); }
+    for (let i = 0; i < counts.shag; i++) { const l = 1.4 + R() * 2.2; P.push({ kind: K_SHAG, size: 0.5, sx: l, sy: 1, sz: 0.8 + R() * 0.6, si: 0, tile: 0 }); }
     const nFlower = P.length;
     for (let i = 0; i < counts.kief; i++) { const s = 0.24 + R() * 0.36; P.push({ kind: K_KIEF, size: s, sx: s, sy: s * 0.8, sz: s, si: 0, tile: 0, kief: true }); }
+    this.nKief = counts.kief;
+    // sprinkled from above (no grinder): hash crumbs, terp droplets, dried flowers and herbs
+    for (const a of adds) {
+      const L = ADD_LOOK[a.id], n = Math.round(L.n * clamp(k, 0.7, 1.3));
+      for (let i = 0; i < n; i++) { const s = lerp(L.s[0], L.s[1], R() * R() * 0.6 + R() * 0.4); P.push({ kind: K_ADD, add: a.id, c: a.c, wet: !!L.wet, size: s, sx: s * (0.85 + R() * 0.3), sy: s * (0.7 + R() * 0.3), sz: s * (0.85 + R() * 0.3), si: 0, tile: 0, drop: true }); }
+    }
     this.P = P; this.N = P.length; this.nFlower = nFlower;
     // pistils attached to clumps/chunks
     const hosts = [];
@@ -329,7 +362,7 @@ export class Flower {
     this.ax = new Float32Array(N * 4); // tumble axis + speed
     for (let i = 0; i < N; i++) {
       const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(R() * 6.28, R() * 6.28, R() * 6.28));
-      if (P[i].kind === K_FLAKE) qq.setFromEuler(new THREE.Euler((R() - 0.5) * 0.6, R() * 6.28, (R() - 0.5) * 0.6)); // flakes lie flat
+      if (P[i].kind === K_FLAKE || P[i].kind === K_SHAG || (P[i].kind === K_ADD && P[i].add !== "terp")) qq.setFromEuler(new THREE.Euler((R() - 0.5) * 0.7, R() * 6.28, (R() - 0.5) * 0.7)); // flakes lie flat
       if (P[i].kind === K_STEM) qq.setFromEuler(new THREE.Euler(Math.PI / 2 + (R() - 0.5) * 0.4, R() * 6.28, (R() - 0.5) * 0.3, "YXZ"));
       this.q.set([qq.x, qq.y, qq.z, qq.w], i * 4);
       const a = new THREE.Vector3(R() - 0.5, R() - 0.5, R() - 0.5).normalize();
@@ -346,6 +379,8 @@ export class Flower {
       if (p.kind === K_CRUMB) { r = g = b = 0.92; }
       if (p.kind === K_STEM) { r = 0.8; g = 0.8; b = 0.6; }
       if (p.kind === K_KIEF) { const c = kpal[Math.floor(R() * kpal.length)]; r = c[0] * 1.5; g = c[1] * 1.32; b = c[2] * 1.0; }
+      if (p.kind === K_SHAG) { const v = R(); r = 0.5 + v * 0.3; g = 0.31 + v * 0.19; b = 0.13 + v * 0.09; } // golden-virginia browns
+      if (p.kind === K_ADD) { const c = hexToRgb(p.c), kk = ADD_LOOK[p.add].k || 1; r = (c[0] / 255) * kk; g = (c[1] / 255) * kk; b = (c[2] / 255) * kk; if (p.add === "rose") { const v = R(); r *= 0.8 + v * 0.3; g *= 0.6 + v * 0.5; } }
       this.tint.set([r * f, g * f, b * f], i * 3);
     }
     this.buildMeshes(opts.material, opts.plainMaterial, opts.castShadow !== false);
@@ -353,24 +388,24 @@ export class Flower {
 
   buildMeshes(mat, plain, cast) {
     const P = this.P, groups = new Map();
-    const keyOf = (p) => (p.kind === K_CLUMP ? "clump" + p.v : p.kind === K_CHUNK ? "chunk" : p.kind === K_CRUMB ? "crumb" : p.kind === K_FLAKE ? "flake" : p.kind === K_STEM ? "stem" : "kief");
+    const keyOf = (p) => (p.kind === K_CLUMP ? "clump" + p.v : p.kind === K_CHUNK ? "chunk" : p.kind === K_CRUMB ? "crumb" : p.kind === K_FLAKE ? "flake" : p.kind === K_STEM ? "stem" : p.kind === K_SHAG ? "shag" : p.kind === K_ADD ? "add-" + p.add : "kief");
     for (let i = 0; i < this.N; i++) { const k = keyOf(P[i]); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
     this.meshes = [];
     this.slot = new Int32Array(this.N * 2);
     for (const [k, list] of groups) {
       const geo = k.startsWith("clump") ? this.geos.clump[+k.slice(5)] : this.geos[k];
       const g2 = geo.clone();
-      const textured = k !== "stem" && k !== "kief";
+      const textured = k !== "stem" && k !== "kief" && k !== "shag" && !k.startsWith("add-");
       if (textured) {
         const tiles = new Float32Array(list.length);
         list.forEach((pi, j) => (tiles[j] = P[pi].tile));
         g2.setAttribute("aTile", new THREE.InstancedBufferAttribute(tiles, 1));
       }
-      const m = new THREE.InstancedMesh(g2, textured ? mat : plain, list.length);
+      const m = new THREE.InstancedMesh(g2, textured ? mat : k === "add-terp" && this.wetMat ? this.wetMat : plain, list.length);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
       m.instanceColor.setUsage(THREE.DynamicDrawUsage);
-      m.castShadow = cast && k !== "kief" && k !== "crumb";
+      m.castShadow = cast && k !== "kief" && k !== "crumb" && k !== "shag";
       m.receiveShadow = true;
       m.frustumCulled = false;
       m.name = "flower-" + k;
@@ -408,10 +443,11 @@ export class Flower {
       const tau = (k + R() * 0.8) / n;
       this.tRel[pi] = p0 + (p1 - p0) * tau;
     });
-    if (this.counts.kief) {
-      const [k0, k1] = S.kief;
-      for (let i = n; i < N; i++) this.tRel[i] = k0 + (k1 - k0) * ((i - n + R()) / (N - n));
-    }
+    const nK = this.nKief, [k0, k1] = S.kief;
+    for (let i = n; i < n + nK; i++) this.tRel[i] = k0 + (k1 - k0) * ((i - n + R()) / nK);
+    // sprinkles: a hand passes along the pile in the same window (left → right)
+    this.dropTau = new Float32Array(N);
+    for (let i = n + nK; i < N; i++) { const tau = R(); this.dropTau[i] = tau; this.tRel[i] = k0 + (k1 - k0) * clamp(tau * 0.85 + R() * 0.15, 0, 1); }
     // chamber (grinder-local): annulus bed, nearest-to-spout released first
     const cham = [];
     for (let i = 0; i < n; i++) {
@@ -436,19 +472,19 @@ export class Flower {
     const all = byTime.slice();
     for (let i = n; i < N; i++) all.push(i);
     for (const pi of all) {
-      const p = P[pi], isK = p.kind === K_KIEF;
-      const tau = isK ? (this.tRel[pi] - S.kief[0]) / (S.kief[1] - S.kief[0]) : (this.tRel[pi] - p0) / (p1 - p0);
-      let u = isK ? lerp(J.uMix0 + 6, J.uMix1 - 5, tau) + gauss(R) * 1.5 : S.uOfTau(clamp(tau, 0, 1)) + gauss(R) * 3.2;
+      const p = P[pi], isK = p.kind === K_KIEF, isD = !!p.drop;
+      const tau = isD ? this.dropTau[pi] : isK ? (this.tRel[pi] - S.kief[0]) / (S.kief[1] - S.kief[0]) : (this.tRel[pi] - p0) / (p1 - p0);
+      let u = isD ? lerp(J.uMix0 + 4, J.uMix1 - 3, tau) + gauss(R) * 1.2 : isK ? lerp(J.uMix0 + 6, J.uMix1 - 5, tau) + gauss(R) * 1.5 : S.uOfTau(clamp(tau, 0, 1)) + gauss(R) * 3.2;
       // reflect at the ends instead of clamping (a clamp would stack a wall of flower there)
       { const lo = J.uMix0 + 0.6, hi = J.uMix1 - 0.4; if (u > hi) u = hi - (u - hi); if (u < lo) u = lo + (lo - u); u = clamp(u, lo, hi); }
       const rho = J.rho(u);
-      let x = J.x0 + u, z = J.zAxis + gauss(R) * (isK ? 0.7 : rho * 0.7);
-      const r = Math.max(0.15, (p.kind === K_STEM ? 0.5 : p.size * 0.42));
+      let x = J.x0 + u, z = J.zAxis + gauss(R) * (isK ? 0.7 : isD ? rho * 0.45 : rho * 0.7);
+      const r = Math.max(0.15, (p.kind === K_STEM ? 0.5 : p.kind === K_SHAG ? 0.32 : p.size * 0.42));
       // rest on what is under the particle's core (not its whole footprint): fluffy bits nest
       // into the gaps, so the heap is dense and low instead of a porous hedge
-      let y = footMax(x, z, r * 0.55) + r * (isK ? 0.6 : 0.42);
+      let y = footMax(x, z, r * (isD ? 0.9 : 0.55)) + r * (isK ? 0.6 : 0.42);
       // roll down the slope (angle of repose)
-      for (let it = 0; it < 7 && !isK; it++) {
+      for (let it = 0; it < 7 && !isK && !isD; it++) { // (sprinkles stay on top, where they land)
         let best = y, bx = x, bz = z;
         for (let d = 0; d < 6; d++) {
           const a = (d / 6) * Math.PI * 2 + it, step = r * 1.1;
@@ -472,8 +508,9 @@ export class Flower {
     }
     // release positions and initial velocities (grinder spout at release time)
     for (let i = 0; i < N; i++) {
-      S.spoutAt(this.tRel[i], tmp, P[i].kind === K_KIEF);
-      const jx = (R() - 0.5) * (P[i].kind === K_KIEF ? 2 : 8), jz = (R() - 0.5) * 3;
+      if (P[i].drop) tmp.set(this.rest[i * 3] + gauss(R) * 2.5, this.rest[i * 3 + 1] + 36 + R() * 14, this.rest[i * 3 + 2] + gauss(R) * 2 - 3);
+      else S.spoutAt(this.tRel[i], tmp, P[i].kind === K_KIEF);
+      const jx = P[i].drop ? 0 : (R() - 0.5) * (P[i].kind === K_KIEF ? 2 : 8), jz = P[i].drop ? 0 : (R() - 0.5) * 3;
       this.rel.set([tmp.x + jx, tmp.y, tmp.z + jz], i * 3);
       const ry = tmp.y - this.rest[i * 3 + 1];
       const g = S.gravity, vy = -(10 + R() * 40);
@@ -520,7 +557,7 @@ export class Flower {
   }
 
   // ——— per-frame ———
-  // st: {t, time, grinderM (Float32Array16 world matrix of grinder body), showChamber, squeeze, phi, beta, alpha, zc, packDu, compress, coreLift}
+  // st: {t, time, grinderM (Float32Array16 world matrix of grinder body), showChamber, squeeze, phi, beta, alpha, zc, packDu, compress, coreLift, burnX}
   update(st) {
     const J = this.J, P = this.P, N = this.N, t = st.t;
     const M = st.grinderM;
@@ -537,7 +574,7 @@ export class Flower {
       const tr = this.tRel[i];
       if (t < tr) {
         // in the grinder chamber (or hidden while the grinder is closed)
-        if (!st.showChamber || p.kind === K_KIEF) { sc = 0; x = y = z = 0; }
+        if (!st.showChamber || p.kind === K_KIEF || p.drop) { sc = 0; x = y = z = 0; }
         else {
           const lx = this.cham[i * 3], ly = this.cham[i * 3 + 1], lz = this.cham[i * 3 + 2];
           x = M[0] * lx + M[4] * ly + M[8] * lz + M[12];
@@ -602,6 +639,7 @@ export class Flower {
           ao = lerp(ao, this.ao[i * 2 + 1], k);
         }
       }
+      if (x > st.burnX) sc = 0; // burnt: past the ember, under the ash
       const mi = this.slot[i * 2], j = this.slot[i * 2 + 1];
       const m = meshes[mi];
       composeInto(m.instanceMatrix.array, j * 16, x, y, z, qx, qy, qz, qw, p.sx * sc, p.sy * sc, p.sz * sc);

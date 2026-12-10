@@ -155,20 +155,21 @@ export function makeGrinderPose(L, TL) {
       originFor(L.x0 + L.uOfTau(tau), pourY + tap, pourZ, tilt + Math.sin(t * 3.1) * 0.04, O);
       ax = tilt + Math.sin(t * 3.1) * 0.04; az = 0.05 * Math.sin(t * 2.3);
     } else {
-      // kief pass back along the pile (or straight to the exit)
+      // kief pass: a quick hop back to the filter end, then a second sweep along the pile —
+      // left to right, so the grinder's shadow (key light is top-left) runs ahead of the fresh kief
       let sx, sy = pourY, ex = 0;
       if (L.kief && t < TL.kief[1]) {
         const kk = seg(t, TL.kief[0], TL.kief[1]);
         const pre = seg(t, TL.pourEnd, TL.kief[0]);
-        const xEnd = L.x0 + L.uOfTau(1), xK0 = L.x0 + L.kiefU[1], xK1 = L.x0 + L.kiefU[0];
+        const xEnd = L.x0 + L.uOfTau(1), xK0 = L.x0 + L.kiefU[0], xK1 = L.x0 + L.kiefU[1];
         sx = kk > 0 ? lerp(xK0, xK1, kk) : lerp(xEnd, xK0, smooth(pre));
-        sy = pourY - 4 + Math.max(0, Math.sin(t * Math.PI * 2 * 7)) ** 6 * 0.6;
+        sy = pourY - 4 * smooth(pre * 1.4) + (kk > 0 ? Math.max(0, Math.sin(t * Math.PI * 2 * 7)) ** 6 * 0.6 : Math.sin(pre * Math.PI) * 7);
         originFor(sx, sy, pourZ, tilt, O);
         ax = tilt;
       } else {
         const t0 = L.kief ? TL.kief[1] : TL.pourEnd;
         const k = easeIn(seg(t, t0, TL.exit[1]));
-        const xs = L.kief ? L.x0 + L.kiefU[0] : L.x0 + L.uOfTau(1);
+        const xs = L.kief ? L.x0 + L.kiefU[1] : L.x0 + L.uOfTau(1);
         originFor(xs, pourY - (L.kief ? 4 : 0), pourZ, tilt, o1);
         o2.set(L.exitTo[0], 120, L.exitTo[1]);
         O.lerpVectors(o1, o2, k);

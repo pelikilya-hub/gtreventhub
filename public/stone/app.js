@@ -3,6 +3,7 @@ import { budThumb, getModel, renderBud, hasThumb } from "./bud.js";
 import { productArt } from "./art.js";
 import { L, lang, T, tr, $, el, baht, strainById, buzz, fmtG, toast, setLang, extendLang, on, emit, api, markReady, reducedMotion, canvasDpr, idle, readJSON, readStr, store, esc } from "./core.js";
 import { RollScene, drawPreview, drawJoint, paperTexture, drawBowl, Smoke } from "./roll.js";
+import { createRoll } from "./roll3d/host.js"; // 3D-скрутка (WebGL), если устройство и рецепт позволяют; иначе — RollScene
 import { lazyArt, cachedRender, whenNear } from "./thumbs.js";
 import { ic, ib, ibEl, lbl, setLabel, setPressed, setNum, setBadge } from "./ui.js";
 
@@ -1025,7 +1026,7 @@ function startRoll() {
   const snapshot = JSON.parse(JSON.stringify(spec));
   requestAnimationFrame(() => {
     scene && scene.destroy();
-    scene = new RollScene($("#sCv"), snapshot, {
+    scene = createRoll($("#sCv"), snapshot, {
       onPhase: (p) => { $("#sCap").innerHTML = capHTML(p, snapshot); buzz(p === "done" ? 40 : 10); emit("roll:phase", { phase: p, spec: snapshot, scene }); },
       onDone: () => { showResult(snapshot); emit("roll:done", { spec: snapshot, scene, el: $("#sRes") }); },
       // сцена — под полосой подписи (по её min-height, чтобы не прыгать от длины текста)

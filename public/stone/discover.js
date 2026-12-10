@@ -207,6 +207,7 @@ const ALIAS = {
   "d-thaitea": "тайский чай", "d-coco": "кокос coconut", "d-mango": "смузи", "d-cbd": "лимонад", "d-butterfly": "анчан баттерфляй", "d-kombucha": "комбуча чайный гриб",
   "e-brownie": "брауни космический", "e-gummy": "мармелад мармеладки", "e-cookie": "печенье кокосовое", "h-morocco": "марокканский гашиш", "h-bubble": "айс-о-лятор бабл хаш", "h-kief": "киф",
   "a-raw": "бумажки бумага", "a-grinder": "гриндер мельница", "a-lighter": "зажигалка клиппер", "a-tray": "поднос трей", "t-gv": "голден виргиния", "t-drum": "драм",
+  "a-bong-beaker": "бонг бикер водник bong", "a-bong-ice": "бонг айс лёд водник bong ice", "a-bong-perc": "бонг перколятор дабл перк водник bong perc",
 };
 const CAT_SYN = {
   flower: "шишки бошки трава ганджа weed bud flower", prerolls: "косяк джойнт готовый preroll joint ready", hash: "гашиш гаш розин экстракт концентрат hash rosin dab",

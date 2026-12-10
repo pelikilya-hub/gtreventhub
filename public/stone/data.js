@@ -1,6 +1,7 @@
 // Stone Shop by GTR — каталог.
 // Настоящее фото товара: ...ph("<name>") — карточка /stone/img/<name>-card.webp
-// и фото-макро <name>-full.webp (их делает scripts/stone-photos.py).
+// и фото-макро <name>-full.webp (их делает scripts/stone-photos.py; товары p-* —
+// scripts/stone-product-photos.py).
 // photoSimilar: true — на фото похожий сорт, в шторке будет пометка.
 // Без фото шишка рисуется процедурно (bud.js), остальное — art.js.
 const ph = (n) => ({ photo: `/stone/img/${n}-card.webp`, photoFull: `/stone/img/${n}-full.webp` });
@@ -194,17 +195,17 @@ export const STRAINS = [
 // Остальные позиции. art — как рисовать карточку в art.js.
 export const PRODUCTS = [
   // Пре-роллы
-  { id: "pr-moon", cat: "prerolls", name: "Full Moon Cone", price: 390, art: { k: "preroll", paper: "hemp", strains: ["gelato-41", "super-lemon-haze"], top: ["twax"] },
+  { id: "pr-moon", cat: "prerolls", name: "Full Moon Cone", price: 390, art: { k: "preroll", paper: "hemp", strains: ["gelato-41", "super-lemon-haze"], top: ["twax"] }, ...ph("p-cone"),
     desc: { ru: "1 г, 50/50 Gelato и Lemon Haze, кольцо кифа. Готов к вечеринке.", en: "1 g, 50/50 Gelato & Lemon Haze, kief ring. Party ready." } },
-  { id: "pr-thai", cat: "prerolls", name: "Thai Stick Classic", price: 280, art: { k: "preroll", paper: "rice", strains: ["thai-stick"], top: [] },
+  { id: "pr-thai", cat: "prerolls", name: "Thai Stick Classic", price: 280, art: { k: "preroll", paper: "rice", strains: ["thai-stick"], top: [] }, ...ph("p-thai-stick"),
     desc: { ru: "0.7 г тайского лэндрейса в рисовой бумаге.", en: "0.7 g Thai landrace in rice paper." } },
   { id: "pr-gold", cat: "prerolls", name: "Golden Runtz King", price: 1200, art: { k: "preroll", paper: "gold", strains: ["runtz"], top: ["gold"] },
     desc: { ru: "1.5 г Runtz, бумага с сусальным золотом 24k, стеклянный типс.", en: "1.5 g Runtz, 24k gold paper, glass tip." } },
-  { id: "pr-sleep", cat: "prerolls", name: "Hammock Mini ×3", price: 450, art: { k: "preroll", paper: "brown", strains: ["northern-lights", "purple-punch"], top: [] },
+  { id: "pr-sleep", cat: "prerolls", name: "Hammock Mini ×3", price: 450, art: { k: "preroll", paper: "brown", strains: ["northern-lights", "purple-punch"], top: [] }, ...ph("p-mini-prerolls"),
     desc: { ru: "Три мини-джойнта по 0.4 г индики. Для заката.", en: "Three 0.4 g indica minis. For sunset." } },
 
   // Гашиш и концентраты
-  { id: "h-morocco", cat: "hash", name: "Moroccan Double Zero", price: 600, unit: "г", art: { k: "hash", c: "#8a5a2b" },
+  { id: "h-morocco", cat: "hash", name: "Moroccan Double Zero", price: 600, unit: "г", art: { k: "hash", c: "#8a5a2b" }, ...ph("p-morocco"),
     desc: { ru: "Мягкий пресс, пряный и сладкий. 0.5–1 г в джойнт поднимет любой сорт.", en: "Soft press, spicy and sweet. 0.5–1 g lifts any joint." } },
   { id: "h-bubble", cat: "hash", name: "Ice-o-lator 6★", price: 900, unit: "г", art: { k: "hash", c: "#c8a46a" }, ...ph("rosin-drop"),
     desc: { ru: "Водный гаш full melt. На гвозде тает в прозрачную янтарную каплю — без копоти и золы.", en: "Full-melt bubble hash. On the nail it melts into a clear amber drop — no soot, no ash." } },
@@ -216,66 +217,73 @@ export const PRODUCTS = [
     desc: { ru: "Сухая пыльца трихом. Золотой песок со дна гриндера — посыпать сверху, классика.", en: "Dry-sift trichome dust. Golden sand from the bottom of the grinder — sprinkle on top, classic." } },
 
   // Съедобное
-  { id: "e-brownie", cat: "edibles", name: "Space Brownie", price: 350, art: { k: "brownie" },
+  { id: "e-brownie", cat: "edibles", name: "Space Brownie", price: 350, art: { k: "brownie" }, ...ph("p-brownie"),
     desc: { ru: "20 мг ТГК. Ждать 60–90 минут, не доедать вторую!", en: "20 mg THC. Wait 60–90 min, don’t eat a second one!" } },
-  { id: "e-gummy", cat: "edibles", name: "Mango Gummies ×5", price: 400, art: { k: "gummy", c: "#ffb000" },
+  { id: "e-gummy", cat: "edibles", name: "Mango Gummies ×5", price: 400, art: { k: "gummy", c: "#ffb000" }, ...ph("p-gummies"),
     desc: { ru: "По 10 мг. Тропический мармелад.", en: "10 mg each. Tropical gummies." } },
-  { id: "e-cookie", cat: "edibles", name: "Coconut Moon Cookie", price: 250, art: { k: "cookie" },
+  { id: "e-cookie", cat: "edibles", name: "Coconut Moon Cookie", price: 250, art: { k: "cookie" }, ...ph("p-cookie"),
     desc: { ru: "15 мг. Кокос, белый шоколад.", en: "15 mg. Coconut, white chocolate." } },
 
   // Напитки
-  { id: "d-thaitea", cat: "drinks", name: "Thai Iced Tea", price: 90, art: { k: "glass", c: "#e8873a", top: "#f3e4c8", g: "straw" },
+  { id: "d-thaitea", cat: "drinks", name: "Thai Iced Tea", price: 90, art: { k: "glass", c: "#e8873a", top: "#f3e4c8", g: "straw" }, ...ph("p-thai-tea"),
     desc: { ru: "Сладкий тайский чай со сгущёнкой.", en: "Sweet Thai tea with condensed milk." } },
-  { id: "d-coco", cat: "drinks", name: "Young Coconut", price: 100, art: { k: "coconut" },
+  { id: "d-coco", cat: "drinks", name: "Young Coconut", price: 100, art: { k: "coconut" }, ...ph("p-coconut"),
     desc: { ru: "Холодный кокос прямо с пальмы.", en: "Chilled coconut straight from the palm." } },
-  { id: "d-mango", cat: "drinks", name: "Mango Smoothie", price: 120, art: { k: "glass", c: "#ffb22e", g: "mango" },
+  { id: "d-mango", cat: "drinks", name: "Mango Smoothie", price: 120, art: { k: "glass", c: "#ffb22e", g: "mango" }, ...ph("p-mango"),
     desc: { ru: "Манго, лёд, лайм. Лучшее от сушняка.", en: "Mango, ice, lime. Best cure for cottonmouth." } },
-  { id: "d-cbd", cat: "drinks", name: "CBD Lemonade", price: 180, art: { k: "glass", c: "#d8f06a", g: "leaf" },
+  { id: "d-cbd", cat: "drinks", name: "CBD Lemonade", price: 180, art: { k: "glass", c: "#d8f06a", g: "leaf" }, ...ph("p-cbd-lemonade"),
     desc: { ru: "Лимонад с 25 мг CBD, базилик.", en: "Lemonade with 25 mg CBD, basil." } },
-  { id: "d-butterfly", cat: "drinks", name: "Butterfly Pea Lime", price: 110, art: { k: "glass", c: "#3d5bff", c2: "#b04dff", g: "lime" },
+  { id: "d-butterfly", cat: "drinks", name: "Butterfly Pea Lime", price: 110, art: { k: "glass", c: "#3d5bff", c2: "#b04dff", g: "lime" }, ...ph("p-butterfly-pea"),
     desc: { ru: "Синий чай, который становится фиолетовым от лайма.", en: "Blue tea that turns purple with lime." } },
-  { id: "d-kombucha", cat: "drinks", name: "Ginger Kombucha", price: 150, art: { k: "bottle", c: "#e0a24a" },
+  { id: "d-kombucha", cat: "drinks", name: "Ginger Kombucha", price: 150, art: { k: "bottle", c: "#e0a24a" }, ...ph("p-kombucha"),
     desc: { ru: "Домашняя комбуча с имбирём.", en: "House kombucha with ginger." } },
 
   // Алкогольные коктейли
-  { id: "c-bucket", cat: "cocktails", name: "Full Moon Bucket", price: 350, art: { k: "bucket", c: "#ff3fa4" },
+  { id: "c-bucket", cat: "cocktails", name: "Full Moon Bucket", price: 350, art: { k: "bucket", c: "#ff3fa4" }, ...ph("p-bucket"),
     desc: { ru: "Ведро Sangsom + Red Bull + кола. Ритуал острова.", en: "Sangsom + Red Bull + cola in a bucket. Island ritual." } },
-  { id: "c-mojito", cat: "cocktails", name: "Mojito", price: 220, art: { k: "glass", c: "#c9f2a0", g: "mint" },
+  { id: "c-mojito", cat: "cocktails", name: "Mojito", price: 220, art: { k: "glass", c: "#c9f2a0", g: "mint" }, ...ph("p-mojito"),
     desc: { ru: "Ром, лайм, мята, тростниковый сахар.", en: "Rum, lime, mint, cane sugar." } },
-  { id: "c-pina", cat: "cocktails", name: "Piña Colada", price: 240, art: { k: "coconut", rum: true },
+  { id: "c-pina", cat: "cocktails", name: "Piña Colada", price: 240, art: { k: "coconut", rum: true }, ...ph("p-pina"),
     desc: { ru: "В кокосе. Ром, ананас, кокосовые сливки.", en: "In a coconut. Rum, pineapple, coconut cream." } },
-  { id: "c-mule", cat: "cocktails", name: "Lemongrass Mule", price: 250, art: { k: "mug", c: "#ffe69a" },
+  { id: "c-mule", cat: "cocktails", name: "Lemongrass Mule", price: 250, art: { k: "mug", c: "#ffe69a" }, ...ph("p-mule"),
     desc: { ru: "Водка, имбирный бир, лемонграсс.", en: "Vodka, ginger beer, lemongrass." } },
-  { id: "c-sunrise", cat: "cocktails", name: "Haad Rin Sunrise", price: 230, art: { k: "glass", c: "#ff7a1a", c2: "#ff2e63", g: "orange" },
+  { id: "c-sunrise", cat: "cocktails", name: "Haad Rin Sunrise", price: 230, art: { k: "glass", c: "#ff7a1a", c2: "#ff2e63", g: "orange" }, ...ph("p-sunrise"),
     desc: { ru: "Текила, апельсин, гренадин. Встречаем рассвет.", en: "Tequila, orange, grenadine. Meet the sunrise." } },
-  { id: "c-margarita", cat: "cocktails", name: "Spicy Mango Margarita", price: 260, art: { k: "coupe", c: "#ffbe3d", g: "chili" },
+  { id: "c-margarita", cat: "cocktails", name: "Spicy Mango Margarita", price: 260, art: { k: "coupe", c: "#ffbe3d", g: "chili" }, ...ph("p-margarita"),
     desc: { ru: "Текила, манго, чили-соль по краю.", en: "Tequila, mango, chili salt rim." } },
-  { id: "c-cbdtini", cat: "cocktails", name: "Stoned Espresso Tini", price: 290, art: { k: "coupe", c: "#3b2416", foam: true },
+  { id: "c-cbdtini", cat: "cocktails", name: "Stoned Espresso Tini", price: 290, art: { k: "coupe", c: "#3b2416", foam: true }, ...ph("p-espresso-tini"),
     desc: { ru: "Водка, эспрессо, кофейный ликёр, капля CBD.", en: "Vodka, espresso, coffee liqueur, a drop of CBD." } },
-  { id: "c-chang", cat: "cocktails", name: "Chang Beer", price: 90, art: { k: "bottle", c: "#2f8f3a", beer: true },
+  { id: "c-chang", cat: "cocktails", name: "Chang Beer", price: 90, art: { k: "bottle", c: "#2f8f3a", beer: true }, ...ph("p-chang"),
     desc: { ru: "Холодное тайское пиво.", en: "Ice-cold Thai beer." } },
 
   // Табак
-  { id: "t-gv", cat: "tobacco", name: "Golden Virginia 30g", price: 450, art: { k: "pouch", c: "#c6a032" },
+  { id: "t-gv", cat: "tobacco", name: "Golden Virginia 30g", price: 450, art: { k: "pouch", c: "#c6a032" }, ...ph("p-golden-virginia"),
     desc: { ru: "Самокруточный табак, мягкий.", en: "Rolling tobacco, smooth." } },
-  { id: "t-drum", cat: "tobacco", name: "Drum Original 30g", price: 430, art: { k: "pouch", c: "#2f5fae" },
+  { id: "t-drum", cat: "tobacco", name: "Drum Original 30g", price: 430, art: { k: "pouch", c: "#2f5fae" }, ...ph("p-shag"),
     desc: { ru: "Самокруточный табак, классика для спливов.", en: "Rolling tobacco, a spliff classic." } },
-  { id: "t-cigs", cat: "tobacco", get name() { return nm2("Сигареты", "Cigarettes"); }, price: 160, art: { k: "pack" },
+  { id: "t-cigs", cat: "tobacco", get name() { return nm2("Сигареты", "Cigarettes"); }, price: 160, art: { k: "pack" }, ...ph("p-cigarettes"),
     desc: { ru: "Пачка, уточните марку у бармена.", en: "Pack, ask for brands at the bar." } },
-  { id: "t-cigar", cat: "tobacco", name: "Cuban Short Robusto", price: 650, art: { k: "cigar" },
+  { id: "t-cigar", cat: "tobacco", name: "Cuban Short Robusto", price: 650, art: { k: "cigar" }, ...ph("p-cigar"),
     desc: { ru: "Короткая сигара на 30 минут.", en: "Short cigar, 30 minutes." } },
-  { id: "t-shisha", cat: "tobacco", get name() { return nm2("Кальян", "Shisha"); }, price: 550, art: { k: "shisha" },
+  { id: "t-shisha", cat: "tobacco", get name() { return nm2("Кальян", "Shisha"); }, price: 550, art: { k: "shisha" }, ...ph("p-shisha"),
     desc: { ru: "Кальян на чаше, вкус на выбор.", en: "Hookah, flavor of choice." } },
 
   // Аксессуары
-  { id: "a-raw", cat: "gear", name: "RAW King Size + Tips", price: 80, art: { k: "papers", c: "#d2b48c" },
+  { id: "a-raw", cat: "gear", name: "RAW King Size + Tips", price: 80, art: { k: "papers", c: "#d2b48c" }, ...ph("p-raw"),
     desc: { ru: "Неотбеленная бумага и фильтры.", en: "Unbleached papers and tips." } },
-  { id: "a-grinder", cat: "gear", name: "Grinder 4-part", price: 450, art: { k: "grinder" },
+  { id: "a-grinder", cat: "gear", name: "Grinder 4-part", price: 450, art: { k: "grinder" }, ...ph("p-grinder"),
     desc: { ru: "Алюминиевый гриндер с ловушкой кифа.", en: "Aluminium grinder with kief catcher." } },
-  { id: "a-lighter", cat: "gear", name: "Clipper Stone Shop", price: 60, art: { k: "lighter", c: "#e5231b" },
+  { id: "a-lighter", cat: "gear", name: "Clipper Stone Shop", price: 60, art: { k: "lighter", c: "#e5231b" }, ...ph("p-clipper"),
     desc: { ru: "Фирменная зажигалка.", en: "Branded lighter." } },
   { id: "a-tray", cat: "gear", name: "Rolling Tray Full Moon", price: 390, art: { k: "tray" },
     desc: { ru: "Металлический поднос для скрутки.", en: "Metal rolling tray." } },
+  // Бонги к столику (аренда на сессию; цены — заглушки, уточнить у бара)
+  { id: "a-bong-beaker", cat: "gear", get name() { return nm2("Бонг-бикер GTR", "GTR Beaker Bong"); }, price: 150, art: { k: "bong", c: "#9fd8ff" }, ...ph("p-bong-beaker"),
+    desc: { ru: "Толстое стекло, перколятор-ёлка. Принесём к столику на сессию — чашу забьём сами.", en: "Thick glass, tree perc. Brought to your table for the session — we pack the bowl." } },
+  { id: "a-bong-ice", cat: "gear", get name() { return nm2("Айс-бонг GTR", "GTR Ice Bong"); }, price: 180, art: { k: "bong", c: "#bfe8ff", shape: "tube" }, ...ph("p-bong-ice"),
+    desc: { ru: "Прямая труба с ловушкой для льда: холодный мягкий дым. Аренда на сессию, лёд в комплекте.", en: "Straight tube with ice notches: cold, smooth hits. Rent for the session, ice included." } },
+  { id: "a-bong-perc", cat: "gear", get name() { return nm2("Дабл-перк GTR", "GTR Double Perc"); }, price: 250, art: { k: "bong", c: "#3d6bff" }, ...ph("p-bong-perc"),
+    desc: { ru: "Два перколятора — двойная фильтрация, самый мягкий дым в баре. К столику на сессию.", en: "Two percolators — double filtration, the smoothest hit in the bar. To your table for the session." } },
 ];
 
 export const CATS = [

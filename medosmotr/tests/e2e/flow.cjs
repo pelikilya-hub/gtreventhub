@@ -78,27 +78,52 @@ async function driverExam(phoneContext, kiosk, phoneNumber, tag, { complaint, re
       continue;
     }
     if (repeat && title === "Температура") {
-      await phone.locator(".step.done", { hasText: title }).waitFor({ timeout: LONG });
-      continue;
+      // Последний «обычный» шаг. Как только он измерен, осмотр уходит на паузу, а не остаётся
+      // со списком шагов, — поэтому дальше ждём не «готово», а экран перерыва (в repeatViaRelease).
+      break;
     }
     // После последнего измерения список шагов сменяется экраном ожидания — его ждём ниже.
     if (title !== "Температура") await phone.locator(".step.done", { hasText: title }).waitFor({ timeout: LONG });
   }
-  if (repeat) {
-    const again = phone.getByRole("button", { name: "Измерить повторно" });
-    await again.waitFor();
-    await phone.getByText("Показатель вне нормы").waitFor();
-    check(await again.isDisabled(), "до конца перерыва повторное измерение начать нельзя");
-    await phone.getByText("Повторное измерение через").waitFor();
-    await shot(phone, "phone-8-repeat-wait");
-    await shot(kiosk, "kiosk-4-repeat-wait");
-    await phone.getByText("Можно измерять").waitFor({ timeout: LONG });
-    check(await again.isEnabled(), "после перерыва кнопка повторного измерения доступна");
-    await shot(phone, "phone-9-repeat-ready");
-    await again.click();
-  }
+  if (repeat) return repeatViaRelease(phone, kiosk);
   await phone.getByRole("heading", { name: "Данные у медработника" }).waitFor({ timeout: LONG });
   await shot(phone, `phone-5-waiting-${tag}`);
+  return phone;
+}
+
+// Освобождение терминала: на время перерыва осмотр на паузе, терминал свободен, вернуться — по QR.
+async function repeatViaRelease(phone, kiosk) {
+  await phone.getByRole("heading", { name: "Перерыв перед повторным измерением" }).waitFor({ timeout: LONG });
+  check(await phone.getByText("Терминал сейчас свободен").isVisible(), "на паузе сказано, что терминал свободен");
+  check(
+    (await phone.getByRole("button", { name: "Продолжить измерение" }).count()) === 0,
+    "без нового QR продолжить нельзя — сначала нужно вернуться к терминалу",
+  );
+  // Терминал снова показывает QR: пока человек отдыхает, им может воспользоваться другой.
+  await kiosk.waitForFunction(
+    () => document.body.dataset.mode === "idle" && document.body.dataset.pairingUrl, null, { timeout: LONG },
+  );
+  await shot(phone, "phone-8-paused");
+  await shot(kiosk, "kiosk-4-terminal-freed");
+
+  // Человек возвращается к терминалу и снова сканирует QR — приложение узнаёт незаконченный осмотр.
+  const pairingUrl = await kiosk.evaluate(() => document.body.dataset.pairingUrl);
+  await phone.goto(pairingUrl);
+  const again = phone.getByRole("button", { name: "Продолжить измерение" });
+  await again.waitFor({ timeout: LONG });
+  await phone.getByText("Можно продолжить").waitFor({ timeout: LONG });
+  check(await again.isEnabled(), "после перерыва и повторного QR можно продолжить осмотр");
+  await shot(phone, "phone-9-resume-ready");
+  await again.click();
+
+  // Терминал снова занят этим осмотром — выполняем повторное измерение.
+  const measure = phone.getByRole("button", { name: "Измерить повторно" });
+  await measure.waitFor({ timeout: LONG });
+  await phone.getByText("Можно измерять").waitFor({ timeout: LONG });
+  await measure.click();
+
+  await phone.getByRole("heading", { name: "Данные у медработника" }).waitFor({ timeout: LONG });
+  await shot(phone, "phone-10-repeat-done");
   return phone;
 }
 
@@ -109,8 +134,11 @@ async function main() {
   const watch = (page, who) => {
     page.on("pageerror", (error) => failures.push(`${who}: ошибка на странице: ${error.message}`));
     page.on("console", (message) => {
-      // 4xx — это ответы сервера, которые интерфейс обрабатывает сам; настоящие ошибки — всё остальное.
-      if (message.type() === "error" && !/status of 4\d\d/.test(message.text())) failures.push(`${who}: ${message.text()}`);
+      // 4xx — это ответы сервера, которые интерфейс обрабатывает сам. Прерванный при повторном
+      // сканировании QR запрос (навигация обрывает длинный опрос) — тоже не ошибка интерфейса.
+      const text = message.text();
+      const expected = /status of 4\d\d/.test(text) || /ERR_ABORTED|Failed to fetch|Load failed/i.test(text);
+      if (message.type() === "error" && !expected) failures.push(`${who}: ${text}`);
     });
   };
 

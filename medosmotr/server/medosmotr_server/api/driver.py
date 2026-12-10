@@ -89,7 +89,7 @@ async def me(request: Request, driver: DriverIdentity = Depends(require_driver))
                     select(Exam.id)
                     .where(
                         Exam.employee_id == employee.id,
-                        Exam.state.in_(("in_progress", "finishing", "awaiting_medic", "in_review")),
+                        Exam.state.in_(("in_progress", "paused", "finishing", "awaiting_medic", "in_review")),
                     )
                     .order_by(Exam.created_at.desc())
                 )
@@ -203,6 +203,17 @@ async def cancel(exam_id: str, request: Request, driver: DriverIdentity = Depend
     rt = runtime(request)
     async with rt.uow() as ctx:
         exam = await exams.cancel_by_employee(ctx, driver.employee_id, exam_id)
+        return await views.driver_view(ctx.session, exam, rt.settings)
+
+
+@router.post("/exams/{exam_id}/resume")
+async def resume(
+    exam_id: str, body: PairIn, request: Request, driver: DriverIdentity = Depends(require_driver)
+) -> dict:
+    """Вернуться к повторному измерению давления: снова отсканировать QR того же терминала."""
+    rt = runtime(request)
+    async with rt.uow() as ctx:
+        exam = await exams.resume(ctx, driver.employee_id, exam_id, body.token)
         return await views.driver_view(ctx.session, exam, rt.settings)
 
 

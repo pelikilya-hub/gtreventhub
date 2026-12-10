@@ -66,6 +66,7 @@ docker compose exec app medosmotr-server create-staff \
 | `DEVICE_SW_ALLOWED` | Выпущенные версии программы терминала и их контрольные суммы | Заполнить |
 | `ENV_TEMP_MIN_C`, `ENV_TEMP_MAX_C`, `ENV_HUMIDITY_MAX_PCT`, `ENV_LUX_MIN` | Допустимые условия в помещении | По руководству по эксплуатации изделия |
 | `ALCOHOL_POSITIVE_MG_L`, `SYS_MIN`, `SYS_MAX`, `DIA_MIN`, `DIA_MAX`, `PULSE_MIN`, `PULSE_MAX`, `TEMP_MAX_C` | Границы, по которым медработнику подсвечиваются отклонения | Утверждает медицинская организация |
+| `RELEASE_TERMINAL_FOR_BP_REPEAT` | Отпускать терминал на время перерыва перед повторным измерением давления: осмотр уходит на паузу, вернуться — по QR того же терминала | `true`, если на точке один терминал и очередь (см. capacity.md) |
 | `VIDEO_RETENTION_DAYS` | Срок хранения видео и фото | Не меньше 30 |
 
 Полный список с пояснениями — в `server/medosmotr_server/config.py`.

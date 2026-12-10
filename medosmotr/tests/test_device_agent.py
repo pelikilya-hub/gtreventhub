@@ -142,6 +142,12 @@ async def ahttp(server):  # noqa: ANN001
         yield client
 
 
+@pytest.fixture
+def release_server(server_factory):  # noqa: ANN001
+    """Сервер с включённым освобождением терминала на время перерыва перед повтором давления."""
+    return server_factory(release_terminal_for_bp_repeat=True, bp_repeat_min_s=2, bp_repeat_max_s=60)
+
+
 async def test_agent_runs_a_whole_exam(server, ahttp, tmp_path):  # noqa: ANN001
     async with Terminal(device_config(server.url, tmp_path)) as terminal:
         driver = await Driver(ahttp).login()
@@ -215,6 +221,54 @@ async def test_agent_reports_failed_measurement_and_retries(server, ahttp, tmp_p
         await driver.post(f"/exams/{exam_id}/steps/alcohol/start")
         view = await driver.wait_exam(exam_id, lambda v: v["steps"][0]["status"] == "done", "повторное измерение")
         assert view["steps"][0]["attempts"] == 2
+
+
+def _step(view: dict[str, Any], kind: str) -> dict[str, Any]:
+    return next(s for s in view["steps"] if s["kind"] == kind)
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="нужен ffmpeg: проверяем два отрезка видео")
+async def test_agent_pauses_for_bp_rest_and_resumes_as_one_video(release_server, tmp_path):  # noqa: ANN001
+    """Сценарий after_rest: первое давление высокое → перерыв, терминал свободен; возврат по QR →
+    второе давление в норме. Медработник получает два отрезка записи как видео одного осмотра."""
+    server = release_server
+    async with httpx.AsyncClient(base_url=server.url, timeout=30) as ahttp:
+        async with Terminal(device_config(server.url, tmp_path, scenario="after_rest", speed=0.02)) as terminal:
+            driver = await Driver(ahttp).login()
+            exam_id = (await driver.post("/exams", {"token": await terminal.pairing_token()}))["id"]
+            await driver.wait_exam(exam_id, lambda v: v["device_ready"], "терминал начал осмотр")
+            await driver.post(f"/exams/{exam_id}/complaints", {"has_complaints": False})
+            for kind in ("alcohol", "temperature"):
+                await driver.post(f"/exams/{exam_id}/steps/{kind}/start")
+                await driver.wait_exam(exam_id, lambda v, k=kind: _step(v, k)["status"] == "done", f"измерение {kind}")
+
+            # Давление после «спешки» высокое — сервер назначает повтор и отпускает терминал.
+            await driver.post(f"/exams/{exam_id}/steps/blood_pressure/start")
+            await driver.wait_exam(
+                exam_id, lambda v: _step(v, "blood_pressure")["status"] == "repeat", "назначен повтор"
+            )
+            paused = await driver.wait_exam(exam_id, lambda v: v["state"] == "paused", "осмотр на паузе")
+            assert paused["device"]["serial"] == DEVICE_SERIAL
+            await until(lambda: _value(terminal.agent.exam is None), "терминал освободился")
+            await until(lambda: _value(terminal.agent.spool.pending() == []), "первый отрезок дослан")
+
+            # Возврат по QR того же терминала, когда откроется окно повтора.
+            await asyncio.sleep(2.1)
+            resumed = await driver.post(f"/exams/{exam_id}/resume", {"token": await terminal.pairing_token()})
+            assert resumed["state"] == "in_progress"
+            await driver.wait_exam(exam_id, lambda v: v["device_ready"], "терминал снова начал осмотр")
+            await driver.post(f"/exams/{exam_id}/steps/blood_pressure/start")
+            await driver.wait_exam(exam_id, lambda v: _step(v, "blood_pressure")["status"] == "done", "повтор измерен")
+            await driver.wait_exam(exam_id, lambda v: v["state"] == "awaiting_medic", "осмотр в очереди медика")
+            await until(lambda: _value(terminal.agent.spool.pending() == []), "второй отрезок дослан")
+
+            medic = await staff_headers(ahttp)
+            card = (await ahttp.post("/api/medic/queue/claim", headers=medic)).json()["exam"]
+            assert card["id"] == exam_id
+            videos = [m for m in card["media"] if m["kind"] == "video"]
+            assert len(videos) == 2, [m["kind"] for m in card["media"]]
+            assert "video_missing" not in {f["code"] for f in card["flags"]}
+            assert "bp_repeated" in {f["code"] for f in card["flags"]}
 
 
 async def test_agent_cancels_exam_and_frees_terminal(server, ahttp, tmp_path):  # noqa: ANN001

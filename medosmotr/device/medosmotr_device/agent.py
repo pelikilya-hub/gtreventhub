@@ -254,6 +254,8 @@ class Agent:
             self._run_step(exam_id, payload)
         elif kind == "finish_exam":
             await self._finish_exam(exam_id)
+        elif kind == "pause_exam":
+            await self._pause_exam(exam_id)
         elif kind == "cancel_exam":
             if self.exam is not None and self.exam.exam_id == exam_id:
                 await self._abort(CANCEL_MESSAGES.get(payload.get("reason", ""), "Осмотр отменён"))
@@ -434,6 +436,28 @@ class Agent:
             log.warning("не удалось сообщить о завершении: %s", exc)
         self._release(run)
         self.screen.toast("Осмотр передан медработнику. Решение придёт на ваш телефон", "info", 12)
+
+    async def _pause_exam(self, exam_id: str) -> None:
+        """Перерыв перед повторным измерением давления: дослать снятый отрезок и освободить терминал.
+
+        Сервер уже перевёл осмотр в паузу; о завершении не сообщаем — человек вернётся по QR, и
+        запись продолжится новым отрезком. Эти отрезки медработник видит как одно видео осмотра."""
+        run = self.exam
+        if run is None or run.exam_id != exam_id:
+            return
+        if run.step_task is not None:
+            await asyncio.gather(run.step_task, return_exceptions=True)
+        video: Path | None = None
+        try:
+            video = await self.camera.stop()
+        except Exception:  # noqa: BLE001
+            log.exception("не удалось остановить запись")
+        if video is not None:
+            self.spool.add(exam_id, "video", "video/mp4", video)
+        self._release(run)
+        self.screen.toast(
+            "Перерыв перед повторным измерением давления. Отдохните и вернитесь по QR на этом терминале", "info", 15
+        )
 
     async def _abort(self, message: str) -> None:
         run = self.exam

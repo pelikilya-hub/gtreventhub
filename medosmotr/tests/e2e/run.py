@@ -103,6 +103,8 @@ def main() -> int:
         # Перерыв перед повторным измерением давления: в жизни 5–10 минут, здесь — секунды.
         "MEDOSMOTR_BP_REPEAT_MIN_S": "8",
         "MEDOSMOTR_BP_REPEAT_MAX_S": "120",
+        # Освобождение терминала на время перерыва: осмотр уходит на паузу, вернуться можно по QR.
+        "MEDOSMOTR_RELEASE_TERMINAL_FOR_BP_REPEAT": "1",
     }
     python = sys.executable
     procs: list[subprocess.Popen] = []

@@ -349,6 +349,8 @@ function renderExam(view) {
     return;
   }
 
+  if (view.state === "paused") return renderPaused(view, head);
+
   if (view.state !== "in_progress") {
     const saving = view.state === "finishing";
     screen(
@@ -380,6 +382,56 @@ function renderExam(view) {
     ...head,
     h("div", { class: "steps" }, view.steps.map((step, index) => stepCard(step, index, step === current, view))),
     cancelButton(),
+  );
+}
+
+function renderPaused(view, head) {
+  // На паузе человек отходит от терминала — экран телефона может гаснуть.
+  wakeLock?.release?.();
+  const step = view.steps.find((s) => s.status === "repeat");
+  const hasToken = Boolean(state.pairToken);
+  const countdown = h("b", { class: "num" });
+  const hint = h("p", { class: "step-how" });
+  // state.busy и ошибки берёт на себя action(); здесь — только само действие.
+  const again = action("Продолжить измерение", "primary big block", async () => {
+    const resumed = await api(`/api/driver/exams/${view.id}/resume`, { method: "POST", body: { token: state.pairToken } });
+    sessionStorage.removeItem(PAIR_KEY);
+    state.pairToken = null;
+    keepAwake();
+    renderExam(resumed);
+  });
+  const refuse = action("Отказаться от повторного измерения", "ghost block", async () => {
+    if (!confirm("Без повторного измерения медработник будет решать по первому результату. Отказаться?")) return;
+    await post(`/steps/${step.kind}/skip-repeat`);
+  });
+  const tick = () => {
+    const wait = secondsLeft(view, step.repeat_in_s);
+    const left = secondsLeft(view, step.repeat_left_s);
+    again.disabled = wait > 0 || state.busy;
+    if (wait > 0) {
+      countdown.textContent = clock(wait);
+      hint.replaceChildren("Отдохните. Вернуться к измерению можно через ", countdown, ".");
+    } else if (hasToken) {
+      countdown.textContent = clock(left);
+      hint.replaceChildren("Можно продолжить. Сделайте это в течение ", countdown, " — иначе будет учтён первый результат.");
+    } else {
+      countdown.textContent = clock(left);
+      hint.replaceChildren("Подойдите к терминалу и отсканируйте QR-код. Осталось времени: ", countdown, ".");
+    }
+  };
+  tick();
+  repeatTimer = setInterval(tick, 1000);
+  screen(
+    ...head,
+    h("div", { class: "card stack" },
+      h("h2", null, "Перерыв перед повторным измерением"),
+      h("p", { class: "notice warn" }, "Давление или пульс вне нормы. По правилам осмотра его измеряют повторно после отдыха — от 5 до 10 минут."),
+      h("p", { class: "lead" }, "Терминал сейчас свободен: пока вы отдыхаете, им может воспользоваться другой работник. Посидите спокойно, не разговаривайте."),
+      hint,
+      hasToken && again,
+      !hasToken && h("p", { class: "muted" }, "Чтобы продолжить осмотр, вернитесь к терминалу и снова отсканируйте QR-код."),
+      refuse,
+    ),
   );
 }
 

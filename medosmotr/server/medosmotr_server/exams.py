@@ -173,6 +173,7 @@ def _require_state(exam: Exam, *states: str) -> None:
 
 _STATE_MESSAGES = {
     "in_progress": "Осмотр ещё не завершён",
+    "paused": "Осмотр на паузе: идёт перерыв перед повторным измерением давления",
     "finishing": "Осмотр уже передаётся медработнику",
     "awaiting_medic": "Осмотр уже ждёт решения медработника",
     "in_review": "Осмотр уже рассматривает медработник",
@@ -440,7 +441,7 @@ async def create_exam(ctx: Ctx, employee_id: int, token: str, kind: str) -> Exam
                 select(Exam)
                 .where(
                     Exam.employee_id == employee.id,
-                    Exam.state.in_(("in_progress", "finishing", "awaiting_medic", "in_review")),
+                    Exam.state.in_(("in_progress", "paused", "finishing", "awaiting_medic", "in_review")),
                 )
                 .with_for_update(key_share=True)
             )
@@ -449,8 +450,8 @@ async def create_exam(ctx: Ctx, employee_id: int, token: str, kind: str) -> Exam
         .all()
     )
     for other in open_exams:
-        if other.state == "in_progress":
-            # Человек начал заново — прошлый незавершённый осмотр закрываем.
+        if other.state in ("in_progress", "paused"):
+            # Человек начал заново — прошлый незавершённый осмотр (в том числе на паузе) закрываем.
             await cancel_exam(ctx, other, "superseded", actor=("employee", employee.id))
         else:
             raise DomainError("exam_pending", "Ваш предыдущий осмотр ещё на рассмотрении у медработника")
@@ -643,7 +644,7 @@ async def skip_repeat(ctx: Ctx, employee_id: int, exam_id: str, kind: str) -> Ex
     """Водитель отказался от повторного измерения — это та же «неявка на повторное исследование»."""
     exam = await load_exam(ctx, exam_id)
     _require_owner(exam, employee_id=employee_id)
-    _require_state(exam, "in_progress")
+    _require_state(exam, "in_progress", "paused")
     step = next((s for s in await _load_steps(ctx, exam.id) if s.kind == kind), None)
     if step is None or step.status != "repeat":
         raise DomainError("no_repeat", "Повторное измерение не назначено")
@@ -676,13 +677,8 @@ async def _repeat_missed(ctx: Ctx, exam: Exam, step: ExamStep, *, actor: tuple[s
     await _maybe_finish(ctx, exam)
 
 
-async def _maybe_finish(ctx: Ctx, exam: Exam) -> None:
-    """Все измерения сделаны и жалобы указаны — передаём осмотр дальше."""
-    if exam.state != "in_progress" or exam.complaints is None:
-        return
-    steps = await _load_steps(ctx, exam.id)
-    if not steps or any(s.status != "done" for s in steps):
-        return
+async def _evaluate_flags(ctx: Ctx, exam: Exam, steps: list[ExamStep]) -> list[dict[str, Any]]:
+    """Свести результаты измерений, жалобы и нормы в список замечаний для медработника."""
     employee = (await ctx.session.execute(select(Employee).where(Employee.id == exam.employee_id))).scalar_one()
     norms = rules.norms_for(employee.norms, ctx.settings)
     pressure = next((s for s in steps if s.kind == "blood_pressure"), None)
@@ -697,7 +693,7 @@ async def _maybe_finish(ctx: Ctx, exam: Exam) -> None:
                 )
             ).scalars()
         )
-    exam.flags = rules.evaluate(
+    return rules.evaluate(
         exam.results,
         exam.complaints,
         {s.kind: s.failures for s in steps},
@@ -705,11 +701,134 @@ async def _maybe_finish(ctx: Ctx, exam: Exam) -> None:
         bp_history=bp_history,
         bp_repeat_missed=bool(pressure is not None and pressure.repeat_missed),
     )
-    exam.state = "finishing"
+
+
+def _only_bp_repeat_pending(pending: list[ExamStep], now: datetime) -> bool:
+    """Остался единственный невыполненный шаг — ожидание повторного измерения давления,
+    и окно повтора ещё не открылось. Только в этом случае терминал можно отпустить."""
+    return (
+        len(pending) == 1
+        and pending[0].kind == "blood_pressure"
+        and pending[0].status == "repeat"
+        and pending[0].repeat_from is not None
+        and pending[0].repeat_from > now
+    )
+
+
+async def _video_present(ctx: Ctx, exam_id: str) -> bool:
+    count = await ctx.session.scalar(
+        select(func.count())
+        .select_from(Media)
+        .where(
+            Media.exam_id == exam_id,
+            Media.kind == "video",
+            Media.uploaded_at.is_not(None),
+            Media.deleted_at.is_(None),
+        )
+    )
+    return bool(count)
+
+
+async def _pause(ctx: Ctx, exam: Exam) -> None:
+    """Отпустить терминал на время перерыва перед повторным измерением давления.
+
+    Запись первого отрезка уже идёт на терминале; команда pause_exam велит ему
+    завершить и дослать этот отрезок и показать QR. Вернуться к повтору человек
+    сможет, снова отсканировав код того же терминала (resume)."""
+    exam.state = "paused"
+    exam.device_started_at = None  # терминал больше не ведёт этот осмотр
+    _enqueue(ctx, exam.device_id, "pause_exam", exam.id)
+    await audit(ctx, "system", None, "exam_paused", exam.id)
+    _bump(ctx, exam)
+
+
+async def _maybe_finish(ctx: Ctx, exam: Exam) -> None:
+    """Все измерения сделаны и жалобы указаны — передаём осмотр дальше.
+    Либо остался только перерыв перед повтором давления — отпускаем терминал."""
+    if exam.complaints is None or exam.state not in ("in_progress", "paused"):
+        return
+    steps = await _load_steps(ctx, exam.id)
+    if not steps:
+        return
+    pending = [s for s in steps if s.status != "done"]
+    if pending:
+        if (
+            exam.state == "in_progress"
+            and ctx.settings.release_terminal_for_bp_repeat
+            and _only_bp_repeat_pending(pending, utcnow())
+        ):
+            await _pause(ctx, exam)
+        return
+
+    exam.flags = await _evaluate_flags(ctx, exam, steps)
     exam.submitted_at = utcnow()
+    if exam.state == "paused":
+        # Терминал давно отпущен; запись сделана до перерыва — сразу к медработнику.
+        await audit(ctx, "system", None, "exam_submitted", exam.id, from_paused=True)
+        _to_queue(ctx, exam, video_missing=not await _video_present(ctx, exam.id))
+        return
+    exam.state = "finishing"
     _enqueue(ctx, exam.device_id, "finish_exam", exam.id)
     await audit(ctx, "system", None, "exam_submitted", exam.id)
     _bump(ctx, exam)
+
+
+async def resume(ctx: Ctx, employee_id: int, exam_id: str, token: str) -> Exam:
+    """Вернуться к повторному измерению давления: снова занять тот же свободный терминал."""
+    settings = ctx.settings
+    now = utcnow()
+    exam = await load_exam(ctx, exam_id)
+    _require_owner(exam, employee_id=employee_id)
+    _require_state(exam, "paused")
+
+    waiting = next(
+        (s for s in await _load_steps(ctx, exam.id) if s.kind == "blood_pressure" and s.status == "repeat"),
+        None,
+    )
+    # Окно повтора уже закрылось, а человек только сейчас вернулся: учитываем первый результат
+    # и отдаём осмотр медработнику — повторять поздно (пункт 12 Порядка).
+    if waiting is not None and waiting.repeat_until is not None and now > waiting.repeat_until:
+        await _repeat_missed(ctx, exam, waiting, actor=("employee", employee_id))
+        return exam
+    if waiting is not None and waiting.repeat_from is not None and now < waiting.repeat_from:
+        raise DomainError("repeat_too_early", "Ещё рано: дождитесь, когда можно измерить повторно")
+
+    device = (
+        await ctx.session.execute(select(Device).where(_pairing_match(token, now)).with_for_update(key_share=True))
+    ).scalar_one_or_none()
+    if device is None:
+        raise _pairing_expired()
+    if device.id != exam.device_id:
+        raise DomainError("wrong_terminal", "Вернитесь к тому терминалу, на котором начали осмотр")
+
+    blocked = blocked_reason(device, settings, now.date())
+    if blocked is not None:
+        raise DomainError(blocked["code"], f"Терминал не готов. {blocked['message']}")
+    offline_after = timedelta(seconds=settings.device_offline_after_s)
+    if device.last_seen_at is None or now - device.last_seen_at > offline_after:
+        raise DomainError("device_offline", "Терминал не на связи. Попробуйте через минуту")
+    busy = await ctx.session.scalar(
+        select(func.count()).select_from(Exam).where(Exam.device_id == device.id, Exam.state == "in_progress")
+    )
+    if busy:
+        raise DomainError("device_busy", "Терминал занят другим осмотром. Подождите и попробуйте снова")
+
+    _clear_pairing(device)  # код из QR одноразовый
+    employee = (await ctx.session.execute(select(Employee).where(Employee.id == exam.employee_id))).scalar_one()
+    exam.state = "in_progress"
+    exam.device_state = device_snapshot(device)
+    _enqueue(
+        ctx,
+        device.id,
+        "start_exam",
+        exam.id,
+        kind=exam.kind,
+        employee_name=short_name(employee.full_name),
+        steps=list(settings.step_order),
+    )
+    await audit(ctx, "employee", employee_id, "exam_resumed", exam.id, device=device.serial)
+    _bump(ctx, exam)
+    return exam
 
 
 def _to_queue(ctx: Ctx, exam: Exam, *, video_missing: bool) -> None:
@@ -1051,7 +1170,8 @@ async def watchdog_tick(ctx: Ctx) -> dict[str, int]:
                 select(Exam).where(Exam.id == exam_id).with_for_update(skip_locked=True, key_share=True)
             )
         ).scalar_one_or_none()
-        if exam is None or exam.state != "in_progress":
+        # Осмотр на паузе тоже ждёт повтора: закрытие окна разрешаем и для него.
+        if exam is None or exam.state not in ("in_progress", "paused"):
             continue
         # Шаги меняются только под блокировкой осмотра — перечитываем уже под ней.
         step = (

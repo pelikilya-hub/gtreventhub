@@ -24,6 +24,8 @@ const CORE = [
   "/stone/tv.js", "/stone/tv.css", "/stone/qr.js", "/stone/qr.css", "/stone/staff.js", "/stone/staff.css", "/stone/overrides.js", "/stone/sfx.js",
   // рендеры GTR над сгибом (герой 1–3, ТВ) и их размытые фоны (ТВ, пульт, QR, квиз)
   "/stone/img/gtr-store-1600.webp", "/stone/img/gtr-den-1600.webp", "/stone/img/gtr-lounge-1600.webp",
+  // живой фон главной: вентилятор (hero-live.js)
+  "/stone/hero-live.js", "/stone/img/gtr-store-fan-plate.webp", "/stone/img/gtr-store-fan-hub.webp",
   "/stone/img/gtr-store-bg.webp", "/stone/img/gtr-den-bg.webp", "/stone/img/gtr-lounge-bg.webp",
   // шрифты, на которые ссылается stone.css (кириллица и латиница): без них офлайн-меню падает на системный шрифт
   "/fonts/g/unbounded-cyrillic-13.woff2", "/fonts/g/unbounded-latin-15.woff2",

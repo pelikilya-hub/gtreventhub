@@ -1,0 +1,738 @@
+// Stone Shop by GTR — real-time WebGL joint roll (prototype).
+// Same public API as RollScene (roll.js): new RollScene3D(canvas, spec, {onPhase, onDone, inset}),
+// resize(), skip(), light(), doPuff(), destroy(); phases via onPhase; sound via emit("roll:cue", …).
+// No hands: objects animate themselves like a product video. Everything visual is a pure
+// function of the timeline t (so skip/seek work and frame drops never break the physics).
+import * as THREE from "./vendor/three.module.min.js";
+import { STRAINS, ADDONS, SIZES, PAPERS, WRAPS } from "/stone/data.js";
+import { emit } from "/stone/core.js";
+import { clamp, lerp, seg, smooth, easeInOut, easeOut, rng } from "./lib/util.js";
+import { walnutTexture, paperTextures, cardTexture, softSprite } from "./lib/textures.js";
+import { Flower, buildAtlas, samplePalette, flowerMaterial } from "./lib/flower.js";
+import { createPaper, deformPaper, PAPER_THK } from "./lib/paper.js";
+import { createCrutch, updateCrutch } from "./lib/crutch.js";
+import { buildGrinder, makeGrinderPose, GR } from "./lib/grinder.js";
+
+const CALM = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const strainById = (id) => STRAINS.find((s) => s.id === id);
+const photoCard = (st) => (st && st.photo ? st.photo : null);
+
+export function supportsWebGL2() {
+  try { const c = document.createElement("canvas"); return !!c.getContext("webgl2"); } catch { return false; }
+}
+
+// timeline (s) — mirrors the 2D scene's phase boundaries: grind <3.4, fill <5.6, addons <6.8, roll <10.6
+const TL = {
+  paper: [0.05, 0.95],
+  nug: [0.3, 1.1], close: [1.08, 1.32], grind: [1.36, 3.26], open: [3.3, 3.85],
+  cdrop: [1.25, 1.6], fold: [1.7, 2.55], croll: [2.6, 3.25],
+  lift: [3.42, 3.75], pour: [3.75, 5.45], pourEnd: 5.5, kief: [5.7, 6.35], exit: [6.35, 6.95],
+  taco: [6.8, 7.35], pinch: [7.35, 8.05], tuck: [8.05, 8.7], roll: [8.7, 9.95], seal: [9.95, 10.6],
+  lift2: [10.6, 11.2], pack: [11.2, 12.1], twist: [12.1, 12.8], lay: [12.8, 13.4], top: [13.4, 14.5],
+};
+const TAPS = [0.3, 0.52, 0.74];
+
+export class RollScene3D {
+  constructor(canvas, spec, { onPhase, onDone, inset, quality } = {}) {
+    this.c = canvas;
+    this.spec = spec;
+    this.inset = inset;
+    this.onPhase = onPhase || (() => {});
+    this.onDone = onDone || (() => {});
+    this.calm = CALM;
+    this.speed = CALM ? 1.8 : 1;
+    this.quality = quality ?? (CALM ? 0.6 : 1);
+    this.t = 0; this.time = 0; this.phase = ""; this.done = false;
+    this.lit = false; this.ignited = false; this.puff = 0; this.burn = 0; this.ashK = 0;
+    this.lightT = null; this.puffT = null;
+    this.hasTops = (spec.toppings || []).length > 0;
+    this.T = this.hasTops ? TL.top[1] + 0.1 : TL.lay[1];
+    this.ready = false; this.paused = false; this.frozen = null;
+    this.stats = { frames: 0, ms: 0, worst: 0, hist: [] };
+    this.buildRenderer();
+    this.buildStage();
+    this.resize();
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.loop);
+    this.onVis = () => {
+      if (document.hidden) { cancelAnimationFrame(this.raf); this.raf = 0; }
+      else if (!this.dead && !this.raf) { this.last = performance.now(); this.raf = requestAnimationFrame(this.loop); }
+    };
+    document.addEventListener("visibilitychange", this.onVis);
+    this.load().catch((e) => { console.error("roll3d load", e); this.fail = e; });
+  }
+
+  // ——— renderer, camera, lights, counter ———
+  buildRenderer() {
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas: this.c, antialias: true, powerPreference: "high-performance", stencil: false }));
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.05;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    r.setClearColor(0x0a0b0d, 1);
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x0a0b0d);
+    this.camera = new THREE.PerspectiveCamera(26, 1, 20, 4000);
+  }
+
+  buildEnv() {
+    // studio environment: warm softbox top-left, faint cool fill, thin red neon far behind
+    const env = new THREE.Scene();
+    env.background = new THREE.Color(0x050506);
+    const box = (w, h, color, k, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), side: THREE.DoubleSide }));
+      m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); return m;
+    };
+    box(5, 4, 0xffd9b0, 9, -5, 6, -6.5); // far enough back that its lacquer reflection sits behind the action, not under the UI
+    box(8, 2, 0x8fa3b8, 0.5, 9, 2.5, 4);
+    box(4, 4, 0xffe8cc, 0.8, 0, 9, 4);
+    const neon = new THREE.Mesh(new THREE.BoxGeometry(18, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2a1a).multiplyScalar(14) }));
+    neon.position.set(0, 6.4, -7.5); env.add(neon);
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    const rt = pm.fromScene(env, 0.035);
+    pm.dispose();
+    env.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    this.envRT = rt;
+    this.scene.environment = rt.texture;
+    this.scene.environmentIntensity = 0.42;
+  }
+
+  buildStage() {
+    const sp = this.spec, U = (this.U = { uTime: { value: 0 }, uKeyDir: { value: new THREE.Vector3(0, 1, 0) }, uGlint: { value: 1 }, uWet: { value: 0 }, uBurnU: { value: 1e3 }, uPileAO: { value: 0 }, uPileZ: { value: 0 }, uPileW: { value: new THREE.Vector2(6, 0.1) }, uPaperGlow: { value: 0.035 }, uKeyCol: { value: new THREE.Vector3(1, 0.86, 0.72) }, uRolled: { value: 0 } });
+    this.buildEnv();
+    // ——— joint geometry (mm) ———
+    const size = SIZES.find((s) => s.id === sp.size) || SIZES[2];
+    const paper = sp.method === "blunt" ? WRAPS.find((w) => w.id === sp.paper) || WRAPS[0] : PAPERS.find((p) => p.id === sp.paper) || PAPERS[0];
+    const L = size.len, Rr = size.r;
+    const cone = sp.method === "cone" || sp.method === "spliff";
+    const r1 = cone ? Rr * 1.18 : Rr;
+    const Lf = 18;
+    const J = (this.J = { L, Lf, paper, paperY: 0.3 });
+    // crutch first: its rolled radius decides the cone's narrow end
+    J.x0 = -L / 2;
+    const tmpCrutch = createCrutch(J, cardTexture());
+    const rc = tmpCrutch.rOuter + 0.05;
+    const rStart = cone ? rc + 0.12 : Math.max(rc + 0.12, Rr);
+    J.uMix0 = Lf + 0.3; J.uMix1 = L - 5.5; J.uTw0 = J.uMix1 - 3.2;
+    J.rho = (u) => (u <= Lf ? rc : u <= J.uMix0 ? lerp(rc, rStart, (u - Lf) / 0.3) : lerp(rStart, r1, Math.pow(clamp((u - J.uMix0) / (J.uMix1 - J.uMix0), 0, 1.15), 0.95)));
+    J.rhoPaper = (u) => J.rho(Math.min(u, J.uMix1 + 3)) + 0.06;
+    J.Wp = clamp(2 * Math.PI * (r1 + 0.1) * 1.24, 44, 60);
+    // near flap (crease → near edge) is the same everywhere: the paper stays a true rectangle;
+    // a cone's narrow end simply gets more turns of paper (as with a real hand-rolled cone)
+    const vtC = Math.min(J.Wp * 0.54, 2 * Math.PI * J.rhoPaper(J.uMix1) * 0.82);
+    J.vt = () => vtC;
+    // mean distance rolled (for core translation / rotation)
+    let D = 0, n = 0, rm = 0;
+    for (let u = 0; u <= L; u += 2) { D += J.Wp - J.vt(u); rm += J.rhoPaper(u); n++; }
+    J.D = D / n; J.rhoMean = rm / n;
+    // ——— layout (portrait: grinder above the paper; landscape: to the left) ———
+    const r = this.c.getBoundingClientRect();
+    const portrait = (this.portrait = r.height >= r.width * 0.95);
+    J.zAxis = portrait ? 4 : 2;
+    const gz = J.zAxis - (J.Wp - J.vt(0)) - GR.R - 9;
+    this.layout = portrait
+      ? { g: [6, gz], lidExit: [-90, -60], exitTo: [10, gz - 90], box: [-60, 60, gz - GR.R - 6, J.zAxis + J.vt(L) + 2] }
+      : { g: [-L / 2 - GR.R - 16, J.zAxis - 22], lidExit: [-110, -40], exitTo: [-140, -60], box: [-L / 2 - 2 * GR.R - 22, 62, J.zAxis - 70, J.zAxis + J.vt(L) + 2] };
+    // ——— sweep along the crease: slower at the far end → cone-shaped pile ———
+    const cdf = [], NS = 200;
+    let acc = 0;
+    for (let i = 0; i <= NS; i++) { const u = lerp(J.uMix0, J.uMix1, i / NS); acc += J.rho(u) ** 2; cdf.push(acc); }
+    const uOfTau = (tau) => {
+      const target = tau * acc;
+      let i = 0; while (i < NS && cdf[i] < target) i++;
+      return lerp(J.uMix0, J.uMix1, i / NS);
+    };
+    this.layout.uOfTau = uOfTau;
+    this.layout.x0 = J.x0; this.layout.zAxis = J.zAxis;
+    this.layout.kief = (sp.addons || []).includes("kief");
+    this.layout.kiefU = [J.uMix0 + 6, J.uMix1 - 5];
+    // ——— lights ———
+    const key = (this.key = new THREE.SpotLight(0xffe0c2, 5.6, 0, 0.33, 1.0, 0));
+    key.position.set(-210, 380, -170);
+    if (!portrait) key.angle = 0.38; // wide frames: a larger pool so its edge stays out of shot
+    key.castShadow = true;
+    key.shadow.mapSize.set(this.quality < 0.8 ? 1024 : 2048, this.quality < 0.8 ? 1024 : 2048);
+    key.shadow.camera.near = 250; key.shadow.camera.far = 800;
+    key.shadow.bias = -0.00012; key.shadow.normalBias = 0.04; key.shadow.radius = 3.2;
+    key.target.position.set(0, 0, J.zAxis - 10);
+    this.scene.add(key, key.target);
+    // soft fill from the camera side so faces turned away from the key (taco walls) still read
+    const fillS = (this.fillS = new THREE.SpotLight(0xf2ebe2, 0.85, 0, 0.3, 1.0, 0));
+    fillS.position.set(230, 260, 420);
+    fillS.target.position.set(0, 0, J.zAxis);
+    this.scene.add(fillS, fillS.target);
+    const rim = new THREE.DirectionalLight(0xff3b2a, 0.5);
+    rim.position.set(60, 90, -300);
+    this.scene.add(rim);
+    const fill = new THREE.HemisphereLight(0x8a96a6, 0x1a120c, 0.12);
+    this.scene.add(fill);
+    // ——— counter: dark walnut with lacquer ———
+    const wal = walnutTexture();
+    wal.repeat.set(3, 6);
+    const cm = new THREE.MeshPhysicalMaterial({ map: wal, bumpMap: wal, bumpScale: 0.35, roughness: 0.64, metalness: 0, clearcoat: 0.3, clearcoatRoughness: 0.42, envMapIntensity: 0.6 });
+    cm.onBeforeCompile = (sh) => {
+      sh.uniforms.uFocus = { value: new THREE.Vector3(0, 0, J.zAxis - 10) };
+      sh.uniforms.uVig = { value: new THREE.Vector2(105, 0.2) };
+      this.counterShader = sh;
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vW;").replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      // cheap depth-of-field: texture LOD bias grows with distance from the focus plane
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vW; uniform vec3 uFocus; uniform vec2 uVig;\nfloat dofBias(){ return clamp((length(vW.xz - uFocus.xz) - 70.0) / 45.0, 0.0, 3.5); }")
+        // low-key falloff away from the action (also tames the lacquer's env reflection near the UI)
+        .replace("#include <opaque_fragment>", "{ vec2 dd = (vW.xz - uFocus.xz) / vec2(uVig.x * 1.3, uVig.x * (vW.z > uFocus.z ? 0.72 : 1.0)); outgoingLight *= mix(uVig.y, 1.0, exp(-dot(dd, dd))); }\n#include <opaque_fragment>")
+        .replace("#include <map_fragment>", "#ifdef USE_MAP\n vec4 sampledDiffuseColor = texture2D( map, vMapUv, dofBias() );\n diffuseColor *= sampledDiffuseColor;\n#endif");
+    };
+    const counter = (this.counter = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), cm));
+    counter.rotation.x = -Math.PI / 2;
+    counter.receiveShadow = true;
+    this.scene.add(counter);
+    this.scene.fog = new THREE.Fog(0x0a0b0d, 400, 900);
+    // ——— joint root: paper, crutch, flower, pen, ember live here ———
+    const root = (this.root = new THREE.Group());
+    root.matrixAutoUpdate = false;
+    this.scene.add(root);
+    const pm = paperTextures(paper, J.Wp, J.vt(0));
+    this.paper = createPaper(J, pm, U);
+    root.add(this.paper.mesh);
+    this.crutch = tmpCrutch;
+    this.hasCrutch = sp.filter === "crutch" || sp.filter === "spiral";
+    if (this.hasCrutch) root.add(this.crutch.mesh);
+    // grinder
+    this.grinder = buildGrinder(2.4);
+    this.scene.add(this.grinder.group);
+    this.gpose = makeGrinderPose(this.layout, TL);
+    this.gpose.body(0, this.gpose.Mb);
+    // pen
+    this.pen = this.buildPen();
+    root.add(this.pen);
+    this.pen.visible = false;
+    this.buildEmber();
+    this.U.uPileZ.value = J.zAxis;
+    const w0 = J.rho(J.uMix0) * 1.9, w1 = J.rho(J.uMix1) * 1.9;
+    this.U.uPileW.value.set(w0 - (w1 - w0) / (J.uMix1 - J.uMix0) * J.uMix0, (w1 - w0) / (J.uMix1 - J.uMix0));
+    // initial state
+    this.update(0, 0);
+  }
+
+  buildPen() {
+    const g = new THREE.Group();
+    const prof = [[0, 0], [3.2, 0], [3.7, 0.25], [3.95, 0.8], [4.0, 1.6], [4.0, 118], [3.4, 128], [1.2, 134], [0.4, 135], [0, 135]].map(([r, y]) => new THREE.Vector2(r, y));
+    const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), new THREE.MeshPhysicalMaterial({ color: 0x0b0b0d, roughness: 0.3, metalness: 0.1, clearcoat: 0.7, clearcoatRoughness: 0.2 }));
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(4.08, 4.08, 2.2, 48, 1, true), new THREE.MeshStandardMaterial({ color: 0xc9ccd1, metalness: 1, roughness: 0.25 }));
+    ring.position.y = 9;
+    body.castShadow = true; ring.castShadow = true;
+    g.add(body, ring);
+    g.rotation.z = -Math.PI / 2; // lathe +Y → +X
+    return g;
+  }
+
+  buildEmber() {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uTime: this.U.uTime, uHeat: { value: 0 } },
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+      fragmentShader: `varying vec2 vUv; uniform float uTime, uHeat;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+        float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+        void main(){
+          vec2 p = vUv * 2.0 - 1.0; float r = length(p);
+          if (r > 1.0) discard;
+          float k = n(p * 5.0 + uTime * 0.7) * 0.6 + n(p * 11.0 - uTime * 1.3) * 0.4;
+          float cracks = smoothstep(0.35, 0.75, k);
+          float edge = smoothstep(1.0, 0.75, r);
+          vec3 ash = vec3(0.23, 0.22, 0.21);
+          vec3 hot = mix(vec3(0.75, 0.08, 0.02), vec3(1.0, 0.55, 0.12), cracks);
+          float glow = uHeat * (0.45 + 0.55 * cracks) * (0.85 + 0.15 * sin(uTime * 17.0 + k * 9.0));
+          vec3 col = mix(ash * (0.6 + k * 0.6), hot * (0.8 + glow * 1.6), clamp(glow * edge * 1.2, 0.0, 1.0));
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+      side: THREE.DoubleSide,
+    });
+    const disc = (this.ember = new THREE.Mesh(new THREE.CircleGeometry(1, 40), mat));
+    disc.rotation.y = Math.PI / 2;
+    disc.visible = false;
+    this.root.add(disc);
+    const glow = (this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softSprite(), color: 0xff6a1e, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })));
+    glow.scale.set(16, 16, 1);
+    this.scene.add(glow);
+    const flame = (this.flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: softSprite(), color: 0xffb347, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })));
+    this.scene.add(flame);
+    const pl = (this.emberLight = new THREE.PointLight(0xff6a24, 0, 90, 0));
+    this.scene.add(pl);
+    // thin smoke: soft points simulated on the CPU
+    const N = (this.smokeN = CALM ? 40 : 90);
+    const g = new THREE.BufferGeometry();
+    this.smokeP = new Float32Array(N * 3); this.smokeA = new Float32Array(N); this.smokeS = new Float32Array(N);
+    this.smokeV = new Float32Array(N * 4); this.smokeLife = new Float32Array(N).fill(-1);
+    g.setAttribute("position", new THREE.BufferAttribute(this.smokeP, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("aA", new THREE.BufferAttribute(this.smokeA, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("aS", new THREE.BufferAttribute(this.smokeS, 1).setUsage(THREE.DynamicDrawUsage));
+    const sm = new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: softSprite() }, uScale: { value: 400 } },
+      vertexShader: "attribute float aA; attribute float aS; varying float vA; uniform float uScale; void main(){ vA = aA; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = aS * uScale / -mv.z; gl_Position = projectionMatrix * mv; }",
+      fragmentShader: "uniform sampler2D uMap; varying float vA; void main(){ float a = texture2D(uMap, gl_PointCoord).a * vA; if (a < 0.003) discard; gl_FragColor = vec4(vec3(0.74, 0.76, 0.8) * a, a); }",
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    });
+    this.smokeMat = sm;
+    const pts = (this.smoke = new THREE.Points(g, sm));
+    pts.frustumCulled = false;
+    this.scene.add(pts);
+  }
+
+  // ——— async assets: photo atlas, nugs, flower particles ———
+  async load() {
+    const sp = this.spec;
+    const total = sp.strains.reduce((a, s) => a + s.g, 0) || 1;
+    const entries = sp.strains.map((s) => ({ st: strainById(s.id), w: s.g / total })).filter((e) => e.st);
+    if (!entries.length) entries.push({ st: STRAINS[3], w: 1 });
+    const atlasP = buildAtlas(entries.map((e) => ({ st: e.st, url: photoCard(e.st) })));
+    const kiefP = (sp.addons || []).includes("kief") ? samplePalette("/stone/img/kief-card.webp") : Promise.resolve(null);
+    const timeout = new Promise((res) => setTimeout(() => res("timeout"), 4000));
+    let atlas = await Promise.race([atlasP, timeout]);
+    if (atlas === "timeout") atlas = await buildAtlas(entries.map((e) => ({ st: e.st, url: null })));
+    const kiefPal = await kiefP;
+    if (this.dead) { atlas.tex.dispose(); return; }
+    this.atlas = atlas;
+    this.flowerMat = flowerMaterial(atlas.tex, this.U);
+    this.plainMat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, envMapIntensity: 0.7 });
+    const J = this.J;
+    this.flower = new Flower(J, { quality: this.quality, strains: entries, kief: (sp.addons || []).includes("kief"), kiefPal, atlas, material: this.flowerMat, plainMaterial: this.plainMat });
+    const tmp = new THREE.Vector3();
+    this.flower.schedule({
+      pour: TL.pour, kief: TL.kief, gravity: 2600,
+      spoutLocal: [this.gpose.spoutLocal.x, 0, this.gpose.spoutLocal.z],
+      chamberY: GR.floorY + 0.4,
+      uOfTau: this.layout.uOfTau,
+      spoutAt: (t, out) => this.gpose.spoutAt(t, out),
+    });
+    for (const m of this.flower.meshes) this.root.add(m);
+    // nugs: whole buds (photo-textured clusters) dropped into the open grinder
+    const nugMats = entries.map((e, i) => {
+      const m = this.flowerMat.clone();
+      m.onBeforeCompile = this.flowerMat.onBeforeCompile;
+      m.customProgramCacheKey = this.flowerMat.customProgramCacheKey;
+      return m;
+    });
+    const nugGeo = this.flower.geos.chunk.clone();
+    const tiles = new Float32Array(1);
+    nugGeo.setAttribute("aTile", new THREE.InstancedBufferAttribute(tiles, 1));
+    const Rn = rng(31);
+    const nN = clamp(Math.round(total * 2.5), 2, 4);
+    this.nugs = new THREE.InstancedMesh(nugGeo, this.flowerMat, nN);
+    const tl = new Float32Array(nN);
+    for (let i = 0; i < nN; i++) { const e = i % entries.length; tl[i] = atlas.lists[e][Math.floor(Rn() * atlas.lists[e].length)]; }
+    nugGeo.setAttribute("aTile", new THREE.InstancedBufferAttribute(tl, 1));
+    this.nugs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nN * 3).fill(0.95), 3);
+    this.nugData = [];
+    for (let i = 0; i < nN; i++) this.nugData.push({ s: 12 + Rn() * 5, dx: (Rn() - 0.5) * 20, dz: (Rn() - 0.5) * 16, rx: Rn() * 6, ry: Rn() * 6, land: TL.nug[0] + 0.25 + i * ((TL.nug[1] - TL.nug[0] - 0.3) / Math.max(1, nN - 1)) });
+    this.nugs.castShadow = true; this.nugs.receiveShadow = true; this.nugs.frustumCulled = false;
+    this.scene.add(this.nugs);
+    nugMats.forEach((m) => m.dispose());
+    this.buildCues();
+    this.ready = true;
+    this.readyAt = performance.now();
+    // compile shaders before the first animated frame (avoids a hitch mid-roll)
+    try { this.renderer.compile(this.scene, this.camera); } catch {}
+    if (this.skipReq) this.skip();
+  }
+
+  buildCues() {
+    const sp = this.spec, C = [], v = this.speed;
+    const at = (time, name, data) => C.push([time, name, data]);
+    at(0.12, "paper");
+    for (const nd of this.nugData) at(nd.land, "drop");
+    at(1.3, "lid");
+    for (let x = 1.36; x < 3.26; x += 0.085) at(x, "crunch", { k: 1 - ((x - 1.3) / 2) * 0.6 });
+    at(3.3, "lidOpen");
+    if (this.hasCrutch) {
+      for (let k = 0; k < 4; k++) at(TL.fold[0] + (TL.fold[1] - TL.fold[0]) * (k * 0.2125 + 0.2), "fold");
+      at(TL.croll[0], "rustle", { dur: 0.55 / v, k: 0.45 });
+    }
+    at(TL.pour[0], "pour", { dur: (TL.pour[1] - TL.pour[0] + 0.3) / v }); at(TL.pourEnd + 0.2, "pourEnd");
+    if ((sp.addons || []).length) at(TL.kief[0], "sprinkle", { dur: (TL.kief[1] - TL.kief[0]) / v });
+    at(TL.taco[0], "rustle", { dur: 0.55 / v, k: 0.45 });
+    at(TL.pinch[0], "rustle", { dur: 0.7 / v, k: 0.6 });
+    at(TL.tuck[0], "rustle", { dur: 0.65 / v, k: 0.8 });
+    at(TL.roll[0], "rustle", { dur: 1.25 / v, k: 1 });
+    at(TL.seal[0], "lick"); at(10.45, "seal"); at(TL.lift2[0] + 0.02, "lift");
+    TAPS.forEach((u) => at(TL.pack[0] + (TL.pack[1] - TL.pack[0]) * u, "tap"));
+    at(TL.twist[0], "twist", { dur: (TL.twist[1] - TL.twist[0]) / v });
+    if (this.hasTops) at(TL.top[0] + 0.05, "sparkle");
+    at(this.T, "done");
+    C.sort((a, b) => a[0] - b[0]);
+    this.cues = C; this.cueI = 0;
+  }
+
+  cue(name, data) { emit("roll:cue", { name, scene: this, ...(data || {}) }); }
+  setPhase(p) { if (p !== this.phase) { this.phase = p; this.onPhase(p); } }
+
+  // ——— public API ———
+  resize() {
+    const dpr = this.dprCap || Math.min(2, window.devicePixelRatio || 1);
+    const r = this.c.getBoundingClientRect();
+    this.W = Math.max(1, r.width); this.H = Math.max(1, r.height);
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(this.W, this.H, false);
+    this.fitCamera();
+    if (this.smokeMat) this.smokeMat.uniforms.uScale.value = (this.H * dpr * this.camera.projectionMatrix.elements[5]) / 2;
+  }
+  draw() { this.render(); }
+  skip() {
+    if (this.done) return;
+    if (!this.ready) { this.skipReq = true; return; }
+    this.t = this.T - 0.01;
+    while (this.cueI < this.cues.length && this.cues[this.cueI][0] <= this.t) this.cueI++;
+    this.cue("skip");
+  }
+  light() {
+    if (this.lit) return;
+    this.lit = true; this.lightT = 0;
+    this.cue("light");
+  }
+  doPuff() {
+    if (!this.lit) this.light();
+    if (this.lightT != null && this.lightT < 0.84) this.lightT = 0.84;
+    if (this.puffT == null || this.puffT > 1.3) { this.puffT = 0; this.cue("puff", { dur: 1.1 }); }
+  }
+  canFlick() { return false; }
+  flickAsh() { return false; }
+  destroy() {
+    this.dead = true;
+    cancelAnimationFrame(this.raf);
+    document.removeEventListener("visibilitychange", this.onVis);
+    this.cue("stop");
+    this.scene.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); });
+    });
+    this.flower?.dispose();
+    this.atlas?.tex.dispose();
+    this.envRT?.dispose();
+    this.renderer.dispose();
+  }
+  // test hook: freeze the timeline at t (screenshots)
+  seek(t) { this.frozen = t; if (this.ready) { this.t = t; while (this.cueI < this.cues.length && this.cues[this.cueI][0] <= t) this.cueI++; } }
+
+  // ——— camera: static 3/4 view; fit the action box into the calm central band ———
+  fitCamera() {
+    const cam = this.camera, W = this.W, H = this.H;
+    const portrait = H >= W * 0.95;
+    cam.fov = portrait ? 24 : 22;
+    cam.aspect = W / H;
+    cam.clearViewOffset();
+    cam.updateProjectionMatrix();
+    const [x0, x1, z0, z1] = this.layout.box;
+    const el = (61 * Math.PI) / 180, az = (-9 * Math.PI) / 180;
+    const tgt = new THREE.Vector3((x0 + x1) / 2, 6, (z0 + z1) / 2);
+    const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    const top = clamp(this.inset ? +this.inset() || 0 : H * 0.15, H * 0.08, H * 0.4) + H * 0.02;
+    const bot = H * 0.8 - H * 0.01;
+    const availH = ((bot - top) / H) * 2, availW = 2 * 0.94;
+    const corners = [];
+    for (const x of [x0, x1]) for (const z of [z0, z1]) for (const y of [0, portrait ? 34 : 40]) corners.push(new THREE.Vector3(x, y, z));
+    const v = new THREE.Vector3();
+    const measure = (d) => {
+      cam.position.copy(tgt).addScaledVector(dir, d);
+      cam.lookAt(tgt);
+      cam.updateMatrixWorld();
+      let a = Infinity, b = -Infinity, c = Infinity, e = -Infinity;
+      for (const p of corners) { v.copy(p).project(cam); a = Math.min(a, v.x); b = Math.max(b, v.x); c = Math.min(c, v.y); e = Math.max(e, v.y); }
+      return [a, b, c, e];
+    };
+    // debug/test hook: explicit camera (pos x,y,z, target x,y,z, fov) — used for close-up checks
+    const ov = typeof window !== "undefined" && window.__camOverride;
+    if (ov) {
+      cam.fov = ov[6] || 20; cam.position.set(ov[0], ov[1], ov[2]); cam.lookAt(ov[3], ov[4], ov[5]);
+      cam.near = 5; cam.far = 3000; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      this.camDist = cam.position.distanceTo(tgt); this.scene.fog.near = 2000; this.scene.fog.far = 4000;
+      return;
+    }
+    let lo = 50, hi = 5000;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2, [a, b, c, e] = measure(mid);
+      if (b - a <= availW && e - c <= availH) hi = mid; else lo = mid;
+    }
+    const [a, b, c, e] = measure(hi);
+    this.camDist = hi;
+    // lens shift so the action band sits between the title and the result panel
+    const wantY = 1 - ((top + bot) / H), haveY = (c + e) / 2, haveX = (a + b) / 2;
+    cam.setViewOffset(W, H, (haveX * W) / 2, ((wantY - haveY) * -H) / 2 * -1, W, H);
+    cam.near = Math.max(10, hi * 0.3); cam.far = hi * 4;
+    cam.updateProjectionMatrix();
+    this.scene.fog.near = hi * 1.15; this.scene.fog.far = hi * 2.4;
+  }
+
+  // test hook: deterministic stepping for frame-by-frame video capture (loop only re-renders)
+  step(dt) {
+    if (!this.ready) return;
+    this.manual = true;
+    if (!this.done) {
+      this.t = Math.min(this.T, this.t + dt);
+      while (this.cueI < this.cues.length && this.cues[this.cueI][0] <= this.t) { const [, n, d] = this.cues[this.cueI++]; this.cue(n, d); }
+      if (this.t >= this.T) { this.done = true; this.setPhase("done"); this.onDone(); }
+    }
+    this.time += dt;
+    this.update(this.t, dt);
+    this.render();
+  }
+
+  // ——— frame loop ———
+  loop = (now) => {
+    if (this.dead) return;
+    if (this.manual) { this.last = now; this.raf = requestAnimationFrame(this.loop); return; } // step() renders
+    const raw = now - this.last;
+    const dt = Math.min(0.05, raw / 1000);
+    this.last = now;
+    const t0 = performance.now();
+    if (this.ready && !this.done) {
+      if (this.frozen != null) this.t = this.frozen;
+      else this.t = Math.min(this.T, this.t + dt * this.speed);
+      while (this.cueI < this.cues.length && this.cues[this.cueI][0] <= this.t) { const [, n, d] = this.cues[this.cueI++]; this.cue(n, d); }
+      if (this.t >= this.T && this.frozen == null) { this.done = true; this.setPhase("done"); this.onDone(); }
+    }
+    this.time += dt;
+    this.update(this.ready ? this.t : 0, dt);
+    const t1 = performance.now();
+    this.render();
+    const t2 = performance.now(), ms = t2 - t0;
+    const s = this.stats; s.frames++; s.ms += ms; s.worst = Math.max(s.worst, ms);
+    s.up = (s.up || 0) + (t1 - t0); s.rd = (s.rd || 0) + (t2 - t1); s.upWorst = Math.max(s.upWorst || 0, t1 - t0);
+    if (s.hist.length < 4000) s.hist.push(raw);
+    this.raf = requestAnimationFrame(this.loop);
+  };
+
+  render() {
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  // ——— the choreography: everything is a function of t ———
+  update(t, dt) {
+    const J = this.J, U = this.U, sp = this.spec;
+    U.uTime.value = this.time;
+    // phases (same names/boundaries as the 2D scene)
+    if (this.ready) {
+      if (t < 3.4) this.setPhase("grind");
+      else if (t < 5.6) this.setPhase("fill");
+      else if (t < 6.8) this.setPhase("addons");
+      else if (t < TL.lift2[0]) this.setPhase("roll");
+      else if (t >= this.T) this.setPhase("done");
+      else if (t < TL.lay[1] || !this.hasTops) this.setPhase("twist");
+      else this.setPhase("toppings");
+    }
+    // scene fade-in: light ramps up
+    const fade = this.ready ? clamp((performance.now() - this.readyAt) / 450, 0, 1) : 0;
+    this.key.intensity = 5.2 * (this.done ? 1 : lerp(0.15, 1, easeOut(Math.max(fade, t > 0.6 ? 1 : 0))));
+    // ——— grinder ———
+    const gp = this.gpose, G = this.grinder;
+    gp.body(t, G.body.matrix); G.body.matrixAutoUpdate = false; G.body.matrixWorldNeedsUpdate = true;
+    gp.lid(t, G.lid.matrix); G.lid.matrixAutoUpdate = false; G.lid.matrixWorldNeedsUpdate = true;
+    G.group.visible = t < TL.exit[1] + 0.05;
+    G.lid.visible = t < TL.open[1];
+    // nugs fall into the open chamber, hidden once the lid is shut
+    if (this.nugs) {
+      const M = G.body.matrix.elements, arr = this.nugs.instanceMatrix.array;
+      const q = this._q || (this._q = new THREE.Quaternion()), e = this._e || (this._e = new THREE.Euler());
+      for (let i = 0; i < this.nugData.length; i++) {
+        const n = this.nugData[i];
+        const fallT = 0.32, k = clamp((t - (n.land - fallT)) / fallT, 0, 1);
+        const lx = n.dx, lz = n.dz, ly = GR.floorY + n.s * 0.42 + (1 - k * k) * 70;
+        const wx = M[0] * lx + M[4] * ly + M[8] * lz + M[12], wy = M[1] * lx + M[5] * ly + M[9] * lz + M[13], wz = M[2] * lx + M[6] * ly + M[10] * lz + M[14];
+        e.set(n.rx + (1 - k) * 2, n.ry + (1 - k) * 3, 0); q.setFromEuler(e);
+        const s = t < TL.close[1] && t > n.land - fallT ? n.s : 0;
+        const te = this._nm || (this._nm = new THREE.Matrix4()), tp = this._np || (this._np = new THREE.Vector3()), ts = this._ns || (this._ns = new THREE.Vector3());
+        te.compose(tp.set(wx, wy, wz), q, ts.set(s, s * 0.85, s));
+        te.toArray(arr, i * 16);
+      }
+      this.nugs.instanceMatrix.needsUpdate = true;
+    }
+    // ——— paper ———
+    const pd = seg(t, TL.paper[0], TL.paper[1]);
+    const taco = smooth(seg(t, TL.taco[0], TL.taco[1]));
+    const pinch = seg(t, TL.pinch[0], TL.pinch[1]);
+    const tuck = smooth(seg(t, TL.tuck[0], TL.tuck[1]));
+    const rollK = seg(t, TL.roll[0], TL.roll[1]);
+    const sealK = seg(t, TL.seal[0], TL.seal[1]);
+    // open U while the mix settles (groove visible), closing to a tight U during the pinch-roll
+    const phiMax = 1.24 * taco + 0.54 * smooth(seg(t, TL.pinch[0], TL.pinch[0] + 0.45));
+    const beta = 0.38 * Math.sin(pinch * Math.PI * 4) * Math.sin(pinch * Math.PI) ;
+    let rollP = easeInOut(rollK);
+    if (rollK > 0 && rollK < 1) rollP = clamp(rollP + 0.025 * Math.sin(rollK * Math.PI * 6) * Math.sin(rollK * Math.PI), 0, 1);
+    // final seal: a tiny extra press-roll back and forth
+    const sealWig = sealK > 0.35 && sealK < 1 ? 0.06 * Math.sin((sealK - 0.35) / 0.65 * Math.PI * 2) : 0;
+    const zc = J.zAxis - J.D * rollP;
+    const alpha = (J.D * rollP) / J.rhoMean + sealWig;
+    const ps = {
+      dropY: 24 * (1 - easeOut(pd)) * (pd < 1 ? 1 : 0), wob: pd < 1 ? 0.9 * (1 - pd) : 0, time: this.time,
+      phiN: phiMax, phiF: phiMax * (1 - smooth(seg(t, TL.tuck[0], TL.tuck[1] - 0.1))),
+      beta, tuck, rollP, zc, twist: smooth(seg(t, TL.twist[0], TL.twist[1])), flat: lerp(1, 0.35, taco),
+    };
+    deformPaper(this.paper, J, ps);
+    this.paper.mesh.visible = t >= TL.paper[0];
+    U.uWet.value = smooth(seg(t, TL.seal[0], TL.seal[0] + 0.3)) * (1 - 0.6 * smooth(seg(t, TL.twist[0], TL.lay[1])));
+    U.uPileAO.value = smooth(seg(t, TL.pour[0], TL.pour[1])) * (1 - taco);
+    U.uRolled.value = smooth(seg(t, TL.tuck[0], TL.roll[1]));
+    // flat sheet on dark wood reads see-through; once rolled the layers stack up
+    this.paper.mesh.material.opacity = lerp(1 - J.paper.see * 0.5, 0.97, U.uRolled.value);
+    // ——— crutch ———
+    if (this.hasCrutch) {
+      const cd = seg(t, TL.cdrop[0], TL.cdrop[1]);
+      this.crutch.mesh.visible = t >= TL.cdrop[0];
+      const coreRot = beta + alpha;
+      if (t < TL.taco[0]) updateCrutch(this.crutch, J, { mode: "build", fold: seg(t, TL.fold[0], TL.fold[1]), roll: easeInOut(seg(t, TL.croll[0], TL.croll[1])), drop: 0.45 + 22 * (1 - easeOut(cd)), zAxis: J.zAxis });
+      else updateCrutch(this.crutch, J, { mode: "core", cy: J.rho(1) + 0.02, cz: zc, rot: coreRot, lift: 0 });
+    }
+    // ——— flower ———
+    if (this.flower) {
+      const squeeze = smooth(seg(t, TL.taco[0] - 0.05, TL.pinch[0] + 0.45));
+      let taps = 0;
+      const tp = seg(t, TL.pack[0], TL.pack[1]);
+      for (const u of TAPS) taps += smooth((tp - u + 0.04) / 0.08);
+      this.flower.update({
+        t, grinderM: G.body.matrix.elements, showChamber: t > TL.open[0] + 0.05,
+        squeeze, phi: phiMax, beta, alpha, zc, packDu: 1.15 * taps, compress: 0.86, coreLift: 0.0,
+      });
+    }
+    // ——— lift, pack, twist, lay down (joint root) ———
+    this.updateRoot(t);
+    // ——— pen ———
+    const tp = seg(t, TL.pack[0], TL.pack[1]);
+    this.pen.visible = tp > 0 && tp < 1;
+    if (this.pen.visible) {
+      let u = J.L + 4;
+      const inK = easeOut(seg(tp, 0, 0.22)), outK = easeInOut(seg(tp, 0.82, 1));
+      u = lerp(J.L + 150, J.L + 6, inK);
+      let dip = 0;
+      TAPS.forEach((tu, i) => { const d = (tp - tu) / 0.07; if (d > -1 && d < 1) dip = Math.max(dip, (1 - Math.abs(d)) * (1 - Math.abs(d))); });
+      const depth = J.uMix1 - 1.15 * (TAPS.filter((x) => tp > x).length + 0.6) ;
+      u = lerp(u, depth, dip);
+      u = lerp(u, J.L + 160, outK);
+      this.pen.position.set(J.x0 + u, J.rho(J.uMix1) + 0.1, J.zAxis - J.D);
+    }
+    // ——— lighter flame, ember, smoke ———
+    this.updateFire(t, dt);
+    // key light direction in view space for trichome glints
+    {
+      const v = U.uKeyDir.value.copy(this.key.position).sub(this.key.target.position).normalize();
+      v.transformDirection(this.camera.matrixWorldInverse);
+      U.uKeyCol.value.set(1, 0.88, 0.76).multiplyScalar(this.key.intensity);
+    }
+  }
+
+  updateRoot(t) {
+    const J = this.J, M = this.root.matrix;
+    const l2 = seg(t, TL.lift2[0], TL.lift2[1]);
+    if (l2 <= 0) { M.identity(); this.root.matrixWorldNeedsUpdate = true; this.rootK = 0; return; }
+    const zc = J.zAxis - J.D;
+    const piv = (this._piv || (this._piv = new THREE.Vector3())).set(J.x0 + J.L / 2, J.rho(J.L / 2), zc);
+    const C0 = (this._c0 || (this._c0 = new THREE.Vector3())).set(J.x0, J.rho(0), zc);
+    const axis = (this._ax || (this._ax = new THREE.Vector3())).set(J.L, J.rho(J.L) - J.rho(0), 0).normalize();
+    const kL = easeInOut(l2);
+    const tw = seg(t, TL.twist[0], TL.twist[1]);
+    const lay = easeInOut(seg(t, TL.lay[0], TL.lay[1]));
+    const tp = seg(t, TL.pack[0], TL.pack[1]);
+    let pulse = 0;
+    for (const u of TAPS) { const d = (tp - u) / 0.06; if (d > -1 && d < 1) pulse = Math.max(pulse, 1 - Math.abs(d)); }
+    // seam reveal: roll about the cone axis; a little "twisting" spin while the tip is twisted
+    const gamma = -2.25 * kL - 0.32 * Math.sin(tw * Math.PI);
+    const pitch = lerp(0.62 * kL, 0, lay), yaw = lerp(-0.12 * kL, 0.36, lay);
+    const box = this.layout.box;
+    const fx = (box[0] + box[1]) / 2 + (this.portrait ? 0 : 20), fz = (box[2] + box[3]) / 2 + (this.portrait ? 6 : 4);
+    const hover = (this._hov || (this._hov = new THREE.Vector3())).set(piv.x + 4, piv.y + 26, piv.z + 8);
+    const P = (this._P || (this._P = new THREE.Vector3())).lerpVectors(piv, hover, kL);
+    const fin = (this._fin || (this._fin = new THREE.Vector3())).set(fx, piv.y, fz);
+    P.lerp(fin, lay);
+    if (lay > 0.85) P.y += Math.sin((lay - 0.85) / 0.15 * Math.PI) * 0.8;
+    // tap jolt along the axis
+    const ax = Math.cos(pitch), ay = Math.sin(pitch);
+    P.x -= ax * pulse * 0.7; P.y -= ay * pulse * 0.7;
+    const m1 = this._m1 || (this._m1 = new THREE.Matrix4()), m2 = this._m2 || (this._m2 = new THREE.Matrix4()), m3 = this._m3 || (this._m3 = new THREE.Matrix4());
+    // M = T(P) * Ry(yaw) * Rz(pitch) * T(-piv) * T(C0) * R(axis, gamma) * T(-C0)
+    M.makeTranslation(P.x, P.y, P.z);
+    m1.makeRotationY(yaw); M.multiply(m1);
+    m1.makeRotationZ(pitch); M.multiply(m1);
+    m1.makeTranslation(-piv.x + C0.x, -piv.y + C0.y, -piv.z + C0.z); M.multiply(m1);
+    m2.makeRotationAxis(axis, gamma); M.multiply(m2);
+    m3.makeTranslation(-C0.x, -C0.y, -C0.z); M.multiply(m3);
+    this.root.matrixWorldNeedsUpdate = true;
+    this.rootK = kL;
+  }
+
+  tipLocal(out, du = 0) {
+    const J = this.J, u = this.burnFront != null ? this.burnFront : J.L;
+    return out.set(J.x0 + u + du, J.rho(Math.min(u, J.uMix1)), J.zAxis - J.D);
+  }
+
+  updateFire(t, dt) {
+    const J = this.J, U = this.U;
+    const tip = this._tip || (this._tip = new THREE.Vector3());
+    if (this.lightT != null) {
+      const p = this.lightT; this.lightT += dt;
+      const cross = (x) => p < x && this.lightT >= x;
+      if (cross(0.3)) this.cue("flint");
+      if (cross(0.36)) this.cue("flame");
+      if (cross(0.85)) { this.ignited = true; this.cue("catch"); }
+      if (this.lightT > 1.6) this.lightT = null;
+    }
+    const inhale = this.puffT != null && this.puffT < 1.1;
+    this.puff = inhale ? Math.min(1, this.puff + dt * 3.5) : Math.max(0, this.puff - dt * 1.4);
+    if (this.puffT != null) { this.puffT += dt; if (this.puffT > 2.2) this.puffT = null; }
+    // burn front: the twist burns off fast, then a slow smoulder (faster while puffing)
+    if (this.ignited) {
+      const target = J.uTw0 + 0.6;
+      if (this.burnFront == null) this.burnFront = J.L;
+      if (this.burnFront > target) this.burnFront = Math.max(target, this.burnFront - dt * 14);
+      else this.burnFront -= dt * (0.05 + this.puff * 0.9);
+      this.burnFront = Math.max(J.uMix0 + 10, this.burnFront);
+      U.uBurnU.value = this.burnFront;
+    }
+    // flame of an (off-screen) lighter licking the tip before it catches
+    const fl = this.lightT != null ? clamp((this.lightT - 0.36) / 0.08, 0, 1) * (1 - clamp((this.lightT - 0.95) / 0.2, 0, 1)) : 0;
+    this.tipLocal(tip, 1.2).applyMatrix4(this.root.matrix);
+    this.flame.material.opacity = fl * (0.75 + 0.25 * Math.sin(this.time * 40));
+    this.flame.position.copy(tip).add(this._flOff || (this._flOff = new THREE.Vector3(2.5, -3, 4)));
+    this.flame.scale.set(7 + Math.sin(this.time * 31) * 0.8, 12 + Math.sin(this.time * 23) * 1.5, 1);
+    const heat = this.ignited ? 0.55 + this.puff * 0.45 + 0.08 * Math.sin(this.time * 6.3) : fl * 0.4;
+    this.ember.visible = this.ignited || fl > 0.3;
+    if (this.ember.visible) {
+      const u = this.burnFront ?? J.L;
+      const r = J.rho(Math.min(u, J.uMix1)) * 0.96;
+      this.ember.position.set(J.x0 + u + 0.1, J.rho(Math.min(u, J.uMix1)), J.zAxis - J.D);
+      this.ember.scale.set(r, r, r);
+      this.ember.material.uniforms.uHeat.value = heat;
+    }
+    this.glow.position.copy(tip);
+    this.glow.material.opacity = this.ignited ? 0.32 + this.puff * 0.45 : fl * 0.5;
+    this.glow.scale.setScalar(14 + this.puff * 10);
+    this.emberLight.position.copy(tip);
+    this.emberLight.position.y += 4;
+    this.emberLight.intensity = (this.ignited ? 1.4 + this.puff * 2.2 : 0) + fl * 2.5;
+    // smoke: thin rising wisp from the tip, thicker during a puff
+    const N = this.smokeN, P = this.smokeP, V = this.smokeV, life = this.smokeLife;
+    if (this.ignited || fl > 0) {
+      this.smokeAcc = (this.smokeAcc || 0) + dt * (this.calm ? 10 : 22) * (1 + this.puff * 2);
+      while (this.smokeAcc > 1) {
+        this.smokeAcc -= 1;
+        let i = this.smokeI = ((this.smokeI || 0) + 1) % N;
+        life[i] = 0;
+        P[i * 3] = tip.x + (Math.random() - 0.5) * 0.6; P[i * 3 + 1] = tip.y + 1; P[i * 3 + 2] = tip.z;
+        V[i * 4] = (Math.random() - 0.5) * 3; V[i * 4 + 1] = 14 + Math.random() * 8; V[i * 4 + 2] = (Math.random() - 0.5) * 3; V[i * 4 + 3] = Math.random() * 6;
+      }
+    }
+    for (let i = 0; i < N; i++) {
+      if (life[i] < 0) { this.smokeA[i] = 0; continue; }
+      life[i] += dt;
+      const L = life[i];
+      if (L > 3.2) { life[i] = -1; this.smokeA[i] = 0; continue; }
+      const sway = Math.sin(this.time * 1.3 + V[i * 4 + 3] + L * 1.7) * (2 + L * 5);
+      P[i * 3] += (V[i * 4] + sway * 0.6) * dt; P[i * 3 + 1] += V[i * 4 + 1] * dt * (1 - L * 0.12); P[i * 3 + 2] += (V[i * 4 + 2] - 2) * dt;
+      this.smokeA[i] = 0.16 * clamp(L / 0.25, 0, 1) * (1 - L / 3.2) * (1 + this.puff);
+      this.smokeS[i] = 2 + L * 7;
+    }
+    this.smoke.geometry.attributes.position.needsUpdate = true;
+    this.smoke.geometry.attributes.aA.needsUpdate = true;
+    this.smoke.geometry.attributes.aS.needsUpdate = true;
+  }
+}
+
+export { TL as ROLL3D_TIMELINE };

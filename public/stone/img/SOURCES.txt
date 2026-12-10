@@ -25,3 +25,39 @@ flower-plant.jpg: «Cannabis Flower», автор bshamblen, BY 2.0 — https://
 flower-closeup.jpg: «Cannabis Flower», автор bshamblen, BY 2.0 — https://www.flickr.com/photos/23972840@N04/31000550768
 nugs-bowl.jpg: «Cannabis Nugs by @greengoatestates», автор weedporndaily, BY 2.0 — https://www.flickr.com/photos/41914486@N04/37719767645
 zookies.jpg: «File:American medical hashish(10).jpg», автор Mjpresson, BY-SA 3.0 — https://commons.wikimedia.org/w/index.php?curid=15512021
+
+# --- товары: stone-photos/products (scripts/stone-product-photos.py) ---
+# изменено: кроп, тон, виньетка; «дорисован знак GTR» — фирменная печать поверх фото
+p-cone.jpg: «Marijuana joint pre-roll», автор Elsa Olofsson, BY 2.0 — https://commons.wikimedia.org/wiki/File:Marijuana_joint_pre-roll.jpg
+p-thai-stick.jpg: «2008-07-07 Marijuana joint», автор Ildar Sagdejev (Specious), BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:2008-07-07_Marijuana_joint.jpg
+p-mini-prerolls.jpg: «CBD Pre-Rolled Joints», автор elsaolofsson, BY 2.0 — https://commons.wikimedia.org/wiki/File:CBD_Pre-Rolled_Joints.jpg
+p-morocco.jpg: «Hash 01», автор Zantastik, BY 2.5 — https://commons.wikimedia.org/wiki/File:Hash_01.jpg
+p-brownie.jpg: «Chocolate brownie in detail», автор Tristan Ferne, BY 2.0 — https://commons.wikimedia.org/wiki/File:Chocolate_brownie_in_detail.jpg
+p-gummies.jpg: «UHA lutein ester gummies», автор François Nguyen, BY 2.0 — https://commons.wikimedia.org/wiki/File:UHA_lutein_ester_gummies.jpg
+p-cookie.jpg: «Vegan Toasted Coconut Chocolate Chip Cookies (8681644671)», автор Veganbaking.net from USA, BY-SA 2.0 — https://commons.wikimedia.org/wiki/File:Vegan_Toasted_Coconut_Chocolate_Chip_Cookies_(8681644671).jpg
+p-thai-tea.jpg: «Thai iced tea in a typical tall glass», автор GrammarFascist, BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Thai_iced_tea_in_a_typical_tall_glass.jpg
+p-coconut.jpg: «Coconut drink 2», автор ProjectManhattan, BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Coconut_drink_2.jpg
+p-mango.jpg: «Wikipedia-Stammtisch Augsburg 2021-09-19 Mango Lassi (cropped)», автор Neitram, BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Wikipedia-Stammtisch_Augsburg_2021-09-19_Mango_Lassi_(cropped).JPG
+p-cbd-lemonade.jpg: «Koh Mak, Thailand, Lime juice, Lemonade, Limeade», автор Vyacheslav Argenberg, BY 4.0 — https://commons.wikimedia.org/wiki/File:Koh_Mak,_Thailand,_Lime_juice,_Lemonade,_Limeade.jpg
+p-butterfly-pea.jpg: «Butterfly Pea Tea with lemon juice», автор 掬茶, BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Butterfly_Pea_Tea_with_lemon_juice.jpg
+p-kombucha.jpg: «Kombucha with berries», автор Lukas Chin, BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Kombucha_with_berries.JPG
+p-bucket.jpg: «Koh Phangan, Haad Rin (6217964663)», автор Fabio Achilli from Milano, Italy, BY 2.0 — https://commons.wikimedia.org/wiki/File:Koh_Phangan,_Haad_Rin_(6217964663).jpg
+p-mojito.jpg: «MelissA Mojito», автор Alkemieug, BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:MelissA_Mojito.jpg
+p-pina.jpg: «Coconut drink in Esperanza, Vieques, Puerto Rico», автор H. Michael Miley, BY-SA 2.0 — https://commons.wikimedia.org/wiki/File:Coconut_drink_in_Esperanza,_Vieques,_Puerto_Rico.jpg
+p-mule.jpg: «Moscow Mule at Rye, San Francisco», автор Will Shenton, BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Moscow_Mule_at_Rye,_San_Francisco.jpg
+p-sunrise.jpg: «Tequila sunrise in a stylish glass», автор Shixart1985, BY 2.0 — https://commons.wikimedia.org/wiki/File:Tequila_sunrise_in_a_stylish_glass.jpg
+p-margarita.jpg: «Klassiche Margarita», автор Cocktailmarler, BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Klassiche_Margarita.jpg
+p-espresso-tini.jpg: «Bistrot Bruno Loubet, Clerkenwell, London (4574785649)», автор Ewan Munro from London, UK, BY-SA 2.0 — https://commons.wikimedia.org/wiki/File:Bistrot_Bruno_Loubet,_Clerkenwell,_London_(4574785649).jpg
+p-chang.jpg: «Chang beer (5270559029)», автор Thomas Quine, BY-SA 2.0 — https://commons.wikimedia.org/wiki/File:Chang_beer_(5270559029).jpg
+p-golden-virginia.jpg: «Golden Virginia UK duty free 2025», автор ImprovedWikiImprovment, CC0 — https://commons.wikimedia.org/wiki/File:Golden_Virginia_UK_duty_free_2025.jpg
+p-shag.jpg: «Shag-tobacco-01 (xndr)», автор Svdmolen, BY 2.5 — https://commons.wikimedia.org/wiki/File:Shag-tobacco-01_(xndr).jpg
+p-cigarettes.jpg: «Jin Ling cigarette pack - opened - right side», автор Palu, BY-SA 3.0 — https://commons.wikimedia.org/wiki/File:Jin_Ling_cigarette_pack_-_opened_-_right_side.JPG
+p-cigar.jpg: «Bolivar cigar», автор Adoniram at da.wikipedia, PD — https://commons.wikimedia.org/wiki/File:Bolivar_cigar.jpg
+p-shisha.jpg: «Ferro hookah», автор Fluoride89, BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Ferro_hookah.jpg
+p-raw.jpg: «Cartaja RAW», автор El Mono Español, BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Cartaja_RAW.jpg
+p-grinder.jpg: «Grinder mit Pollinator», автор Nebelkerze23, BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Grinder_mit_Pollinator.jpeg
+p-clipper.jpg: «Mechero Clipper», автор Arse B, BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Mechero_Clipper.jpg — дорисован знак GTR
+p-bong-beaker.jpg: «Bong pipe», автор tanjila ahmed, BY 2.0 — https://commons.wikimedia.org/wiki/File:Bong_pipe.jpg — дорисован знак GTR
+p-bong-ice.jpg: «Ice Bong», автор Taschenkrebs, PD — https://commons.wikimedia.org/wiki/File:Ice_Bong.jpg — дорисован знак GTR
+p-bong-perc.jpg: «DoublePercolatedBong», автор NotBrian, PD — https://commons.wikimedia.org/wiki/File:DoublePercolatedBong.jpg — дорисован знак GTR
+# --- /товары ---

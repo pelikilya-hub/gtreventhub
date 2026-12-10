@@ -253,6 +253,25 @@ const ART = {
     g.fillStyle = "#ff9a1a"; g.beginPath(); g.moveTo(50, 6); g.quadraticCurveTo(58, 18, 50, 25); g.quadraticCurveTo(42, 18, 50, 6); g.fill();
     g.fillStyle = "#fff2a8"; g.beginPath(); g.moveTo(50, 13); g.quadraticCurveTo(54, 20, 50, 24); g.quadraticCurveTo(46, 20, 50, 13); g.fill();
   },
+  bong(g, a) {
+    // стеклянный бонг: колба (бикер/прямая), вода, шахта с чашей, знак GTR на стекле
+    const c = a.c || "#9fd8ff", beaker = a.shape !== "tube";
+    g.fillStyle = lin(g, 30, 0, 70, 0, [[0, "rgba(255,255,255,0.10)"], [0.3, "rgba(255,255,255,0.32)"], [0.55, "rgba(255,255,255,0.08)"], [1, "rgba(255,255,255,0.22)"]]);
+    g.strokeStyle = "rgba(220,240,255,0.75)"; g.lineWidth = 1.2;
+    g.beginPath();
+    if (beaker) { g.moveTo(44, 10); g.lineTo(56, 10); g.lineTo(56, 52); g.lineTo(70, 86); g.lineTo(30, 86); g.lineTo(44, 52); }
+    else { g.moveTo(42, 10); g.lineTo(58, 10); g.lineTo(58, 82); g.lineTo(66, 86); g.lineTo(34, 86); g.lineTo(42, 82); }
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = c; g.globalAlpha = 0.45;
+    if (beaker) { g.beginPath(); g.moveTo(37.6, 70); g.lineTo(62.4, 70); g.lineTo(69, 85); g.lineTo(31, 85); g.closePath(); g.fill(); }
+    else g.fillRect(43, 64, 14, 21);
+    g.globalAlpha = 1;
+    g.strokeStyle = "rgba(220,240,255,0.8)"; g.lineWidth = 2.2;
+    g.beginPath(); g.moveTo(47, 76); g.lineTo(32, 56); g.stroke();
+    g.fillStyle = "#cfe9f5"; g.beginPath(); g.moveTo(26, 52); g.lineTo(36, 48); g.lineTo(34, 56); g.closePath(); g.fill();
+    g.strokeStyle = "rgba(255,255,255,0.85)"; g.lineWidth = 1.1; g.strokeRect(45.5, 22, 9, 9);
+    g.strokeStyle = "#e5231b"; g.lineWidth = 1.1; g.beginPath(); g.moveTo(50.6, 20); g.lineTo(49.8, 33); g.stroke();
+  },
   tray(g) {
     g.fillStyle = lin(g, 14, 40, 86, 84, [[0, "#2a2b30"], [1, "#101114"]]);
     g.beginPath(); g.roundRect(14, 40, 72, 44, 6); g.fill();

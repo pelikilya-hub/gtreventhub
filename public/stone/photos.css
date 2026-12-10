@@ -1,0 +1,95 @@
+/* ——— живые фото: карточки, шторка, макро, атмосфера ——— */
+
+/* карточка с фото: кадр в неоновой рамке */
+.card.has-ph .art { background: radial-gradient(70% 60% at 50% 45%, var(--glow, rgba(139,92,255,0.25)), transparent 72%), linear-gradient(180deg, #140e1f, #09060f); }
+.card.has-ph .ph-frame { position: absolute; inset: 7px; border-radius: 16px; overflow: hidden; background: #09060f; }
+.card.has-ph .ph-frame img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.01); transition: transform .8s cubic-bezier(.2,.8,.2,1); }
+.card.has-ph .ph-frame::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(var(--rim, 198,255,61), 0.5), inset 0 0 26px rgba(5,3,8,0.7), inset 0 -40px 40px -20px rgba(5,3,8,0.6); }
+.card.has-ph .art::before { content: ""; position: absolute; inset: 7px; border-radius: 16px; pointer-events: none; box-shadow: 0 0 26px -4px rgba(var(--rim, 198,255,61), 0.45); transition: box-shadow .4s; }
+.card.has-ph:hover .ph-frame img { transform: scale(1.07); }
+.card.has-ph:hover .art::before { box-shadow: 0 0 34px -2px rgba(var(--rim, 198,255,61), 0.7); }
+.card.has-ph:hover { border-color: rgba(var(--rim, 198,255,61), 0.45); }
+.card.has-ph .thc { background: rgba(7,5,11,0.78); backdrop-filter: blur(6px); }
+.ph-live { position: absolute; left: 14px; bottom: 13px; z-index: 2; display: inline-flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--moon); padding: 3px 7px 3px 6px; border-radius: 6px; background: rgba(7,5,11,0.66); backdrop-filter: blur(6px); }
+.ph-live i, .ph-cap i { width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--rim, 198,255,61)); box-shadow: 0 0 8px rgb(var(--rim, 198,255,61)); animation: phBlink 2.4s ease-in-out infinite; }
+@keyframes phBlink { 50% { opacity: 0.35; } }
+
+/* шторка: галерея «Фото | 3D-макро» */
+.sh-art.ph-art { display: block; overflow: hidden; border-radius: 24px; margin: 10px 10px 0; background: #08060d; isolation: isolate; border: 1px solid rgba(var(--rim, 198,255,61), 0.16); }
+.ph-amb { position: absolute; inset: -18%; z-index: -1; background-size: cover; background-position: center; filter: blur(40px) saturate(1.5) brightness(0.5); opacity: 0.9; }
+.ph-art::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(60% 70% at 50% 50%, transparent 40%, rgba(8,6,13,0.85)), linear-gradient(180deg, transparent 75%, rgba(8,6,13,0.7)); }
+.ph-track { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.ph-track::-webkit-scrollbar { display: none; }
+.ph-slide { flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; display: grid; place-items: center; position: relative; padding: 60px 0 16px; min-height: 0; }
+.ph-art .ph-slide img { height: 100%; width: auto; max-width: 86%; aspect-ratio: 1; object-fit: cover; border-radius: 24px; cursor: zoom-in; min-height: 0;
+  box-shadow: 0 0 0 1px rgba(var(--rim, 198,255,61), 0.55), 0 0 46px -6px rgba(var(--rim, 198,255,61), 0.5), 0 30px 70px rgba(0,0,0,0.65); }
+.ph-art .ph-slide.ph-3d { padding: 40px 0 0; }
+.ph-art .ph-slide canvas { height: 100%; width: auto; max-width: 92%; min-height: 0; }
+.ph-art.ph-solo .ph-slide { padding: 18px 0; }
+.ph-seg { position: absolute; left: 16px; top: 16px; z-index: 3; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 99px; background: rgba(7,5,11,0.6); border: 1px solid var(--line); backdrop-filter: blur(12px); }
+.ph-seg button { position: relative; z-index: 1; height: 32px; padding: 0 12px; border-radius: 99px; font-size: 12px; font-weight: 700; color: var(--mute); white-space: nowrap; transition: color .25s; }
+.ph-seg button.on { color: #0b0710; }
+.ph-seg i { position: absolute; top: 4px; left: 4px; width: calc(50% - 4px); height: 32px; border-radius: 99px; background: var(--lime); box-shadow: 0 0 18px rgba(198,255,61,0.5); transition: transform .12s linear; }
+.ph-cap { position: absolute; left: 16px; bottom: 20px; z-index: 3; display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--moon); padding: 5px 9px; border-radius: 8px; background: rgba(7,5,11,0.66); border: 1px solid rgba(255,247,214,0.18); backdrop-filter: blur(8px); transition: opacity .25s; }
+.ph-cap.hide { opacity: 0; }
+.ph-art .macro-btn { z-index: 3; }
+
+/* конструктор: миниатюра сорта с фото */
+.srow img { width: 62px; height: 62px; object-fit: cover; border-radius: 14px; box-shadow: 0 0 0 1px rgba(198,255,61,0.25), 0 0 14px -4px rgba(198,255,61,0.4); }
+
+/* макро: переключатель «∞ 3D-макро / Фото» */
+.macro .ph-switch { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 1px; height: 44px; padding: 0 14px; border-radius: 16px; text-align: right;
+  border: 1px solid rgba(198,255,61,0.45); background: rgba(7,5,11,0.55); backdrop-filter: blur(10px); flex: none; }
+.macro .ph-switch[hidden] { display: none; }
+.macro .ph-switch b { font-family: var(--display); font-weight: 800; font-size: 12px; text-transform: uppercase; color: var(--lime); letter-spacing: -0.01em; }
+.macro .ph-switch small { font-family: var(--mono); font-size: 9px; color: var(--mute); letter-spacing: 0.04em; }
+.macro .ph-switch.pulse { animation: phPulse 1.1s ease-in-out infinite; border-color: var(--lime); }
+@keyframes phPulse { 50% { box-shadow: 0 0 0 6px rgba(198,255,61,0.14), 0 0 32px rgba(198,255,61,0.55); } }
+.macro[data-mode="photo"] .reticle { opacity: 0.18; }
+.macro .help { width: max-content; max-width: calc(100vw - 32px); white-space: normal; text-align: center; line-height: 1.35; border-radius: 14px; }
+
+/* макро: интро «объектива» поверх трихом White Widow */
+.macro .ph-intro { position: absolute; inset: 0; pointer-events: none; opacity: 0; display: grid; place-items: center; }
+.macro .ph-intro.on { opacity: 1; }
+.macro .ph-intro.on.out { opacity: 0; transform: scale(1.14); transition: opacity .9s ease, transform 1.3s cubic-bezier(.2,.8,.2,1); }
+.macro .ph-intro.quick.out { transition-duration: .45s, .6s; }
+.ph-intro-bg { position: absolute; inset: 0; background: #050307 url(/stone/img/white-widow-trichomes-bg.webp) center/cover; animation: phKen 6s ease-out both; }
+.ph-intro-bg::before { content: ""; position: absolute; inset: 0; background: linear-gradient(140deg, #8b5cff, #ff3fa4 55%, #c6ff3d); mix-blend-mode: color; opacity: 0.6; }
+.ph-intro-bg::after { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 55% at 50% 50%, rgba(5,3,7,0.35), rgba(5,3,7,0.92)); }
+.ph-intro-t { position: relative; text-align: center; padding: 0 24px; }
+.ph-intro-t .kicker { color: var(--lime); text-shadow: 0 0 16px rgba(198,255,61,0.6); }
+.ph-intro-t .nm { font-family: var(--display); font-weight: 900; text-transform: uppercase; letter-spacing: -0.04em; line-height: 0.9; font-size: clamp(36px, 11vw, 96px); margin-top: 12px;
+  text-shadow: 0 0 40px rgba(255,63,164,0.45), 0 4px 30px rgba(0,0,0,0.6); }
+.ph-load { display: none; align-items: center; justify-content: center; gap: 10px; margin-top: 18px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--mute); }
+.ph-intro.wait .ph-load { display: flex; }
+.ph-load i { width: 64px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--lime), transparent) 0 0/50% 100% no-repeat, rgba(255,255,255,0.12); animation: phScan 1s linear infinite; }
+@keyframes phScan { from { background-position: -100% 0, 0 0; } to { background-position: 200% 0, 0 0; } }
+
+/* слайды героя: притушенное фото под текстом, неоновый тон */
+.ph-hero { position: absolute; inset: -3%; background-size: cover; background-position: center; opacity: 0.5; filter: contrast(1.08);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.85) 40%, rgba(0,0,0,0.25) 72%, transparent 92%); mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,0.85) 40%, rgba(0,0,0,0.25) 72%, transparent 92%);
+  animation: phKen 26s ease-in-out infinite alternate; }
+.ph-hero::after { content: ""; position: absolute; inset: 0; mix-blend-mode: color; background: var(--ph-tint, linear-gradient(160deg, #8b5cff, #ff3fa4)); opacity: 0.75; }
+.ph-hero.ph-s1 { --ph-tint: linear-gradient(165deg, #8b5cff 10%, #ff3fa4 80%); opacity: 0.36; }
+.ph-hero.ph-s2 { --ph-tint: linear-gradient(160deg, #c6ff3d, #00e5ff 85%); opacity: 0.3; }
+.ph-hero.ph-s3 { --ph-tint: linear-gradient(160deg, #ff3fa4 20%, #ff7a1a); opacity: 0.32; }
+@keyframes phKen { from { transform: scale(1.1) translate3d(-1.2%, 0.6%, 0); } to { transform: scale(1.0) translate3d(1%, -0.8%, 0); } }
+
+/* полосы-заголовки разделов */
+.ph-band { position: relative; margin: 0 -16px 12px; padding: 54px 16px 16px; min-height: 138px; display: flex; align-items: flex-end; overflow: hidden; isolation: isolate; }
+.ph-band-bg { position: absolute; left: 0; right: 0; top: -18%; bottom: -18%; z-index: -3; background-size: cover; background-position: center; filter: grayscale(0.3) contrast(1.12); opacity: 0.85; will-change: transform; }
+.ph-band::before { content: ""; position: absolute; inset: 0; z-index: -2; mix-blend-mode: color; background: linear-gradient(100deg, rgba(var(--tint), 0.75), rgba(var(--tint), 0.35) 75%); }
+.ph-band::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, rgba(7,5,11,0.9) 0%, rgba(7,5,11,0.6) 46%, rgba(7,5,11,0.18) 100%), linear-gradient(180deg, var(--bg) 0%, rgba(7,5,11,0) 34%, rgba(7,5,11,0) 66%, var(--bg) 100%); }
+.ph-band h2 { margin: 0; text-shadow: 0 2px 26px rgba(0,0,0,0.7); }
+.ph-band h2::after { content: ""; display: block; width: 64px; height: 3px; margin-top: 10px; border-radius: 3px; background: rgb(var(--tint)); box-shadow: 0 0 14px rgb(var(--tint)); }
+
+@media (min-width: 860px) {
+  .ph-band { margin: 0 0 16px; border-radius: 26px; padding: 72px 30px 24px; min-height: 190px; border: 1px solid var(--line); }
+  .ph-band::after { background: linear-gradient(90deg, rgba(7,5,11,0.92) 0%, rgba(7,5,11,0.55) 50%, rgba(7,5,11,0.12) 100%); }
+  .sh-art.ph-art { aspect-ratio: 1.45; }
+}
+@media (prefers-reduced-motion: reduce) { .ph-band-bg { transform: none !important; } }

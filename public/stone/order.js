@@ -22,7 +22,7 @@ extendLang({
     osSending: "Отправляем бармену…", osSendingS: "Обычно пара секунд",
     osDone: "Бармен получил заказ ✓", osDoneS: "Готовим — принесём к столику",
     osShow: "Покажите номер на баре", osNc: "Бармен примет заказ по номеру",
-    osOffline: "Нет сети — отправим сами, как только появится", osRetry: "Бар пока не ответил — пробуем ещё раз…",
+    osOffline: "Нет сети — отправим сами, как только появится", osRetry: "Бар не ответил — повторим сами…",
     osToast: "Заказ #{no} у бармена ✓", osStripDone: "у бармена ✓", osStripWait: "ждёт отправки", osStripNc: "покажите номер на баре",
     osOrder: "Заказ", osRetryBtn: "Повторить",
     callBtn: "Позвать бармена", callHint: "Лёд, зажигалка, вопрос по меню — позовём к столику",
@@ -34,7 +34,7 @@ extendLang({
     osSending: "Sending to the bar…", osSendingS: "Usually takes a second",
     osDone: "The bartender got your order ✓", osDoneS: "We’re on it — we’ll bring it over",
     osShow: "Show this number at the bar", osNc: "The bartender will take it by number",
-    osOffline: "Offline — we’ll send it as soon as you’re back", osRetry: "The bar hasn’t answered yet — retrying…",
+    osOffline: "Offline — we’ll send it as soon as you’re back", osRetry: "No answer from the bar — retrying…",
     osToast: "Order #{no} reached the bar ✓", osStripDone: "at the bar ✓", osStripWait: "waiting to send", osStripNc: "show the number at the bar",
     osOrder: "Order", osRetryBtn: "Retry",
     callBtn: "Call the bartender", callHint: "Ice, a lighter, a menu question — we’ll come over",
@@ -146,7 +146,7 @@ function paintTicket(id) {
   const [a, b] = TEXT[st];
   box.dataset.st = st;
   box.dataset.lang = lang;
-  box.innerHTML = `<i class="ost-ic">${ICON[st]}</i><div class="ost-tx"><b>${esc(T(a))}</b><small>${esc(T(b))}</small></div>`;
+  box.innerHTML = `<i class="ost-ic">${ICON[st]}</i><div class="ost-tx"><b>${esc(T(a)).replace(/ ✓$/, "&nbsp;✓")}</b><small>${esc(T(b))}</small></div>`;
   // статус заменяет подсказку «покажите номер» под итогом
   tk.classList.add("ost-on");
   tk.classList.toggle("ost-ok", st === "done");
@@ -155,6 +155,7 @@ function paintTicket(id) {
 
 // ——— очередь ———
 let flushing = false;
+let rerun = false; // просили отправить, пока шла прошлая отправка
 let timer = 0;
 const queue = () => load(QKEY, []);
 const putQueue = (q) => save(QKEY, q);
@@ -172,7 +173,7 @@ function settle(id, patch) {
 }
 
 async function flush(force = false) {
-  if (flushing) return;
+  if (flushing) { rerun ||= force; return; }
   flushing = true;
   clearTimeout(timer);
   try {
@@ -189,7 +190,7 @@ async function flush(force = false) {
     }
   } finally {
     flushing = false;
-    schedule();
+    if (rerun) { rerun = false; setTimeout(() => flush(true), 0); } else schedule();
   }
 }
 function schedule() {
@@ -229,12 +230,13 @@ function paintStrip() {
   const wait = st === "offline" || st === "retry" || st === "sending";
   const label = st === "done" ? T("osStripDone") : st === "nc" ? T("osStripNc") : T("osStripWait");
   s.dataset.st = st;
-  s.innerHTML = `<i class="ostrip-dot"></i><span><b>${esc(T("osOrder"))} #${esc(last.no)}</b> · ${esc(label)}</span>${wait && queue().some((e) => e.id === last.id) ? `<button class="ostrip-btn" type="button">${esc(T("osRetryBtn"))}</button>` : ""}`;
+  s.innerHTML = `<i class="ostrip-dot"></i><span><b>${esc(T("osOrder"))} <em>#${esc(last.no)}</em></b> · ${esc(label)}</span>${wait && queue().some((e) => e.id === last.id) ? `<button class="ostrip-btn" type="button">${esc(T("osRetryBtn"))}</button>` : ""}`;
   const b = $(".ostrip-btn", s);
   if (b) b.onclick = () => { ST.set(last.id, "sending"); paintStrip(); flush(true); };
 }
 
 let callTick = 0;
+let calling = false; // состояние в модуле: корзина может перерисоваться посреди вызова
 function paintCall() {
   const D = $("#drawer");
   if (!D || !D.firstElementChild) return;
@@ -263,9 +265,11 @@ function paintCall() {
   if (tblCall) tblCall.placeholder = T("table");
   const btn = $(".ocall-btn", box);
   const left = COOLDOWN - (Date.now() - Number(localStorage.getItem(CKEY) || 0));
-  const st = btn.dataset.st;
-  if (st === "sending") $(".ocall-tx", btn).textContent = T("callSending");
-  else if (left > 0) {
+  if (calling) {
+    btn.dataset.st = "sending";
+    btn.disabled = true;
+    $(".ocall-tx", btn).textContent = T("callSending");
+  } else if (left > 0) {
     btn.dataset.st = "done";
     btn.disabled = true;
     const sec = Math.ceil(left / 1000);
@@ -291,15 +295,16 @@ async function callBartender() {
     buzz(30);
     return;
   }
+  if (calling) return;
   localStorage.setItem("stone.table", table);
-  const btn = $(".ocall-btn", D);
-  btn.dataset.st = "sending";
-  btn.disabled = true;
+  calling = true;
   paintCall();
   // вызов не ставим в очередь: «подойдите» через полчаса уже никому не нужно
-  let r = await post({ type: "call", id: `c${Date.now()}`, table, lang });
-  if (r.kind === "retry") { await new Promise((ok) => setTimeout(ok, 1500)); r = await post({ type: "call", id: `c${Date.now()}`, table, lang }); }
-  btn.dataset.st = "";
+  // один повтор с тем же id: если первый всё же дошёл, сервер не продублирует
+  const body = { type: "call", id: `c${Date.now()}`, table, lang };
+  let r = await post(body);
+  if (r.kind === "retry" && r.reason !== "limit") { await new Promise((ok) => setTimeout(ok, 1500)); r = await post(body); }
+  calling = false;
   if (r.kind === "done" || r.reason === "limit") {
     localStorage.setItem(CKEY, String(Date.now()));
     buzz([10, 50, 10]);

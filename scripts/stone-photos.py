@@ -40,9 +40,9 @@ BUDS = {
 #   tame — придавить белые блики стекла, warm — тёплый тон бликам.
 JARS = {
     "kief": {"c": (0.52, 0.48), "s": 0.80, "vig": 0.55},
-    "rosin-gold": {"c": (0.50, 0.45), "s": 0.84, "vig": 0.70, "tame": 0.86, "warm": (255, 236, 200)},
+    "rosin-gold": {"c": (0.50, 0.46), "s": 0.70, "vig": 0.70, "tame": 0.80, "warm": (255, 232, 190)},
     "rosin-amber": {"c": (0.52, 0.44), "s": 0.82, "vig": 0.45},
-    "rosin-drop": {"c": (0.47, 0.50), "s": 1.00, "vig": 0.55, "tame": 0.84, "warm": (255, 228, 180)},
+    "rosin-drop": {"c": (0.47, 0.42), "s": 0.74, "vig": 0.62, "tame": 0.74, "warm": (255, 222, 170)},
 }
 
 # Атмосфера: фон слайдов, полосы разделов, интро макро.
@@ -184,14 +184,14 @@ def square(im, cx, cy, side):
 
 
 def subject_box(A):
-    """Центр и размер шишки по маске (для квадратного кропа)."""
+    """Центр и габариты шишки по маске (для квадратного кропа)."""
     a = np.asarray(A) > 128
     ys, xs = np.where(a)
     if not len(xs):
-        return A.width / 2, A.height / 2, min(A.size)
+        return A.width / 2, A.height / 2, A.width, A.height
     x0, x1 = np.percentile(xs, [1, 99])
     y0, y1 = np.percentile(ys, [1, 99])
-    return (x0 + x1) / 2, (y0 + y1) / 2, max(x1 - x0, y1 - y0)
+    return (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
 
 
 def save(im, name, q=85):
@@ -216,9 +216,10 @@ def main():
     for name, kw in BUDS.items():
         im = Image.open(f"{SRC}/{name}.jpg").convert("RGB")
         A = bud_alpha(im, **kw)
-        cx, cy, size = subject_box(A)
+        cx, cy, bw, bh = subject_box(A)
+        size = max(bh, min(bw, bh * 1.45))  # длинную шишку чуть подрезаем по краям, чтобы заполнила кадр
         card = relight(im, A, 0.16)
-        card = square(card, cx, cy + size * 0.02, size * 1.22)
+        card = square(card, cx, cy + size * 0.02, size * 1.2)
         card = vignette(grade(card.resize((720, 720), Image.LANCZOS), 1.05, 1.06), 0.55)
         total += save(card, f"{name}-card", 85)
         full = relight(im, A, 0.22)

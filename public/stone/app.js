@@ -99,6 +99,8 @@ function startTeaser(cv) {
   const spec = { method: "cone", size: "ks", paper: "glass", filter: "glass", strains: [{ id: "gelato-41", g: 0.5 }, { id: "super-lemon-haze", g: 0.5 }], addons: ["rose"], toppings: ["twax", "gold"] };
   let last = performance.now();
   const loop = (now) => {
+    // после смены языка слайды пересобраны: старый холст отцеплен — гасим его цикл
+    if (!cv.isConnected) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (deckIdx === 2) {
       const r = cv.getBoundingClientRect();
@@ -307,7 +309,7 @@ function openMacro(it, opts = {}) {
       M.img = img;
       M.ar = img.naturalWidth / img.naturalHeight;
       M.S0 = Math.min(M.h, M.w / M.ar);  // «contain»
-      M.minS = M.S0 * 0.9; M.maxS = Math.max(M.S0 * 3, (img.naturalHeight / dpr) * 3);
+      M.minS = M.S0 * 0.9; M.maxS = Math.max(M.S0 * 3, (img.naturalHeight / dpr) * 1.6);  // до ~1.6× исходника, дальше — ∞ 3D
       M.S = M.S0; M.cx = M.w / 2; M.cy = M.h / 2;
       fullRender();
       emit("macro:ready", { item: it, mode: M.mode });

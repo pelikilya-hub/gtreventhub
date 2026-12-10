@@ -162,7 +162,7 @@ export const STRAINS = [
     effects: ["relaxed", "euphoric", "social", "creative"],
     flavor: { ru: "Спелый банан, тропики, капля хвои", en: "Ripe banana, tropical fruit, a drop of pine" },
     desc: { ru: "Медово-рыжие шишки, сплошь в оранжевых рыльцах. Пахнет банановым шейком на пляже, отпускает мягко: тело — в гамак, язык — в разговор.", en: "Honey-orange nugs buried in rusty pistils. Smells like a beach banana shake and lets you down easy: body into the hammock, tongue into the chat." },
-    bud: { g: [62, 48, 42], purple: 0.0, pistil: "#d4621c", frost: 0.62, shape: "round", amber: 0.35, seed: 512 },
+    bud: { g: [56, 50, 42], purple: 0.0, pistil: "#d4581a", frost: 0.62, shape: "round", amber: 0.35, seed: 512 },
     mix: "#a48f3e", ...ph("banana-kush"),
   },
   {
@@ -203,13 +203,13 @@ export const PRODUCTS = [
   { id: "h-morocco", cat: "hash", name: "Moroccan Double Zero", price: 600, unit: "г", art: { k: "hash", c: "#8a5a2b" },
     desc: { ru: "Мягкий пресс, пряный и сладкий. 0.5–1 г в джойнт поднимет любой сорт.", en: "Soft press, spicy and sweet. 0.5–1 g lifts any joint." } },
   { id: "h-bubble", cat: "hash", name: "Ice-o-lator 6★", price: 900, unit: "г", art: { k: "hash", c: "#c8a46a" }, ...ph("rosin-drop"),
-    desc: { ru: "Водный гаш full melt: на гвозде тает в прозрачную янтарную каплю, без копоти и золы.", en: "Full-melt bubble hash: on the nail it melts into a clear amber drop, no soot, no ash." } },
+    desc: { ru: "Водный гаш full melt. На гвозде тает в прозрачную янтарную каплю — без копоти и золы.", en: "Full-melt bubble hash. On the nail it melts into a clear amber drop — no soot, no ash." } },
   { id: "h-rosin", cat: "hash", name: "Live Rosin — Gelato", price: 1500, unit: "г", art: { k: "rosin", c: "#f2c14e" }, ...ph("rosin-amber"),
-    desc: { ru: "Безрастворный экстракт холодного отжима — тягучий янтарный джем с искрой. Для дэба или «змейки» в джойнт.", en: "Solventless cold-cure rosin — a sticky amber jam with sparkle. Dab it or snake it in a joint." } },
+    desc: { ru: "Холодный отжим, без растворителей. Тягучий янтарный джем с искрой — для дэба или «змейки» в джойнт.", en: "Solventless cold cure. A sticky amber jam with sparkle — dab it or snake it in a joint." } },
   { id: "h-badder", cat: "hash", name: "Rosin Badder — Banana Kush", price: 1300, unit: "г", art: { k: "rosin", c: "#ffc93c" }, ...ph("rosin-gold"),
-    desc: { ru: "Розин, взбитый до крема: густой, как сливочное масло, легко берётся дэббером. Банановые терпены во всей красе.", en: "Rosin whipped into a cream: thick as butter, easy on the dabber. Banana terps in full bloom." } },
+    desc: { ru: "Взбитый розин. Густой, как сливочное масло, легко берётся дэббером — банановые терпены во всей красе.", en: "Whipped rosin. Thick as butter, easy on the dabber — banana terps in full bloom." } },
   { id: "h-kief", cat: "hash", name: "Kief Gold Dust", price: 350, unit: "г", art: { k: "kief", c: "#d9c48a" }, ...ph("kief"),
-    desc: { ru: "Сухая пыльца трихом — золотой песок со дна гриндера. Посыпать сверху — классика.", en: "Dry-sift trichome dust — golden sand from the bottom of the grinder. Sprinkle on top — classic." } },
+    desc: { ru: "Сухая пыльца трихом. Золотой песок со дна гриндера — посыпать сверху, классика.", en: "Dry-sift trichome dust. Golden sand from the bottom of the grinder — sprinkle on top, classic." } },
 
   // Съедобное
   { id: "e-brownie", cat: "edibles", name: "Space Brownie", price: 350, art: { k: "brownie" },

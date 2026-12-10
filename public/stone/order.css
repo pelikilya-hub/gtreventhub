@@ -1,14 +1,14 @@
 /* ——— Заказ → бармену: статус на чеке, полоска в корзине, «Позвать бармена» ——— */
 
 /* статус на чеке: тёмная капсула на «лунном» билете, как браслет вечеринки */
-.ticket .tk .ost { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 12px 14px 12px 12px; border-radius: 18px;
+.ost { display: flex; align-items: center; gap: 12px; margin: 14px 0 0; padding: 12px 14px 12px 12px; border-radius: 18px;
   background: #140f1c; color: var(--ink); position: relative; overflow: hidden; isolation: isolate;
   animation: ostIn .45s cubic-bezier(.2,.9,.25,1.2) both; }
 .ticket .tk.ost-on > p { display: none; }
 .ost-ic { flex: 0 0 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.06); color: var(--cyan); position: relative; }
 .ost-ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
 .ost-tx { min-width: 0; }
-.ost-tx b { display: block; font-family: var(--display); font-weight: 800; font-size: 13px; line-height: 1.15; text-transform: uppercase; letter-spacing: -0.01em; }
+.ost-tx b { display: block; font-family: var(--display); font-weight: 800; font-size: 13px; line-height: 1.15; text-transform: uppercase; letter-spacing: -0.01em; text-wrap: balance; }
 .ost-tx small { display: block; margin-top: 4px; font-size: 12px; line-height: 1.3; color: var(--mute); }
 
 /* отправляем: дуга крутится, снизу бежит сканер */
@@ -48,7 +48,8 @@
 /* полоска последнего заказа в корзине */
 .ostrip { margin: 0 18px 6px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,0.035);
   display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--mute); animation: ostIn .35s ease both; }
-.ostrip b { color: var(--ink); font-family: var(--mono); font-weight: 700; letter-spacing: 0.02em; }
+.ostrip b { color: var(--ink); font-weight: 700; }
+.ostrip em { font-style: normal; font-family: var(--mono); letter-spacing: 0.02em; }
 .ostrip span { flex: 1; min-width: 0; }
 .ostrip-dot { flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 10px var(--sun); animation: ostBlink 1.2s ease-in-out infinite; }
 .ostrip[data-st="done"] .ostrip-dot { background: var(--lime); box-shadow: 0 0 12px var(--lime); animation: none; }

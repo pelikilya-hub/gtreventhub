@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 if TYPE_CHECKING:
     from .config import Settings
     from .hub import Hub
+    from .signature import SignatureVerifier
     from .storage import MediaStorage
 
 
@@ -47,6 +48,7 @@ class Ctx:
     session: AsyncSession
     settings: Settings
     storage: MediaStorage
+    verifier: SignatureVerifier | None = None
     channels: list[str] = field(default_factory=list)
 
     def notify(self, *channels: str) -> None:
@@ -60,12 +62,20 @@ class Runtime:
     sessionmaker: async_sessionmaker[AsyncSession]
     hub: Hub
     storage: MediaStorage
+    verifier: SignatureVerifier | None = None
+
+    @property
+    def signing_mode(self) -> str:
+        """Как на этом сервере подписывается заключение: dev — заглушка, cades — УКЭП, unavailable — никак."""
+        if self.settings.dev_mode:
+            return "dev"
+        return "cades" if self.verifier is not None else "unavailable"
 
     @asynccontextmanager
     async def uow(self) -> AsyncIterator[Ctx]:
         """Транзакция: commit при выходе без ошибки, затем — уведомление ждущих клиентов."""
         async with self.sessionmaker() as session:
-            ctx = Ctx(session=session, settings=self.settings, storage=self.storage)
+            ctx = Ctx(session=session, settings=self.settings, storage=self.storage, verifier=self.verifier)
             async with session.begin():
                 yield ctx
         self.hub.notify(*ctx.channels)

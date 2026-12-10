@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     # «подписать» без УКЭП. В проде обязан быть выключен.
     dev_mode: bool = False
 
+    # --- электронная подпись заключения ---
+    # Файл с доверенными корневыми сертификатами (PEM). Пока он не задан, сервер
+    # не принимает подписанные заключения вообще (кроме заглушки в режиме разработки).
+    signature_ca_file: Path | None = None
+    openssl_bin: str = "openssl"
+    # Свой openssl.cnf — нужен, чтобы подключить алгоритмы ГОСТ (gost-engine).
+    openssl_conf: Path | None = None
+
     # --- вход и сессии ---
     pairing_ttl_s: int = 120
     otp_ttl_s: int = 300

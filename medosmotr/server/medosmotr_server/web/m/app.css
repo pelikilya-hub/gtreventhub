@@ -1,0 +1,66 @@
+/* Приложение водителя: один столбец, крупные кнопки, всё достижимо большим пальцем. */
+.app {
+  max-width: 480px; margin: 0 auto; min-height: 100vh; min-height: 100dvh;
+  padding: 20px 16px calc(24px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 16px;
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
+.brand .dot { width: 28px; height: 28px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; }
+.brand .dot::before { content: ""; width: 7px; height: 13px; border: solid #fff; border-width: 0 3px 3px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.brand .who { margin-left: auto; font-weight: 500; font-size: 14px; color: var(--muted); }
+.terminal { font-size: 14px; color: var(--muted); }
+
+.center { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; text-align: center; }
+.center .spinner { margin: 0 auto; width: 34px; height: 34px; }
+.lead { font-size: 17px; color: var(--muted); }
+.bottom { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg label { display: block; cursor: pointer; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg span {
+  display: flex; align-items: center; justify-content: center; text-align: center; min-height: 52px; padding: 6px 10px;
+  border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); font-weight: 600; font-size: 15px;
+}
+.seg input:checked + span { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+.code-input { font-size: 30px; letter-spacing: 0.35em; text-align: center; font-variant-numeric: tabular-nums; min-height: 60px !important; }
+.phone-input { font-size: 22px; min-height: 56px !important; }
+.consent { font-size: 15px; line-height: 1.5; }
+.consent li { margin: 6px 0; }
+.consent ul { margin: 8px 0 0; padding-left: 20px; }
+
+/* Шаги осмотра */
+.steps { display: flex; flex-direction: column; gap: 10px; }
+.step { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; border: 1.5px solid transparent; }
+.step.current { border-color: var(--accent); }
+.step-head { display: flex; align-items: center; gap: 12px; }
+.step-mark {
+  flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 700; background: #e9edef; color: var(--muted);
+}
+.step.done .step-mark { background: var(--ok); color: #fff; }
+.step.failed .step-mark { background: var(--bad); color: #fff; }
+.step.running .step-mark { background: var(--accent-soft); color: var(--accent); }
+.step-title { font-weight: 650; font-size: 17px; }
+.step-value { margin-left: auto; font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; text-align: right; }
+.step-sub { font-size: 13px; color: var(--muted); font-weight: 500; }
+.step-body { margin-top: 12px; display: flex; flex-direction: column; gap: 12px; }
+.step-how { font-size: 16px; }
+.live { font-size: 19px; font-weight: 650; }
+.bar { height: 8px; border-radius: 6px; background: #e9edef; overflow: hidden; }
+.bar > div { height: 100%; background: var(--accent); border-radius: 6px; transition: width 0.5s ease; }
+
+/* Итог */
+.verdict { border-radius: 20px; padding: 28px 20px; text-align: center; color: #fff; }
+.verdict.ok { background: var(--ok); }
+.verdict.bad { background: var(--bad); }
+.verdict .big { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; }
+.verdict .sub { opacity: 0.9; margin-top: 6px; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 15px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-weight: 600; text-align: right; }
+.summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.summary div { background: var(--surface); border-radius: 12px; padding: 10px 8px; text-align: center; box-shadow: var(--shadow); }
+.summary b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+.summary span { font-size: 12px; color: var(--muted); }

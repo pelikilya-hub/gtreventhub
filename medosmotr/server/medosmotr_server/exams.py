@@ -14,6 +14,7 @@ completed       заключение подписано
 
 from __future__ import annotations
 
+import asyncio
 import json
 import secrets
 from datetime import date, datetime, timedelta
@@ -41,6 +42,7 @@ from .models import (
     utcnow,
 )
 from .security import hash_token
+from .signature import normalize_thumbprint
 
 EXAM_KINDS: dict[str, str] = {
     "pre_trip": "Предрейсовый",
@@ -774,10 +776,8 @@ async def prepare_decision(
     return {"payload": text, "sha256": exam.signed_hash}
 
 
-async def commit_decision(
-    ctx: Ctx, medic_id: int, exam_id: str, payload_sha256: str, signature: str | None, signature_format: str | None
-) -> Exam:
-    """Принять подпись и закрыть осмотр."""
+async def commit_decision(ctx: Ctx, medic_id: int, exam_id: str, payload_sha256: str, signature: str | None) -> Exam:
+    """Принять подпись и закрыть осмотр. Подпись, которую сервер не проверил, не записывается."""
     exam = await _my_review(ctx, medic_id, exam_id)
     if exam.signed_payload is None or exam.signed_hash is None:
         raise DomainError("not_prepared", "Сначала сформируйте заключение")
@@ -786,7 +786,17 @@ async def commit_decision(
         raise DomainError("stale_payload", "Заключение изменилось, сформируйте его заново")
 
     if signature:
-        fmt = signature_format or "cades-bes"
+        if ctx.verifier is None:
+            raise DomainError("signature_unavailable", "На сервере не настроена проверка электронной подписи", 503)
+        thumbprint = await asyncio.to_thread(ctx.verifier.verify, exam.signed_payload.encode("utf-8"), signature)
+        expected = await ctx.session.scalar(select(StaffUser.cert_thumbprint).where(StaffUser.id == medic_id))
+        if not normalize_thumbprint(expected) or thumbprint != normalize_thumbprint(expected):
+            raise DomainError(
+                "wrong_certificate",
+                "Подпись сделана не тем сертификатом, который закреплён за вашей учётной записью",
+                422,
+            )
+        fmt = ctx.verifier.format
     elif ctx.settings.dev_mode:
         signature = conclusion.dev_sign(ctx.settings.secret_key, exam.signed_payload)
         fmt = "dev-hmac"

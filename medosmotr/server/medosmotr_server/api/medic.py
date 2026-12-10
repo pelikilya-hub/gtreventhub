@@ -35,8 +35,9 @@ async def login(body: LoginIn, request: Request) -> dict:
 
 
 @staff_router.get("/me")
-async def me(staff: StaffIdentity = Depends(require_staff)) -> dict:
-    return {"id": staff.id, "full_name": staff.full_name, "role": staff.role}
+async def me(request: Request, staff: StaffIdentity = Depends(require_staff)) -> dict:
+    # signing: чем здесь подписывается заключение — dev (заглушка), cades (УКЭП) или unavailable.
+    return {"id": staff.id, "full_name": staff.full_name, "role": staff.role, "signing": runtime(request).signing_mode}
 
 
 @staff_router.post("/logout", status_code=204)
@@ -135,9 +136,8 @@ async def prepare(
 
 class CommitIn(BaseModel):
     payload_sha256: str = Field(min_length=64, max_length=64)
-    # Отсоединённая подпись УКЭП (CAdES) в base64. В режиме разработки можно не передавать.
+    # Отсоединённая подпись УКЭП (CAdES-BES) в base64. В режиме разработки можно не передавать.
     signature: str | None = Field(default=None, max_length=200_000)
-    signature_format: str | None = Field(default=None, max_length=30)
 
 
 @router.post("/exams/{exam_id}/decision/commit")
@@ -145,9 +145,7 @@ async def commit(exam_id: str, body: CommitIn, request: Request, medic: StaffIde
     """Шаг 2: принять подпись этого текста и закрыть осмотр."""
     rt = runtime(request)
     async with rt.uow() as ctx:
-        exam = await exams.commit_decision(
-            ctx, medic.id, exam_id, body.payload_sha256, body.signature, body.signature_format
-        )
+        exam = await exams.commit_decision(ctx, medic.id, exam_id, body.payload_sha256, body.signature)
         return await views.medic_view(ctx.session, exam, rt.settings)
 
 

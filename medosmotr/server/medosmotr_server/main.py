@@ -26,6 +26,7 @@ from .errors import DomainError, not_found
 from .hub import Hub
 from .models import Base, Employee, Media
 from .security import check_media_sig
+from .signature import OpensslCmsVerifier
 from .storage import LocalStorage
 
 log = logging.getLogger("medosmotr")
@@ -95,6 +96,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sessionmaker=async_sessionmaker(engine, expire_on_commit=False),
         hub=Hub(),
         storage=LocalStorage(settings.media_dir),
+        verifier=(
+            OpensslCmsVerifier(settings.signature_ca_file, settings.openssl_bin, settings.openssl_conf)
+            if settings.signature_ca_file
+            else None
+        ),
     )
 
     @asynccontextmanager
@@ -104,6 +110,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await conn.run_sync(Base.metadata.create_all)
         if settings.dev_mode:
             log.warning("РЕЖИМ РАЗРАБОТКИ: коды входа видны в ответах API, подпись заключений — заглушка")
+        elif rt.verifier is None:
+            log.warning(
+                "Проверка электронной подписи не настроена (MEDOSMOTR_SIGNATURE_CA_FILE): заключения оформить нельзя"
+            )
         task = asyncio.create_task(_watchdog(rt))
         try:
             yield

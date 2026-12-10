@@ -6,7 +6,7 @@
 //  • SOLD OUT: у позиции stock:false — серая карточка, штамп, покупка выключена.
 // Встраивается через шину (menu:rendered — заново после смены языка), app.js не трогает.
 // Отладка: ?soldout=gelato-41,c-mojito — пометить позиции как закончившиеся.
-import { STRAINS, PRODUCTS, CATS, TERPS, EFFECTS, COMMUNITY, FEEL, QUIZ, QUICK } from "./data.js";
+import { STRAINS, PRODUCTS, CATS, TERPS, EFFECTS, COMMUNITY, FEEL, QUIZ, QUICK, TYPE_IC } from "./data.js";
 import { lang, T, tr, $, el, baht, buzz, toast, extendLang, on, onReady, api, readJSON } from "./core.js";
 import { ic, ib, lbl, setLabel, setPressed, setBadge, setNum } from "./ui.js";
 import { budThumb } from "./bud.js";
@@ -21,16 +21,19 @@ extendLang({
     dNone: ["Пусто, как Хаад Рин в 7 утра после Full Moon.", "Ничего. Даже под макро-объективом.", "Такого нет даже в заначке у бармена.", "Мимо. Попробуй другой вайб."],
     dNoneS: "Попробуй: манго, сон, лимонен, коктейль", dHint: "Ищем по названию, вкусу, эффекту, терпенам и описанию — на русском и английском.",
     dIn: { name: "Название", alias: "Название", type: "Тип", cat: "Раздел", fx: "Эффект", terp: "Терпен", terpn: "Терпен", flavor: "Вкус", comm: "Смокеры", origin: "Генетика", desc: "Описание" },
-    dShown: "{n} из {t}", dPrice: "Цена за грамм", dSortL: "Сорт.",
+    dShown: "{n} из {t}", dPrice: "Цена за грамм",
     dEmptyT: ["Таких шишек нет. Пока.", "Слишком строгий фейс-контроль.", "Даже Thai Stick сюда не прошёл."], dEmptyS: "Убери пару фильтров — и всё найдётся.",
     dHitsK: "НЕДЕЛЯ {w} · ПО ОЦЕНКАМ СМОКЕРОВ", dHitsT: "Хиты недели", dRev: "отз.",
     dQK: "4 ВОПРОСА · 20 СЕКУНД", dQT: ["Подбери под", "настроение"], dQP: "Скажи, какой вайб, — подберём три сорта, напиток к ним и сразу скрутим.",
-    dCmpMax: "Максимум 3 сорта — убери один", dCmpN: "Сравнение", dCmpOf: "{n} из 3", dCmpMore: "Добавь ещё один сорт",
+    dCmpMax: "Максимум 3 сорта — убери один", dCmpMore: "Добавь ещё один сорт",
     dCmpT: "Сравнение", dCmpRadar: "Терпеновый профиль", dCmpPot: "ТГК / КБД", dCmpFx: "Эффекты", dCmpComm: "Смокеры", dCmpPrice: "Цена за грамм",
-    dCmpFl: "Вкус", dCmpBest: "Выгоднее всех", dCmpTop: "Сильнее всех", dCmpShared: "общее",
+    dCmpFl: "Вкус", dCmpBest: "Выгоднее всех", dCmpTop: "Сильнее всех",
     dSoldNote: "Эта банка закончилась — спроси бармена, когда завезут новую партию.", dSoldToast: "Закончилось — скоро завезём",
     // имена кнопок и групп этого модуля (aria-label + title)
     "lbl.dSearchKey": "Поиск ( / )", "lbl.dType": "Тип", "lbl.dFx": "Эффекты", "lbl.dSort": "Сортировка",
+    // чип эффекта: «{name}: {n} сорт/сорта/сортов» — ключ выбирает fxKey(n), он верен для обоих языков
+    "lbl.dFx1": "{name}: {n} сорт", "lbl.dFx21": "{name}: {n} сорт", "lbl.dFx2": "{name}: {n} сорта", "lbl.dFx5": "{name}: {n} сортов",
+    "lbl.dFxShared": "{name} — общий эффект",
     "lbl.dSrtRatingA": "По рейтингу: лучшие сначала", "lbl.dSrtRatingD": "По рейтингу: с конца списка",
     "lbl.dSrtThcA": "По ТГК: сильные сначала", "lbl.dSrtThcD": "По ТГК: мягкие сначала",
     "lbl.dSrtPriceA": "По цене: дешёвые сначала", "lbl.dSrtPriceD": "По цене: дорогие сначала",
@@ -45,15 +48,17 @@ extendLang({
     dNone: ["Emptier than Haad Rin at 7am after Full Moon.", "Nothing. Not even under the macro lens.", "Not even in the bartender’s stash.", "Missed. Try another vibe."],
     dNoneS: "Try: mango, sleep, limonene, cocktail", dHint: "We search names, flavors, effects, terpenes and descriptions — in English and Russian.",
     dIn: { name: "Name", alias: "Name", type: "Type", cat: "Section", fx: "Effect", terp: "Terpene", terpn: "Terpene", flavor: "Flavor", comm: "Smokers", origin: "Genetics", desc: "Description" },
-    dShown: "{n} of {t}", dPrice: "Price per gram", dSortL: "Sort",
+    dShown: "{n} of {t}", dPrice: "Price per gram",
     dEmptyT: ["No buds like that. Yet.", "Door policy too strict.", "Even Thai Stick didn’t get in."], dEmptyS: "Drop a filter or two and it’ll show up.",
     dHitsK: "WEEK {w} · RATED BY SMOKERS", dHitsT: "Hits of the week", dRev: "rev.",
     dQK: "4 QUESTIONS · 20 SECONDS", dQT: ["Match my", "mood"], dQP: "Tell us the vibe — we’ll pick three strains, a drink to go with them, and roll it right away.",
-    dCmpMax: "Max 3 strains — remove one first", dCmpN: "Compare", dCmpOf: "{n} of 3", dCmpMore: "Add one more strain",
+    dCmpMax: "Max 3 strains — remove one first", dCmpMore: "Add one more strain",
     dCmpT: "Compare", dCmpRadar: "Terpene profile", dCmpPot: "THC / CBD", dCmpFx: "Effects", dCmpComm: "Smokers", dCmpPrice: "Price per gram",
-    dCmpFl: "Flavor", dCmpBest: "Best deal", dCmpTop: "Strongest", dCmpShared: "shared",
+    dCmpFl: "Flavor", dCmpBest: "Best deal", dCmpTop: "Strongest",
     dSoldNote: "This jar is empty — ask the bartender when the next batch lands.", dSoldToast: "Sold out — more coming soon",
     "lbl.dSearchKey": "Search ( / )", "lbl.dType": "Type", "lbl.dFx": "Effects", "lbl.dSort": "Sorting",
+    "lbl.dFx1": "{name}: {n} strain", "lbl.dFx21": "{name}: {n} strains", "lbl.dFx2": "{name}: {n} strains", "lbl.dFx5": "{name}: {n} strains",
+    "lbl.dFxShared": "{name} — shared effect",
     "lbl.dSrtRatingA": "By rating: best first", "lbl.dSrtRatingD": "By rating: lowest first",
     "lbl.dSrtThcA": "By THC: strongest first", "lbl.dSrtThcD": "By THC: mildest first",
     "lbl.dSrtPriceA": "By price: cheapest first", "lbl.dSrtPriceD": "By price: priciest first",
@@ -156,6 +161,12 @@ function starsHTML(r) {
 }
 // плашка-иконка без слов: имя — в aria-label и title, на тач — долгое нажатие (data-tip)
 const plaque = (icon, name, cls = "") => `<span class="d-ip${cls ? " " + cls : ""}" role="img" aria-label="${esc(name)}" title="${esc(name)}" data-tip="${esc(name)}">${ic(icon)}</span>`;
+// тип сорта — иконка, как плашка типа на карточке меню (app.js fact): имя типа в подсказке, слов нет
+const typeIc = (s, cls = "") => `<span class="fact d-type t-${s.type}${cls ? " " + cls : ""}" role="img" aria-label="${esc(T(s.type))}" title="${esc(T(s.type))}" data-tip>${ic(TYPE_IC[s.type])}</span>`;
+// ключ подписи чипа эффекта по числу сортов: 1 → «сорт / strain», 21, 31… → «сорт / strains»,
+// 2–4 → «сорта / strains», иначе «сортов / strains». Ключ зависит только от числа, поэтому
+// подпись верна и после смены языка (relabel берёт тот же ключ)
+const fxKey = (n) => (n % 10 === 1 && n % 100 !== 11 ? (n === 1 ? "dFx1" : "dFx21") : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "dFx2" : "dFx5");
 // ib() внутри <button class="card"> нельзя (кнопка в кнопке) — тот же вид на span role=button
 const asSpan = (html) => html.replace(/^<button type="button"/, '<span role="button" tabindex="0"').replace(/<\/button>$/, "</span>");
 
@@ -358,7 +369,7 @@ function resultRow(r, toks) {
   row.style.setProperty("--glow", glowOf(it));
   const th = el("span", { class: "d-res-th" }); th.appendChild(thumb(it, 56));
   row.appendChild(th);
-  row.insertAdjacentHTML("beforeend", `<span class="d-res-tx"><b>${nameHTML}</b><small>${sub}</small></span><span class="d-res-r">${sold(it) ? `<i class="d-mini-sold">SOLD OUT</i>` : it.bud ? `<span class="tag ${it.type}">${T(it.type)}</span>` : ""}<span class="mono">${price}</span></span>`);
+  row.insertAdjacentHTML("beforeend", `<span class="d-res-tx"><b>${nameHTML}</b><small>${sub}</small></span><span class="d-res-r">${sold(it) ? `<i class="d-mini-sold">SOLD OUT</i>` : it.bud ? typeIc(it) : ""}<span class="mono">${price}</span></span>`);
   return row;
 }
 // быстрый поиск: чипы-иконки (лимон, манго, сон…), слово запроса — в aria-label / title
@@ -477,13 +488,13 @@ const grpAttr = (key) => `data-lbl="lbl.${key}" data-lbl-title="off" aria-label=
 function fbarHTML() {
   // ряд 1: тип (сегмент) · ТГК/цена (раскрывает ползунки, бейдж = сколько задано) · сброс
   const seg = TYPES.map(([t, icon, key]) => ib({ ic: icon, label: key, cls: "d-t-" + (t || "all"), attrs: { role: "radio", "aria-checked": "false", "data-type": t } })).join("");
-  const fx = Object.entries(EFFECTS).map(([k, e]) => ib({ ic: e.ic, label: "effect", vars: { name: e[lang], n: 0 }, cls: "b-chip", pressed: false, count: 0, attrs: { "data-fx": k } })).join("");
+  const fx = Object.entries(EFFECTS).map(([k, e]) => ib({ ic: e.ic, label: fxKey(0), vars: { name: e[lang], n: 0 }, cls: "b-chip", pressed: false, count: 0, attrs: { "data-fx": k } })).join("");
   const sorts = Object.keys(SORT_IC).map((k) => ib({ ic: SORT_IC[k], label: SORT_LBL[k], cls: "b-chip d-sortb", pressed: false, attrs: { "data-sort": k } }).replace(/<\/button>$/, `${ic("sort-down", "d-dir")}</button>`)).join("");
   return `<div class="d-frow"><div class="b-seg d-tseg" role="radiogroup" ${grpAttr("dType")}>${seg}</div><span class="d-gap"></span>
       ${ib({ ic: "sliders", label: "thcPrice", cls: "b-toggle d-more", pressed: false, badge: 0, attrs: { "aria-expanded": "false", "aria-controls": "dRanges" } })}
       ${ib({ ic: "reset", label: "resetFilters", cls: "b-ghost d-reset", disabled: true })}</div>
     <div class="d-fx" role="group" ${grpAttr("dFx")}>${fx}</div>
-    <div class="d-row" role="group" ${grpAttr("dSort")}><span class="d-row-l mono" aria-hidden="true">${T("dSortL")}</span>${sorts}</div>
+    <div class="d-row" role="group" ${grpAttr("dSort")}>${sorts}</div>
     <div class="d-ranges" id="dRanges"><div>${rangeHTML("thc", T("thc"), "%")}${rangeHTML("price", T("dPrice"), " ฿")}</div></div>
     <div class="d-stat mono"></div>`;
 }
@@ -553,7 +564,7 @@ function syncBar() {
     setPressed(b, act);
     b.classList.toggle("is-empty", !act && !n);
     const cnt = b.querySelector(".b-n"); if (cnt && cnt.textContent !== String(n)) cnt.textContent = n;
-    setLabel(b, "effect", { name: EFFECTS[k][lang], n });
+    setLabel(b, fxKey(n), { name: EFFECTS[k][lang], n });
   });
   // сортировки: активная — красная рамка + полоса снизу, стрелка показывает направление
   $$(".d-sortb", bar).forEach((b) => {
@@ -646,11 +657,13 @@ function injectHits(sec) {
   const track = $(".d-hits-track", box);
   list.forEach((s, i) => {
     const c = COMMUNITY[s.id];
-    const card = el("article", { class: "d-hit" + (sold(s) ? " d-sold" : ""), "data-id": s.id, tabindex: "0", "aria-label": s.name });
+    // как карточка меню: вся площадь — растянутая кнопка «открыть» (Enter и Пробел — даром), поверх неё — «в заказ»
+    const card = el("article", { class: "d-hit" + (sold(s) ? " d-sold" : ""), "data-id": s.id });
     card.style.setProperty("--glow", glowOf(s));
+    card.insertAdjacentHTML("beforeend", `<button type="button" class="d-hit-open" aria-label="${esc(lbl("openItem", { name: s.name }))}" data-lbl="lbl.openItem" data-lbl-vars="${esc(JSON.stringify({ name: s.name }))}" data-lbl-title="off"></button>`);
     const art = el("div", { class: "d-hit-art" });
     art.appendChild(thumb(s, 260));
-    art.insertAdjacentHTML("beforeend", `<span class="d-rank">${String(i + 1).padStart(2, "0")}</span>${i === 0 ? `<span class="d-crown" role="img" aria-label="${esc(lbl("hitOfWeek"))}" title="${esc(lbl("hitOfWeek"))}" data-tip="${esc(lbl("hitOfWeek"))}">${ic("crown")}<b>1</b></span>` : ""}<span class="tag ${s.type}">${T(s.type)}</span>${sold(s) ? stamp() : ""}`);
+    art.insertAdjacentHTML("beforeend", `<span class="d-rank">${String(i + 1).padStart(2, "0")}</span>${i === 0 ? `<span class="d-crown" role="img" aria-label="${esc(lbl("hitOfWeek"))}" title="${esc(lbl("hitOfWeek"))}" data-tip="${esc(lbl("hitOfWeek"))}">${ic("crown")}<b>1</b></span>` : ""}${typeIc(s)}${sold(s) ? stamp() : ""}`);
     card.appendChild(art);
     card.insertAdjacentHTML("beforeend", `<div class="d-hit-b"><div class="d-hit-rate">${starsHTML(c.rating)}<b>${c.rating.toFixed(1)}</b><small>${kfmt(c.reviews)} ${T("dRev")}</small></div>
       <div class="d-hit-nm">${esc(s.name)}</div><div class="d-hit-fl">${esc(tr(s.flavor))}</div>
@@ -673,7 +686,6 @@ function injectHits(sec) {
     }
     api.openSheet(s);
   });
-  track.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.classList.contains("d-hit")) api.openSheet(byId(e.target.dataset.id)); });
   const dots = $$(".d-dots i", box);
   const sync = () => {
     const w = track.firstElementChild.getBoundingClientRect().width + 12;
@@ -710,6 +722,9 @@ function decorateCards(menu) {
     if (!it || !art) return;
     c.classList.toggle("d-sold", sold(it));
     if (sold(it) && !art.querySelector(".d-stamp")) art.insertAdjacentHTML("beforeend", stamp());
+    // карточку мог построить app.js раньше, чем пометка ?soldout= дошла до данных: имя «+» — «Закончилось: …»
+    const add = c.querySelector(".c-add");
+    if (add && sold(it) && add.getAttribute("aria-disabled") !== "true") { add.setAttribute("aria-disabled", "true"); add.dataset.lblTitle = "lbl.soldOut"; setLabel(add, "lbl.scSoldItem", { name: it.name }); }
     // карточка — <button>, поэтому переключатель — span role=button того же вида (.b)
     if (it.bud && !art.querySelector(".d-cmp")) art.insertAdjacentHTML("beforeend", asSpan(cmpBtn(it.id, "b-glass d-cmp")));
   });
@@ -719,7 +734,7 @@ function decorateCards(menu) {
 document.addEventListener("click", (e) => {
   const cb = e.target.closest(".d-cmp");
   if (cb) { e.stopPropagation(); e.preventDefault(); toggleCmp(cb.dataset.cmp, cb); return; }
-  const add = e.target.closest(".card.d-sold .add");
+  const add = e.target.closest(".card.d-sold .c-add");
   if (add) { e.stopPropagation(); e.preventDefault(); toast(T("dSoldToast")); buzz(30); const s = add.closest(".card").querySelector(".d-stamp"); s && s.animate([{ transform: "translate(-50%,-50%) rotate(-12deg) scale(1)" }, { transform: "translate(-50%,-50%) rotate(-12deg) scale(1.18)" }, { transform: "translate(-50%,-50%) rotate(-12deg) scale(1)" }], { duration: 380 }); return; }
 }, true);
 document.addEventListener("keydown", (e) => {
@@ -802,7 +817,7 @@ function trayEl() {
     const sl = e.target.closest("[data-rm]");
     if (sl) return toggleCmp(sl.dataset.rm);
     const go = e.target.closest(".d-tray-go");
-    if ((go && !go.disabled) || e.target.closest(".d-tray-tx")) openCompare();
+    if (go && !go.disabled) openCompare();
   });
   return t;
 }
@@ -818,7 +833,8 @@ function renderTray() {
     return s ? ib({ ic: "close", label: "cmpRemove", vars: { name: s.name }, cls: "d-slot", attrs: { "data-rm": s.id, style: `--cc:${CMPC[i]}` } })
       : `<span class="d-slot d-slot-e" role="img" aria-label="${esc(lbl("cmpSlotEmpty"))}">${ic("plus")}</span>`;
   }).join("");
-  t.innerHTML = `<div class="d-slots">${slots}</div><div class="d-tray-tx"><b>${T("dCmpN")}</b><small>${cmp.length < 2 ? T("dCmpMore") : fmt(T("dCmpOf"), { n: cmp.length })}</small></div>${ib({ ic: "compare", label: "cmpOpen", num: `${cmp.length}/3`, cls: "b-primary d-tray-go", disabled: cmp.length < 2 })}${ib({ ic: "clear", label: "cmpClear", cls: "b-ghost d-tray-x" })}`;
+  // без слов: миниатюры в слотах, «сравнить» — весы + «n/3», свободное место — «+»
+  t.innerHTML = `<div class="d-slots">${slots}</div>${ib({ ic: "compare", label: "cmpOpen", num: `${cmp.length}/3`, cls: "b-primary d-tray-go", disabled: cmp.length < 2 })}${ib({ ic: "clear", label: "cmpClear", cls: "b-ghost d-tray-x" })}`;
   $$(".d-slot[data-rm]", t).forEach((b) => b.prepend(thumb(byId(b.dataset.rm), 44)));
 }
 // миниатюра «летит» с карточки в лоток
@@ -882,12 +898,12 @@ function renderCompare() {
   d.style.setProperty("--n", n);
   setLabel(d, "dCmpOpenN", { n });
   d.innerHTML = `<div class="grab"></div><div class="d-cs-h"><div><div class="kicker">${ic("compare")}${n} / 3</div><h3>${T("dCmpT")}</h3></div>${ib({ ic: "clear", label: "cmpClear", cls: "b-ghost", attrs: { "data-a": "clear" } })}${ib({ ic: "close", label: "cmpClose", cls: "b-ghost", attrs: { "data-a": "x" } })}</div>
-    <div class="d-cs-heads">${col((s) => `${ib({ ic: "close", label: "cmpRemove", vars: { name: s.name }, cls: "b-ghost d-cs-rm", attrs: { "data-a": "rm", "data-id": s.id } })}<button type="button" class="d-cs-th" data-a="open" data-id="${s.id}" style="--glow:${glowOf(s)}" aria-label="${esc(lbl("openItem", { name: s.name }))}" title="${esc(lbl("openItem", { name: s.name }))}"></button><div class="d-cs-nm">${esc(s.name)}</div><span class="tag ${s.type}">${T(s.type)}</span>${sold(s) ? `<i class="d-mini-sold">SOLD OUT</i>` : ""}`)}</div>
+    <div class="d-cs-heads">${col((s) => `${ib({ ic: "close", label: "cmpRemove", vars: { name: s.name }, cls: "b-ghost d-cs-rm", attrs: { "data-a": "rm", "data-id": s.id } })}<button type="button" class="d-cs-th" data-a="open" data-id="${s.id}" style="--glow:${glowOf(s)}" aria-label="${esc(lbl("openItem", { name: s.name }))}" title="${esc(lbl("openItem", { name: s.name }))}"></button><div class="d-cs-nm">${esc(s.name)}</div>${typeIc(s)}${sold(s) ? `<i class="d-mini-sold">SOLD OUT</i>` : ""}`)}</div>
     ${n < 2 ? `<div class="d-cs-more">${ic("plus")}${T("dCmpMore")}</div>` : ""}
     <div class="d-cs-sec"><div class="lbl">${T("dCmpRadar")}</div><div class="d-radar"><canvas></canvas></div><div class="d-legend">${list.map((s, i) => `<span style="--cc:${CMPC[i]}"><i></i>${esc(s.name)}</span>`).join("")}</div></div>
     <div class="d-cs-sec"><div class="lbl">${T("dCmpPot")}</div>${col((s, i) => `${bar(s.thc, 30, i, T("thc"))}${bar(s.cbd, 1, i, T("cbd"))}${n > 1 && s === top ? plaque("strong", T("dCmpTop"), "d-badge") : ""}`)}</div>
     <div class="d-cs-sec"><div class="lbl d-spec-l">${T("indica")}${ic("spectrum")}${T("sativa")}</div><div class="spectrum d-spec">${list.map((s, i) => `<i style="left:${s.sativa}%;--cc:${CMPC[i]}"><b>${s.sativa}</b></i>`).join("")}</div></div>
-    <div class="d-cs-sec"><div class="lbl">${T("dCmpFx")}</div>${col((s) => `<div class="d-fxs">${s.effects.map((e) => plaque(EFFECTS[e].ic, EFFECTS[e][lang], n > 1 && fxCount[e] > 1 ? "shared" : "")).join("")}</div>`)}${n > 1 && Object.values(fxCount).some((v) => v > 1) ? `<div class="d-cs-note"><i></i> ${T("dCmpShared")}</div>` : ""}</div>
+    <div class="d-cs-sec"><div class="lbl">${T("dCmpFx")}</div>${col((s) => `<div class="d-fxs">${s.effects.map((e) => { const sh = n > 1 && fxCount[e] > 1; return plaque(EFFECTS[e].ic, sh ? lbl("dFxShared", { name: EFFECTS[e][lang] }) : EFFECTS[e][lang], sh ? "shared" : ""); }).join("")}</div>`)}</div>
     <div class="d-cs-sec"><div class="lbl">${T("dCmpComm")}</div>${col((s) => { const c = COMMUNITY[s.id]; return c ? `<div class="d-cs-rate">${starsHTML(c.rating)}<b>${c.rating.toFixed(1)}</b><small>${kfmt(c.reviews)} ${T("dRev")}</small></div><p class="d-cs-say">${esc(tr(c.say))}</p>` : `<span class="d-cs-na">—</span>`; })}</div>
     <div class="d-cs-sec"><div class="lbl">${T("dCmpPrice")}</div>${col((s) => `<div class="d-cs-price">${s.price}<small> ฿${T("perG")}</small></div>${n > 1 && s === cheap ? plaque("cheap", T("dCmpBest"), "d-badge") : ""}`)}</div>
     <div class="d-cs-sec"><div class="lbl">${T("dCmpFl")}</div>${col((s) => `<p class="d-cs-fl">${esc(tr(s.flavor))}</p>`)}</div>
@@ -1056,10 +1072,14 @@ function quizEl() {
   d = el("div", { class: "dq", id: "dQuiz", role: "dialog", "aria-modal": "true" });
   document.body.appendChild(d);
   d.addEventListener("click", onQuizClick);
-  // подпись под плиткой — слова снаружи кнопки: наведение/фокус подсвечивает пару «плитка + подпись»
-  // подсветка подписи при наведении — только мышью: на таче «наведение» залипает после тапа
-  d.addEventListener("pointerover", (e) => { if (e.pointerType !== "mouse") return; const o = e.target.closest(".dq-o"); $$(".dq-o.hov", d).forEach((x) => x !== o && x.classList.remove("hov")); o?.classList.add("hov"); });
-  d.addEventListener("pointerleave", () => $$(".dq-o.hov", d).forEach((x) => x.classList.remove("hov")));
+  // подпись под сеткой ответов (содержимое, не кнопка): ответ под мышью или в фокусе, иначе выбранный.
+  // Наведение — только мышью: на таче «наведение» залипает после тапа
+  d.addEventListener("pointerover", (e) => { if (e.pointerType !== "mouse") return; const o = e.target.closest(".dq-opt"); if (o) showCap(o); });
+  d.addEventListener("pointerout", (e) => { if (e.pointerType !== "mouse") return; const g = e.target.closest(".dq-opts"); if (g && !g.contains(e.relatedTarget)) syncCap(g.closest(".dq-slide")); });
+  d.addEventListener("focusin", (e) => { if (e.target.classList?.contains("dq-opt")) showCap(e.target); });
+  // после ухода фокуса — в следующей задаче: правка DOM, пока фокус «между» элементами (activeElement = body),
+  // включила бы в shell.js возврат фокуса после перерисовки, и Tab не уходил бы из сетки ответов
+  d.addEventListener("focusout", (e) => { const g = e.target.closest?.(".dq-opts"); if (g && !g.contains(e.relatedTarget)) setTimeout(() => syncCap(g.closest(".dq-slide"))); });
   // свайп между вопросами
   let sx = null, sy = 0;
   d.addEventListener("touchstart", (e) => { if (e.target.closest(".dq-res")) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
@@ -1086,15 +1106,14 @@ function quizEl() {
   return d;
 }
 function onQuizClick(e) {
-  // тап по подписи под плиткой = тап по плитке
-  const cell = e.target.closest(".dq-o");
-  const t = cell ? cell.querySelector(".dq-opt") : e.target.closest("button, [data-a]");
+  const t = e.target.closest("button, [data-a]");
   if (!t || t.disabled) return;
   if (t.classList.contains("dq-x")) return closeQuiz();
   if (t.classList.contains("dq-opt")) {
     const k = t.dataset.q;
     Q.ans[k] = t.dataset.v;
     $$(`.dq-opt[data-q="${k}"]`).forEach((b) => { b.setAttribute("aria-checked", String(b === t)); b.closest(".dq-o")?.classList.toggle("on", b === t); });
+    showCap(t);
     syncNext();
     buzz(12);
     clearTimeout(Q._t);
@@ -1133,17 +1152,35 @@ function openQuiz() {
   requestAnimationFrame(() => $(".dq-x", d)?.focus({ preventScroll: true }));
 }
 function closeQuiz() { const d = $("#dQuiz"); if (!d) return; d.classList.remove("on"); clearTimeout(Q._t); syncLock(); }
-// ответ: большая плитка-иконка (радио) + подпись под ней снаружи кнопки
+// ответ: большая плитка-иконка (радио) без слов; имя ответа — в aria-label / title / долгом нажатии,
+// а название и пояснение — одной подписью под сеткой (.dq-cap), как подпись выбранного в конструкторе
 function optHTML(k, v, o, i) {
   const on = Q.ans[k] === v;
-  return `<div class="dq-o${on ? " on" : ""}">${ib({ ic: QUIZ[k][v].ic, label: "quizAnswer", vars: { q: qText(i), a: `${o[0]} — ${o[1]}` }, cls: "b-tile dq-opt", attrs: { role: "radio", "aria-checked": String(on), "data-q": k, "data-v": v } })}<span class="dq-o-l" aria-hidden="true"><b>${o[0]}</b><small>${o[1]}</small></span></div>`;
+  return `<div class="dq-o${on ? " on" : ""}">${ib({ ic: QUIZ[k][v].ic, label: "quizAnswer", vars: { q: qText(i), a: `${o[0]} — ${o[1]}` }, title: `${o[0]} — ${o[1]}`, cls: "b-tile dq-opt", attrs: { role: "radio", "aria-checked": String(on), "data-q": k, "data-v": v } })}</div>`;
+}
+// подпись под сеткой: дублирует aria-label плитки, поэтому скрыта от скринридера
+function showCap(btn) {
+  const sl = btn?.closest(".dq-slide"), cap = sl && $(".dq-cap", sl), o = sl && DQ().qs[+sl.dataset.i]?.o[btn.dataset.v];
+  if (!cap || !o) return;
+  const html = `<b>${o[0]}</b><small>${o[1]}</small>`;
+  if (cap.innerHTML !== html) cap.innerHTML = html;
+  cap.classList.add("on");
+}
+function syncCap(sl) {
+  const cap = sl && $(".dq-cap", sl);
+  if (!cap) return;
+  const sel = $(".dq-opt[aria-checked='true']", sl), f = document.activeElement;
+  if (f?.classList?.contains("dq-opt") && sl.contains(f)) return showCap(f);
+  if (sel) return showCap(sel);
+  cap.classList.remove("on"); // текст остаётся до следующего показа: только класс — без лишней правки DOM
 }
 function renderQuiz() {
   const d = quizEl(), D = DQ();
   d.innerHTML = `<div class="dq-bg" aria-hidden="true"><div class="dq-img"></div><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
     <div class="dq-top">${ib({ ic: "close", label: "quizClose", cls: "b-ghost dq-x" })}<div class="count mono"><b class="dq-n">01</b> / 04</div><div class="bars dq-bars">${QK.map(() => "<i></i>").join("")}</div></div>
-    <div class="dq-track">${D.qs.map((q, i) => `<section class="dq-slide" data-i="${i}"><div class="dq-in"><div class="kicker">${q.k}</div><h2 class="dq-h">${q.t.map((w, j) => (j === q.t.length - 1 ? `<span>${w}</span>` : w)).join("<br>")}</h2><div class="dq-opts n${Object.keys(q.o).length}" role="radiogroup" aria-label="${esc(qText(i))}">${Object.entries(q.o).map(([v, o]) => optHTML(QK[i], v, o, i)).join("")}</div></div></section>`).join("")}<section class="dq-slide dq-res" data-i="4"></section></div>
+    <div class="dq-track">${D.qs.map((q, i) => `<section class="dq-slide" data-i="${i}"><div class="dq-in"><div class="kicker">${q.k}</div><h2 class="dq-h">${q.t.map((w, j) => (j === q.t.length - 1 ? `<span>${w}</span>` : w)).join("<br>")}</h2><div class="dq-opts n${Object.keys(q.o).length}" role="radiogroup" aria-label="${esc(qText(i))}">${Object.entries(q.o).map(([v, o]) => optHTML(QK[i], v, o, i)).join("")}</div><div class="dq-cap" aria-hidden="true"></div></div></section>`).join("")}<section class="dq-slide dq-res" data-i="4"></section></div>
     <div class="dq-foot">${ib({ ic: "back", label: "quizBack", cls: "b-ghost lg dq-prev" })}<span class="mono dq-sw">${ic("swipe")}${D.swipe}</span>${ib({ ic: "next", label: "quizNext", cls: "b-ghost lg dq-next" })}</div>`;
+  $$(".dq-slide", d).forEach((sl) => sl.dataset.i < 4 && syncCap(sl));
   if (Q.res) renderResult();
 }
 // «дальше» горит красным, когда на вопрос уже ответили
@@ -1161,6 +1198,11 @@ function goQ(i, anim = true) {
     Q.res = computeQuiz(Q.ans);
     renderResult();
   }
+  // фокус был в уходящем слайде (или пропал вместе с перерисовкой, или на кнопке, которая сейчас скроется) —
+  // после переключения ставим его на ответы нового вопроса или на заголовок результата
+  const ae = document.activeElement, aeSl = ae?.closest?.(".dq-slide");
+  const refocus = d.classList.contains("on") && (!ae || ae === document.body || (aeSl && d.contains(aeSl) && +aeSl.dataset.i !== i)
+    || (!!ae.closest?.(".dq-foot") && d.contains(ae) && (i === 4 || (i === 0 && ae.classList.contains("dq-prev")))));
   Q.idx = i;
   const tr_ = $(".dq-track", d);
   tr_.style.transition = anim && !still ? "" : "none";
@@ -1169,6 +1211,11 @@ function goQ(i, anim = true) {
   $$(".dq-slide", d).forEach((s, k) => { s.classList.toggle("cur", k === i); s.setAttribute("aria-hidden", k !== i); s.inert = k !== i; });
   // в каждой радиогруппе в Tab попадает выбранная плитка (или первая)
   $$(".dq-opts", d).forEach((g) => { const bs = $$(".dq-opt", g), sel = bs.find((b) => b.getAttribute("aria-checked") === "true") || bs[0]; bs.forEach((b) => (b.tabIndex = b === sel ? 0 : -1)); });
+  if (refocus) {
+    const sl = $$(".dq-slide", d)[i], to = sl && (i === 4 ? $(".dq-per", sl) : $(".dq-opt[tabindex='0']", sl));
+    // preventScroll: иначе браузер «докрутит» слайд-ленту к цели в обход transform
+    to?.focus({ preventScroll: true });
+  }
   $(".dq-n", d).innerHTML = i < 4 ? "0" + (i + 1) : ic("check");
   $$(".dq-bars i", d).forEach((b, k) => (b.className = k < i ? "done" : k === i ? "on" : ""));
   d.classList.toggle("at-res", i === 4);
@@ -1205,7 +1252,7 @@ function renderResult() {
   }
   box.innerHTML = `<div class="dq-in dq-rin">
     <div class="kicker">${D.yourMatch}</div>
-    <h2 class="dq-h dq-per" style="--p1:${v.c[0]};--p2:${v.c[1]};--n:${Math.max(6, ...per.slice(0, 2).join(" ").split(/\s+/).map((w) => w.length))}"><span class="dq-g">${per[0]}</span><br><span class="dq-o">${per[1]}</span></h2>
+    <h2 class="dq-h dq-per" tabindex="-1" style="--p1:${v.c[0]};--p2:${v.c[1]};--n:${Math.max(6, ...per.slice(0, 2).join(" ").split(/\s+/).map((w) => w.length))}"><span class="dq-g">${per[0]}</span><br><span class="dq-o">${per[1]}</span></h2>
     <p class="dq-lead">${per[2]}</p>
     <div class="dq-ans">${chips}</div>
     ${extra}
@@ -1233,7 +1280,7 @@ function resCard(r, i) {
   const open = lbl("openItem", { name: s.name });
   return `<article class="dq-card" data-id="${s.id}" style="--cc:${col};--glow:${glowOf(s)};animation-delay:${200 + i * 120}ms">
     <div class="dq-c-top"><span class="dq-rk">#${i + 1}</span><button type="button" class="dq-th" data-a="open" data-id="${s.id}" aria-label="${esc(open)}" title="${esc(open)}"></button>
-      <div class="dq-c-tx"><b>${esc(s.name)}</b><small><span class="tag ${s.type}">${T(s.type)}</span> ${s.price}฿${T("perG")}</small></div>
+      <div class="dq-c-tx"><b>${esc(s.name)}</b><small>${typeIc(s)} ${s.price}฿${T("perG")}</small></div>
       <div class="dq-pct" data-p="${r.pct}">${ringSVG(r.pct, col)}<span><em><b>0</b>%</em><small>${D.match}</small></span></div></div>
     <div class="dq-why" style="--tc:${TERPS[r.domTerp].color}">${why}<span class="dq-thc">${thcLine}</span></div>
     ${p ? `<div class="dq-pair"><span class="dq-pth" data-id="${p.id}"></span><span class="dq-p-tx"><small>${D.drink}</small><b>${esc(p.name)}</b><em>${esc(r.pair.why)}</em></span>${addBtn(p)}</div>` : ""}

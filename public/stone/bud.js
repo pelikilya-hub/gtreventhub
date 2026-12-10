@@ -242,8 +242,8 @@ export function renderBud(ctx, model, o) {
       const lit = it.lit;
       // свет сверху-слева в локальных осях чашечки
       const lx = -0.6 * ca - 0.8 * sa, ly = 0.6 * sa - 0.8 * ca;
-      // контактная тень на соседей позади: глубина между чашечками
-      if (L > 2.5) {
+      // контактная тень на соседей позади: глубина между чашечками (на самых мелких — незаметна)
+      if (L > 8) {
         g.transform(1.16, 0, 0, 1.08, -lx * W * 0.16, -ly * L * 0.08 + L * 0.04);
         calyxPath(g, L, W);
         g.fillStyle = "rgba(4,6,2,0.3)"; g.fill();
@@ -260,14 +260,17 @@ export function renderBud(ctx, model, o) {
       g.fillStyle = body;
       g.fill();
       // объём: освещённый бок и затенённый
+      // + узкая светлая полоса у освещённого края — контровая кромка «бесплатно», в той же заливке
       const vol = g.createLinearGradient(lx * W * 0.55, -L * 0.5 + ly * L * 0.45, -lx * W * 0.55, -L * 0.5 - ly * L * 0.45);
-      vol.addColorStop(0, `rgba(255,248,230,${0.08 + 0.12 * lit})`);
+      vol.addColorStop(0, `rgba(250,250,232,${0.1 + 0.2 * lit})`);
+      vol.addColorStop(0.09, `rgba(255,248,230,${0.08 + 0.12 * lit})`);
       vol.addColorStop(0.5, "rgba(0,0,0,0)");
       vol.addColorStop(1, "rgba(0,0,0,0.34)");
       g.fillStyle = vol;
       g.fill();
-      // контровая кромка со стороны света (мельче 14 px — тоньше пикселя и не видна, а штрих градиентом дорогой)
-      if (L > 14) {
+      // контровая кромка штрихом — только на крупных чашечках (L > 60: макро, крупный герой): штрих градиентом дорогой,
+      // а на мастере миниатюр (L ≈ 9–42 px) и шторке её заменяет светлая полоса объёма выше
+      if (L > 60) {
         const rim = g.createLinearGradient(lx * W * 0.5, -L * 0.5 + ly * L * 0.5, 0, -L * 0.5);
         rim.addColorStop(0, `rgba(240,246,225,${0.3 * lit})`);
         rim.addColorStop(1, "rgba(240,246,225,0)");
@@ -473,7 +476,12 @@ function drawTrichomes(g, t, S, lamp, cx, cy, uv) {
       const m = Math.floor(k / 3), b = k % 3, c = m === 2 ? am : tri;
       g.fillStyle = `rgba(${c.join(",")},${A[m][b]})`;
       g.beginPath();
-      for (let j = 0; j < L.length; j += 3) { g.moveTo(L[j] + L[j + 2], L[j + 1]); g.arc(L[j], L[j + 1], L[j + 2], 0, Math.PI * 2); }
+      // головка мельче ~2.5 px — квадрат той же площади (√π·r): после сглаживания не отличить от круга, а дуга дорогая
+      for (let j = 0; j < L.length; j += 3) {
+        const r = L[j + 2];
+        if (r < 1.25) { const q = r * 1.77; g.rect(L[j] - q / 2, L[j + 1] - q / 2, q, q); }
+        else { g.moveTo(L[j] + r, L[j + 1]); g.arc(L[j], L[j + 1], r, 0, Math.PI * 2); }
+      }
       g.fill();
     }
     HL.forEach((L, b) => {

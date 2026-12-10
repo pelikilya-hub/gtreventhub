@@ -482,6 +482,9 @@ function openMacro(it, opts = {}) {
       M.S0 = Math.min(M.h, M.w / M.ar);  // «contain»
       M.minS = M.S0 * 0.9; M.maxS = Math.max(M.S0 * 3, (img.naturalHeight / dpr) * 1.6);  // до ~1.6× исходника, дальше — ∞ 3D
       M.S = M.S0; M.cx = M.w / 2; M.cy = M.h / 2;
+      // гость уже двигал зум, пока грузился снимок: та же доля шкалы, но в диапазоне фото
+      M.stepUntil = 0; // цель шага «+/−» была в масштабе 3D — не продолжаем от неё
+      if (M.touched) { cancelAnimationFrame(M.anim); M.S = M.minS * Math.pow(M.maxS / M.minS, Math.min(1, Math.max(0, +$("#mRange").value || 0))); }
       fullRender();
       emit("macro:ready", { item: it, mode: M.mode });
       // наезд на саму шишку (photos.js знает, где она на кадре)
@@ -625,7 +628,7 @@ function animateTo(t, dur = 600) {
   if (reducedMotion) dur = 1; // без наездов камеры — сразу в точку
   const s0 = { S: M.S, cx: M.cx, cy: M.cy }, t0 = performance.now();
   const step = (now) => {
-    const u = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - u, 3);
+    const u = Math.min(1, Math.max(0, (now - t0) / dur)), e = 1 - Math.pow(1 - u, 3); // метка кадра бывает раньше t0 — без отката назад
     M.S = s0.S + (t.S - s0.S) * e; M.cx = s0.cx + (t.cx - s0.cx) * e; M.cy = s0.cy + (t.cy - s0.cy) * e;
     quickDraw();
     if (u < 1) M.anim = requestAnimationFrame(step);

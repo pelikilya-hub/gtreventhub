@@ -3,25 +3,37 @@
 //    подъезжает к экрану (IntersectionObserver), в простое (requestIdleCallback), ближние — первыми.
 //    Когда экран дорисован и пользователь ничего не трогает — догоняем остальное в фоне;
 //  • мастера шишек (bud.js, 360 px) и крупные рендеры (герой, шторка) лежат в Cache Storage:
-//    ключ = вид + id + размер + версия рендера + хэш параметров — повторный визит без перерисовки.
+//    ключ = вид + id + размер + хэш параметров сорта (+ хэш функции рисования у крупных), а имя кэша
+//    несёт версию рендера и отпечаток кода отрисовки — повторный визит без перерисовки, но и без
+//    старых снимков после выкатки новой отрисовки.
 import { STRAINS } from "./data.js";
-import { budThumb, hasThumb, primeThumb, thumbHooks, THUMB_MASTER } from "./bud.js";
+import { budThumb, hasThumb, primeThumb, thumbHooks, THUMB_MASTER, buildBud, renderBud } from "./bud.js";
 import { productArt } from "./art.js";
 import { api, idle, layers } from "./core.js";
 
-const RV = 1; // версия рендера: поднять, если поменялась отрисовка в bud.js / art.js
-const CN = "stone-render-v" + RV;
-const CACHE_OK = typeof caches !== "undefined" && window.isSecureContext;
-const byId = (id) => STRAINS.find((s) => s.id === id);
-
-// FNV-1a от параметров рендера: поменяли сорт в data.js — старый снимок не подойдёт
-function hashOf(v) {
-  const s = JSON.stringify(v) + "|" + RV;
+// FNV-1a
+const fnv = (s) => {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(36);
-}
-const urlOf = (kind, st, px) => `/stone/__render/${kind}-${st.id}-${px}?h=${hashOf(st.bud)}`;
+};
+// RV — ручная версия отрисовки. Поднять, если поменялся вид шишки в bud.js (90d5420 переделал чашечки,
+// пестики, листья и трихомы, а RV остался 1 — вернувшиеся гости так и видели старые снимки из кэша).
+// Страховка от той же ошибки: в имя кэша входит отпечаток исходного текста функций отрисовки, которые
+// реально исполняются (buildBud, renderBud, budThumb): правка их тела сама сбрасывает кэш при следующем
+// визите. Правка только во вспомогательных функциях bud.js (calyxPath, drawTrichomes, …) отпечаток
+// не меняет — тогда поднимите RV. Чужие версии кэша удаляет уборка ниже.
+const RV = 2;
+const CODE = fnv([buildBud, renderBud, budThumb].map(String).join("\n"));
+const CN = `stone-render-v${RV}-${CODE}`;
+const CACHE_OK = typeof caches !== "undefined" && window.isSecureContext;
+const byId = (id) => STRAINS.find((s) => s.id === id);
+
+// хэш параметров рендера: поменяли сорт в data.js — старый снимок не подойдёт
+const hashOf = (v) => fnv(JSON.stringify(v) + "|" + RV);
+// у крупных рендеров (герой, шторка) кадр задаёт функция рисования из app.js (масштаб, центр) —
+// её текст тоже в ключе (&d=), иначе новая компоновка показала бы старый снимок
+const urlOf = (kind, st, px, draw) => `/stone/__render/${kind}-${st.id}-${px}?h=${hashOf(st.bud)}${draw ? "&d=" + fnv(String(draw)) : ""}`;
 
 // ——— Cache Storage ———
 let store = null;
@@ -41,7 +53,13 @@ function save(url, cv) {
   if (!CACHE_OK) return;
   idle(() => cv.toBlob(async (b) => {
     const c = b && (await openStore());
-    c && c.put(url, new Response(b, { headers: { "content-type": b.type } })).catch(() => {});
+    if (!c) return;
+    await c.put(url, new Response(b, { headers: { "content-type": b.type } })).catch(() => {});
+    // тот же снимок с другим хэшем (старые параметры или старая функция рисования) больше не нужен
+    try {
+      const want = new URL(url, location.href).href;
+      for (const r of await c.keys(url, { ignoreSearch: true })) if (r.url !== want) c.delete(r);
+    } catch {}
   }, "image/webp", 0.92));
 }
 
@@ -70,7 +88,7 @@ if (CACHE_OK) setTimeout(() => idle(async () => {
 // ——— крупные рендеры (герой, шторка): память (LRU) → Cache Storage → рендер в простое ———
 const big = new Map();
 export async function cachedRender(kind, st, px, draw) {
-  const url = urlOf(kind, st, px);
+  const url = urlOf(kind, st, px, draw);
   let cv = big.get(url);
   if (cv) { big.delete(url); big.set(url, cv); return cv; }
   cv = await load(url).catch(() => null);

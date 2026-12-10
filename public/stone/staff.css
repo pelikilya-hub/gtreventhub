@@ -54,6 +54,8 @@ body.sf-on .toast { z-index: 260; }
 
 .sf-note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; margin: 6px 0 8px; font-size: 13px; line-height: 1.45; color: #c9cbd0; --b-bg: rgb(255 255 255 / 0.03); --b-line: var(--gtr-line-2, #ffffff2b); }
 .sf-note .ic { width: 20px; height: 20px; color: #c9cbd0; }
+/* стрелка «экспорт → импорт» внутри текста — значок по высоте строки */
+.sf .ic.sf-arr { display: inline-block; width: 1.1em; height: 1.1em; margin: 0 0.15em; vertical-align: -0.2em; color: var(--gtr-red-hot); }
 .sf-note.warn { --b-bg: rgb(245 166 35 / 0.07); --b-line: rgb(245 166 35 / 0.45); color: #ffd28a; }
 .sf-note.warn .ic { color: var(--gtr-amber); --ic-accent: var(--gtr-amber); }
 .sf-hitbar { display: flex; align-items: center; gap: 10px; padding: 12px 14px; margin: 4px 0 12px; font-size: 13px; color: var(--mute); --b-bg: #0000; --b-line: var(--gtr-line); }

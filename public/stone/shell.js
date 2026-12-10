@@ -5,8 +5,8 @@
 //  • сервис-воркер /stone/sw.js (scope /stone/) + прогрев кэша тем, что страница уже загрузила;
 //  • сцена скрутки сама снижает плотность пикселей, если кадры не успевают.
 import { STRAINS, PRODUCTS } from "./data.js";
-import { lang, T, $, el, extendLang, on, onReady, api, registerLayer, topLayer, layers, canvasDpr, reducedMotion } from "./core.js";
-import { ic, setLabel } from "./ui.js";
+import { lang, T, $, el, extendLang, on, onReady, api, registerLayer, topLayer, layers, canvasDpr, reducedMotion, FOCUSABLE } from "./core.js";
+import { ic, lbl, setLabel } from "./ui.js";
 
 extendLang({
   ru: {
@@ -33,8 +33,8 @@ registerLayer("#builder", { close: call("closeBuilder"), label: () => T("shBuild
 registerLayer("#stage", { close: () => (api.closeStage ? api.closeStage() : $("#stage").classList.remove("on")), label: () => T("shStage") });
 registerLayer("#drawer", { close: call("closeCart"), label: () => T("cart") });
 registerLayer("#ticket", { close: (n) => (n.querySelector("#tkX") ? n.querySelector("#tkX").click() : n.classList.remove("on")), label: () => T("shTicket") });
-registerLayer("#dSearch", { close: call("closeSearch") });
-registerLayer(".dq", { close: call("closeQuiz") });
+registerLayer("#dSearch", { close: call("closeSearch"), label: () => lbl("search") });
+registerLayer(".dq", { close: call("closeQuiz"), label: () => lbl("quiz") });
 registerLayer(".d-cs", { close: call("closeCompare") });
 registerLayer("#bxModal", { close: (n) => (n.querySelector("#bxX") ? n.querySelector("#bxX").click() : n.classList.remove("on")) });
 // ярлык «Скрутить джойнт» (/stone/#roll): хэш убирает сам app.js (и на холодном старте), здесь — подстраховка
@@ -47,7 +47,43 @@ function syncLock() {
   if (want !== b.contains("lock")) b.toggle("lock", want);
 }
 on("layer:open", syncLock); on("layer:close", syncLock);
-new MutationObserver(syncLock).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+// имя открытого слоя (конструктор, заказ, поиск…) core.js ставит при открытии — при смене языка переводим заново
+on("lang", () => { for (const l of layers) if (l.def.label) l.el.setAttribute("aria-label", l.def.label(l.el)); });
+
+// ——— полноэкранные режимы (ТВ, печать QR, пульт): меню под ними недоступно ———
+// Пока режим открыт, все прочие дети <body> — inert: Tab, скринридер и клик не уходят на скрытую страницу.
+// Тост и плашка «офлайн» остаются живыми (их читает aria-live). Состояние считается целиком по классам body
+// и корням режимов — переход пульт → ТВ (один открывается, другой закрывается) не путает счёт.
+// Прежний inert элемента запоминаем и возвращаем как был.
+const MODE_ROOT = { "tv-on": "tv", "qr-on": "qrPage", "sf-on": "staff" };
+const MODE_KEEP = "#toast, #shNet, #gtr-sprite, script, style, link, template";
+const modeRoots = () => Object.entries(MODE_ROOT).filter(([c]) => document.body.classList.contains(c)).map(([, id]) => document.getElementById(id)).filter((n) => n && n.parentElement === document.body);
+function syncModes() {
+  const roots = modeRoots();
+  for (const n of document.body.children) {
+    const want = roots.length > 0 && !roots.includes(n) && !n.matches(MODE_KEEP);
+    if (want && !("shInert" in n.dataset)) { n.dataset.shInert = n.inert ? "1" : "0"; n.inert = true; }
+    else if (!want && "shInert" in n.dataset) { n.inert = n.dataset.shInert === "1"; delete n.dataset.shInert; }
+  }
+}
+new MutationObserver(() => { syncLock(); syncModes(); }).observe(document.body, { attributes: true, attributeFilter: ["class"], childList: true });
+// кольцо Tab внутри режима (или его открытого окна): с последней кнопки — на первую, без остановки на <body>
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+  const roots = modeRoots();
+  if (!roots.length) return;
+  // верхний режим — по z-index (ТВ над печатью QR над пультом); внутри — открытое окно пульта
+  const root = roots.reduce((a, b) => ((parseInt(getComputedStyle(b).zIndex, 10) || 0) > (parseInt(getComputedStyle(a).zIndex, 10) || 0) ? b : a));
+  const box = [...root.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((d) => !d.closest(".off, [inert]")).pop() || root;
+  // [href] ловит и <use href> внутри значков — SVG-узлы не фокусируются, их пропускаем
+  const f = [...box.querySelectorAll(FOCUSABLE)].filter((x) => !(x instanceof SVGElement) && x.getClientRects().length && !x.closest("[inert]") && getComputedStyle(x).visibility !== "hidden");
+  const a = document.activeElement;
+  if (!f.length) { e.preventDefault(); box.focus?.({ preventScroll: true }); return; }
+  const first = f[0], last = f[f.length - 1];
+  if (!box.contains(a)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  else if (e.shiftKey && (a === first || a === box)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
+});
 
 // ——— подписи, состояния, декор ———
 // Кнопки системы GTR (.b, [data-lbl]) подписывает и переключает сам ui.js (aria-label + title, aria-pressed/aria-checked,

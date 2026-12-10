@@ -56,6 +56,10 @@ extendLang({
 const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => o[k] ?? "");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const catOf = (it) => (it.bud ? "flower" : it.cat);
+// «экспорт → импорт»: стрелка в тексте — значок GTR (скринридер слышит «→» из скрытой подписи)
+const withArrows = (s) => esc(s).split("→").join(`${ic("arrow-right", "sf-arr")}<span class="sh-sr">→</span>`);
+// перерисовка пульта (вход, язык) сбрасывает innerHTML — фокус не должен упасть на страницу под ним
+const keepFocus = () => { if (root && !root.contains(document.activeElement)) root.focus({ preventScroll: true }); };
 
 // ——— SHA-256 (синхронный: crypto.subtle нет на http-адресах в локальной сети) ———
 const K = [], H0 = [];
@@ -100,15 +104,18 @@ const sesOk = () => Number(sessionStorage.getItem(SES_KEY) || 0) > Date.now();
 const tries = () => { try { return { n: 0, until: 0, ...JSON.parse(localStorage.getItem(TRY_KEY) || "{}") }; } catch { return { n: 0, until: 0 }; } };
 
 // ——— состояние ———
-let root = null, ov = loadOv(), dirty = false;
+let root = null, ov = loadOv(), dirty = false, focusBack = null;
 const ui = { q: "", f: "all" };
 let entered = "";
 let waitT = 0;
 
 function open() {
   if (!root) {
-    root = el("div", { class: "sf", id: "staff", role: "dialog", "aria-modal": "true", "aria-label": T("sfTitle") });
+    // фокус клавиатуры — в пульт (страница под ним inert, shell.js); после выхода вернём, где был
+    focusBack = document.activeElement !== document.body ? document.activeElement : null;
+    root = el("div", { class: "sf", id: "staff", role: "dialog", "aria-modal": "true", "aria-label": T("sfTitle"), tabindex: "-1" });
     document.body.appendChild(root);
+    root.focus({ preventScroll: true });
   }
   // Esc закрывает пульт, где бы ни был фокус (клик по фону уводит его на body); открытое окно пульта закрывается первым
   document.removeEventListener("keydown", escKey);
@@ -127,6 +134,9 @@ function close() {
   document.body.classList.remove("sf-on");
   if (!document.querySelector(".sheet.on, .drawer.on, .builder.on")) document.body.classList.remove("lock");
   if (dirty) { dirty = false; refreshMenu(); }
+  const b = focusBack; focusBack = null;
+  // когда shell.js снимет inert со страницы; другой режим (ТВ, QR) уже забрал фокус — не трогаем
+  setTimeout(() => { if (b && b.isConnected && !b.closest("[inert]") && (!document.activeElement || document.activeElement === document.body)) b.focus({ preventScroll: true }); }, 0);
 }
 function leave() { history.replaceState(history.state, "", location.pathname + location.search); close(); }
 
@@ -154,6 +164,7 @@ function renderGate() {
   document.removeEventListener("keydown", gateKeys);
   document.addEventListener("keydown", gateKeys);
   paintGate();
+  keepFocus();
 }
 function gateKeys(e) {
   if (!root || !$(".sf-gate", root)) return document.removeEventListener("keydown", gateKeys);
@@ -242,7 +253,7 @@ function renderApp() {
         ${ib({ ic: "close", label: "staffClose", cls: "b-ghost sf-x" })}
       </header>
     </div>
-    <div class="sf-note b-frame">${ic("phone")}<span>${esc(T("sfDevice"))}</span></div>
+    <div class="sf-note b-frame">${ic("phone")}<span>${withArrows(T("sfDevice"))}</span></div>
     ${isDefaultPin() ? `<div class="sf-note warn b-frame">${ic("warning")}<span>${esc(T("sfDefPin"))}</span></div>` : ""}
     <div class="sf-hitbar b-frame"></div>
     <div class="sf-tools">
@@ -267,6 +278,7 @@ function renderApp() {
   renderList();
   renderData();
   paintHit();
+  keepFocus();
 }
 
 // фильтры: значок + число позиций (имя — в aria-label/title)
@@ -398,7 +410,9 @@ function bindRow(r) {
   };
   inp.oninput = () => { clearTimeout(t); t = setTimeout(apply, 700); };
   inp.onchange = apply;
-  inp.onkeydown = (e) => { if (e.key === "Enter") { inp.blur(); apply(); } };
+  // Enter только снимает фокус: blur вызовет change → apply() один раз (второй вызов с уже откатанным
+  // значением тут же снимал бы красную вспышку ошибки)
+  inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } };
   $(".sf-sw", r).onclick = () => {
     const x = { ...(ov.items[id] || {}) };
     const next = it.stock === false; // станет в наличии?
@@ -447,7 +461,12 @@ function modal(html, onReady, from) {
   m.innerHTML = `<div class="sf-mbox b-frame" role="dialog" aria-modal="true">${html}</div>`;
   root.appendChild(m);
   const back = from || document.activeElement;
+  // пока окно открыто, пульт под ним inert: Tab и скринридер остаются в окне (кольцо Tab — shell.js)
+  const under = [...root.children].filter((n) => n !== m && !n.inert);
+  under.forEach((n) => (n.inert = true));
   const shut = () => {
+    if (m.classList.contains("off")) return;
+    under.forEach((n) => (n.inert = false));
     m.classList.add("off"); setTimeout(() => m.remove(), 200);
     document.removeEventListener("keydown", esc_);
     if (back && back.isConnected) back.focus({ preventScroll: true });
@@ -470,7 +489,7 @@ function exportJSON() {
 }
 function doExport(from) {
   const txt = exportJSON();
-  modal(`<h4>${ic("tools-export")}${esc(T("sfExport"))}</h4><p>${esc(T("sfDevice"))}</p><textarea class="sf-ta" readonly spellcheck="false" aria-label="JSON">${esc(txt)}</textarea>
+  modal(`<h4>${ic("tools-export")}${esc(T("sfExport"))}</h4><p>${withArrows(T("sfDevice"))}</p><textarea class="sf-ta" readonly spellcheck="false" aria-label="JSON">${esc(txt)}</textarea>
     <div class="sf-mact">${ib({ ic: "copy", label: "copy", cls: "b-ghost", attrs: { "data-copy": true } })}${ib({ ic: "download", label: "downloadJson", cls: "b-primary", attrs: { "data-dl": true } })}<span class="sf-sp"></span>${xBtn()}</div>`, (m) => {
     $("[data-dl]", m).onclick = () => {
       const a = el("a", { href: URL.createObjectURL(new Blob([txt], { type: "application/json" })), download: `stone-overrides-${new Date().toISOString().slice(0, 10)}.json` });

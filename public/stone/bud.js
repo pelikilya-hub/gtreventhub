@@ -33,6 +33,12 @@ function mixHsl(a, b, t) {
   return rgbToHsl(...A.map((v, i) => v + (B[i] - v) * t));
 }
 const hsl = (h, s, l, a = 1) => `hsla(${h.toFixed(1)},${s.toFixed(1)}%,${l.toFixed(1)}%,${a})`;
+// цвет HSL, поверх которого уже лёг сахарный налёт rgb(232,240,226) с непрозрачностью f
+const FROST = [232 / 255, 240 / 255, 226 / 255];
+function frosted(h, s, l, f) {
+  const c = hslToRgb(h, clamp(s, 0, 100), clamp(l, 0, 100));
+  return `rgb(${c.map((v, i) => Math.round((v * (1 - f) + FROST[i] * f) * 255)).join(",")})`;
+}
 
 function profile(shape, t) {
   const s = Math.sin(Math.PI * clamp(t, 0, 1));
@@ -228,28 +234,29 @@ export function renderBud(ctx, model, o) {
     if (it.kind === "cal") {
       const L = it.L * S, W = it.W * S;
       if (!inView(X, Y, L * 1.6)) continue;
-      g.save();
-      g.translate(X, Y);
-      g.rotate(it.ang);
-      g.translate(0, L * 0.35);
+      // оси чашечки одной матрицей (translate · rotate · translate(0, 0.35 L)) — без save/restore на каждую
+      const ca = Math.cos(it.ang), sa = Math.sin(it.ang);
+      const ex = X - sa * L * 0.35, ey = Y + ca * L * 0.35;
+      g.setTransform(ca, sa, -sa, ca, ex, ey);
       const c = it.col;
       const lit = it.lit;
       // свет сверху-слева в локальных осях чашечки
-      const ca = Math.cos(it.ang), sa = Math.sin(it.ang);
       const lx = -0.6 * ca - 0.8 * sa, ly = 0.6 * sa - 0.8 * ca;
       // контактная тень на соседей позади: глубина между чашечками
       if (L > 2.5) {
-        g.save(); g.translate(-lx * W * 0.16, -ly * L * 0.08 + L * 0.04); g.scale(1.16, 1.08);
+        g.transform(1.16, 0, 0, 1.08, -lx * W * 0.16, -ly * L * 0.08 + L * 0.04);
         calyxPath(g, L, W);
         g.fillStyle = "rgba(4,6,2,0.3)"; g.fill();
-        g.restore();
+        g.setTransform(ca, sa, -sa, ca, ex, ey);
       }
       calyxPath(g, L, W);
-      // тело — матовое и непрозрачное: основание в тени соседей, к кончику светлее
+      // тело — матовое и непрозрачное: основание в тени соседей, к кончику светлее;
+      // сахарный налёт (лёгкая матовость, сильнее на свету) подмешан прямо в цвета градиента — одна заливка вместо двух
+      const fr = 0.02 + 0.06 * p.frost * lit;
       const body = g.createLinearGradient(0, 0, 0, -L);
-      body.addColorStop(0, hsl(c.h, c.s * 0.8, c.l * 0.34));
-      body.addColorStop(0.42, hsl(c.h, c.s * 0.84, c.l * (0.78 + 0.2 * lit)));
-      body.addColorStop(1, hsl(c.h, c.s * 0.74, clamp(c.l * (0.92 + 0.22 * lit), 0, 72)));
+      body.addColorStop(0, frosted(c.h, c.s * 0.8, c.l * 0.34, fr));
+      body.addColorStop(0.42, frosted(c.h, c.s * 0.84, c.l * (0.78 + 0.2 * lit), fr));
+      body.addColorStop(1, frosted(c.h, c.s * 0.74, clamp(c.l * (0.92 + 0.22 * lit), 0, 72), fr));
       g.fillStyle = body;
       g.fill();
       // объём: освещённый бок и затенённый
@@ -259,11 +266,8 @@ export function renderBud(ctx, model, o) {
       vol.addColorStop(1, "rgba(0,0,0,0.34)");
       g.fillStyle = vol;
       g.fill();
-      // сахарный налёт: лёгкая матовость, сильнее на свету
-      g.fillStyle = `rgba(232,240,226,${0.02 + 0.06 * p.frost * lit})`;
-      g.fill();
-      // контровая кромка со стороны света
-      if (L > 6) {
+      // контровая кромка со стороны света (мельче 14 px — тоньше пикселя и не видна, а штрих градиентом дорогой)
+      if (L > 14) {
         const rim = g.createLinearGradient(lx * W * 0.5, -L * 0.5 + ly * L * 0.5, 0, -L * 0.5);
         rim.addColorStop(0, `rgba(240,246,225,${0.3 * lit})`);
         rim.addColorStop(1, "rgba(240,246,225,0)");
@@ -295,26 +299,34 @@ export function renderBud(ctx, model, o) {
       }
       // рыльца
       // рыльца: тонкий волос, сужается к кончику, светлая сторона к свету
+      const w0 = Math.max(0.55, 0.0026 * S);
       for (const ps of it.pistils) {
         const len = ps.len * S, cu = ps.curl;
         const pc = pistilColor(p.pistil, ps.tone);
-        g.save();
         g.translate(0, -L * 0.92);
         g.rotate(ps.a0);
-        const w0 = Math.max(0.55, 0.0026 * S);
         const bx = (t) => { const u = 1 - t; return [3 * u * t * (u * 0.35 + t * 0.6) * len * cu + t * t * t * 0.2 * len * cu, -(3 * u * u * t * 0.4 + 3 * u * t * t * 0.75 + t * t * t) * len]; };
-        let [qx, qy] = [0, 0];
-        for (let sI = 1; sI <= 6; sI++) {
-          const [nx, ny] = bx(sI / 6), wq = w0 * (1 - sI * 0.11);
-          g.strokeStyle = pc.dark; g.lineWidth = wq;
-          g.beginPath(); g.moveTo(qx, qy); g.lineTo(nx, ny); g.stroke();
-          g.strokeStyle = pc.light; g.lineWidth = wq * 0.45;
-          g.beginPath(); g.moveTo(qx - wq * 0.15, qy); g.lineTo(nx - wq * 0.15, ny); g.stroke();
-          qx = nx; qy = ny;
+        if (w0 < 1.5) {
+          // мелкий масштаб (миниатюры, карточки): сужение волоса тоньше пикселя не видно —
+          // одна ломаная на тон, два штриха вместо двенадцати
+          g.beginPath(); g.moveTo(0, 0);
+          for (let sI = 1; sI <= 6; sI++) { const [nx, ny] = bx(sI / 6); g.lineTo(nx, ny); }
+          g.strokeStyle = pc.dark; g.lineWidth = w0 * 0.62; g.stroke();
+          g.strokeStyle = pc.light; g.lineWidth = w0 * 0.28; g.stroke();
+        } else {
+          let [qx, qy] = [0, 0];
+          for (let sI = 1; sI <= 6; sI++) {
+            const [nx, ny] = bx(sI / 6), wq = w0 * (1 - sI * 0.11);
+            g.strokeStyle = pc.dark; g.lineWidth = wq;
+            g.beginPath(); g.moveTo(qx, qy); g.lineTo(nx, ny); g.stroke();
+            g.strokeStyle = pc.light; g.lineWidth = wq * 0.45;
+            g.beginPath(); g.moveTo(qx - wq * 0.15, qy); g.lineTo(nx - wq * 0.15, ny); g.stroke();
+            qx = nx; qy = ny;
+          }
         }
-        g.restore();
+        g.setTransform(ca, sa, -sa, ca, ex, ey);
       }
-      g.restore();
+      g.setTransform(1, 0, 0, 1, 0, 0);
       collectTrichomes(trich, it, X, Y, S, densMul, p, "cal", inView);
     } else {
       const len = it.len * S;

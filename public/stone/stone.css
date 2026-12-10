@@ -101,6 +101,9 @@ input.b-range[type=range]:focus-visible { outline: 2px solid var(--gb-focus, #ff
    слева логотип; справа четыре квадрата: стол (qr.js) · язык · звук (sfx.js) · заказ со счётчиком */
 .top { position: fixed; top: 0; left: 0; right: 0; z-index: 30; display: flex; align-items: center; gap: 6px; padding: 10px 16px;
   background: linear-gradient(180deg, rgba(10,11,13,0.92), rgba(10,11,13,0)); }
+/* страница прокручена (app.js ставит .is-solid): шапка — сплошная, под логотипом не просвечивают дек и карточки */
+.top::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(10,11,13,0.96); box-shadow: 0 1px 0 var(--gtr-line); opacity: 0; transition: opacity .25s; pointer-events: none; }
+.top.is-solid::before { opacity: 1; }
 /* GTR lockup: inline symbol (.logo-mark) + STONE / SHOP stacked + "by GTR" (stacks on phones, one line on wide) */
 .logo { color: var(--gtr-t1); text-decoration: none; display: flex; align-items: center; gap: 9px; min-width: 0; order: 0; }
 .logo-mark { width: 34px; height: 34px; flex: none; filter: drop-shadow(0 0 10px rgba(229,35,27,0.35)); }
@@ -141,6 +144,9 @@ input.b-range[type=range]:focus-visible { outline: 2px solid var(--gb-focus, #ff
 .slide > *:not(.bgfx) { position: relative; z-index: 2; }
 .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--lime); }
 .slide .kicker { text-shadow: 0 1px 2px rgba(10,11,13,0.95), 0 0 14px rgba(10,11,13,0.9), 0 0 28px rgba(10,11,13,0.7); }
+/* надзаголовок слайда — на тёмной срезанной плашке: мелкий красный текст читается на любом участке рендера */
+.slide > .kicker { align-self: flex-start; padding: 6px 9px 5px; background: rgba(10,11,13,0.8); text-shadow: none;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px)); }
 /* межбуквенный — почти ноль: при −0.04em в Unbounded 900 «N» и «E» в STONE слипались */
 .mega { font-family: var(--display); font-weight: 900; text-transform: uppercase; line-height: 0.86; letter-spacing: -0.005em; font-size: clamp(56px, 17vw, 190px); margin: 10px 0 14px; }
 /* кириллица: Ц/Д/Щ свисают, у Й — бреве; при 0.86 строки цепляются друг за друга */
@@ -152,7 +158,8 @@ html:lang(ru) .mega { line-height: 0.95; }
 .otx-on > svg.otx { position: absolute; pointer-events: none; overflow: visible; filter: var(--og, none); }
 .otx-b { display: inline-block; width: 0; height: 0; vertical-align: baseline; }
 .mega .g { color: var(--lime); text-shadow: 0 0 40px rgba(255,52,39,0.45); }
-.mega .p { color: var(--pink); text-shadow: 0 0 40px rgba(229,35,27,0.45); }
+/* хит недели: неоновый красный (контраст на тёмной комнате ≈ 5:1 против 4.3 у #e5231b) + тёмный ореол под буквами */
+.mega .p { color: var(--gtr-red-hot); text-shadow: 0 0 40px rgba(229,35,27,0.45), 0 2px 18px rgba(10,11,13,0.6); }
 .lead { max-width: 520px; color: #c9cbd0; font-size: 16px; line-height: 1.45; }
 /* большие иконки-действия на слайдах: красная главная + стеклянная вторичная */
 .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
@@ -189,23 +196,32 @@ html:lang(ru) .mega { line-height: 0.95; }
 .hero-bg::after { content: ""; position: absolute; inset: 0; background:
   linear-gradient(180deg, rgba(10,11,13,0.66) 0%, rgba(10,11,13,0.18) 16%, rgba(10,11,13,0) 30%),
   linear-gradient(0deg, var(--gtr-bg) 0%, rgba(10,11,13,0.94) 24%, rgba(10,11,13,0.72) 42%, rgba(10,11,13,0.28) 62%, rgba(10,11,13,0.06) 80%); }
-/* живой слой (hero-live.js): тот же рендер на canvas с вращающимся вентилятором — тот же cover, позиция и наезд */
-.hero-bg > canvas.hero-live { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--hero-pos, 50% 50%);
+/* живой слой (hero-live.js): обёртка = слой фона (тот же наезд и transform-origin), в ней маленький canvas
+   ровно над вентилятором (left/top/size — из той же математики cover/--hero-pos, считает JS). Фон под ним остаётся;
+   края canvas растушёваны, чтобы не было шва на варианте 900. */
+.hero-bg > .hero-live { position: absolute; inset: 0; pointer-events: none;
   transform-origin: var(--hero-pos, 50% 50%); animation: heroKen 22s ease-in-out infinite alternate; animation-play-state: paused; }
-.slide.is-on .hero-bg > canvas.hero-live { animation-play-state: running; }
-.hero-bg.is-live::before { visibility: hidden; animation: none; }
+.slide.is-on .hero-bg > .hero-live { animation-play-state: running; }
+.hero-live > canvas { position: absolute; display: block;
+  -webkit-mask: linear-gradient(90deg, #0000, #000 5%, #000 95%, #0000), linear-gradient(0deg, #0000, #000 9%);
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(90deg, #0000, #000 5%, #000 95%, #0000), linear-gradient(0deg, #0000, #000 9%);
+  mask-composite: intersect; }
+/* слайды 2–3 — без картинки, пока app.js (goDeck) не пометит их .ld: на первом экране грузится только магазин */
 .hero-store { --hero-img: url(/stone/img/gtr-store-1600.webp); --hero-pos: 33% 50%; }
-.hero-den { --hero-img: url(/stone/img/gtr-den-1600.webp); --hero-pos: 38% 50%; }
-.hero-lounge { --hero-img: url(/stone/img/gtr-lounge-1600.webp); --hero-pos: 18% 50%; }
+.hero-den { --hero-pos: 38% 50%; }
+.hero-lounge { --hero-pos: 18% 50%; }
+.hero-den.ld { --hero-img: url(/stone/img/gtr-den-1600.webp); }
+.hero-lounge.ld { --hero-img: url(/stone/img/gtr-lounge-1600.webp); }
 /* den: the hero bud canvas floats over the room; a soft dark pool behind it keeps the product readable */
 .hero-den::after { background:
-  radial-gradient(closest-side at 50% 34%, rgba(10,11,13,0.62), rgba(10,11,13,0) 100%),
+  radial-gradient(closest-side at 50% 30%, rgba(10,11,13,0.62), rgba(10,11,13,0) 100%),
   linear-gradient(180deg, rgba(10,11,13,0.66) 0%, rgba(10,11,13,0.18) 16%, rgba(10,11,13,0) 30%),
   linear-gradient(0deg, var(--gtr-bg) 0%, rgba(10,11,13,0.94) 24%, rgba(10,11,13,0.72) 42%, rgba(10,11,13,0.32) 62%, rgba(10,11,13,0.1) 80%); }
 @media (max-height: 520px) and (orientation: landscape) {
   .hero-store { --hero-img: url(/stone/img/gtr-store-900.webp); }
-  .hero-den { --hero-img: url(/stone/img/gtr-den-900.webp); }
-  .hero-lounge { --hero-img: url(/stone/img/gtr-lounge-900.webp); }
+  .hero-den.ld { --hero-img: url(/stone/img/gtr-den-900.webp); }
+  .hero-lounge.ld { --hero-img: url(/stone/img/gtr-lounge-900.webp); }
 }
 @media (min-width: 860px) {
   .hero-store { --hero-pos: 50% 50%; }
@@ -232,10 +248,25 @@ html:lang(ru) .mega { line-height: 0.95; }
 .ticker em .ic { width: 14px; height: 14px; vertical-align: -2px; --ic-accent: var(--lime); }
 @keyframes tick { to { transform: translateX(-50%); } }
 
-.s2 .budstage { position: absolute; inset: 0; display: grid; place-items: center; z-index: 1; }
-.s2 canvas.hero-bud { width: min(100vw, 620px); height: min(100vw, 620px); margin-top: -18vh; filter: drop-shadow(0 30px 60px rgba(255,52,39,0.18)); animation: budspin 14s ease-in-out infinite; }
+/* хит недели: шишка — в своём поле, текст на неё не ложится. Телефон/планшет стоя — поле над текстом
+   (flex: 1 между шапкой и надзаголовком); широкий экран и альбом — справа от колонки текста (54 %).
+   Холст и кольцо — по меньшей стороне поля (cqmin), заголовок ужимается под самое длинное слово (--mw, app.js). */
+.slide.s2 { padding-top: 70px; --pad: 22px; }
+.s2 .budstage { position: relative; flex: 1 1 0; min-height: 0; margin: 0 -22px 10px; z-index: 1; container-type: size; pointer-events: none; }
+.s2 canvas.hero-bud { position: absolute; left: 50%; top: 50%; width: 100cqmin; height: 100cqmin; translate: -50% -50%; filter: drop-shadow(0 30px 60px rgba(255,52,39,0.18)); animation: budspin 14s ease-in-out infinite; }
 @keyframes budspin { 50% { transform: rotate(4deg) scale(1.03); } }
-.ring { position: absolute; width: min(110vw, 700px); aspect-ratio: 1; border-radius: 50%; border: 1px dashed rgba(255,52,39,0.25); margin-top: -18vh; animation: rot 60s linear infinite; }
+.ring { position: absolute; left: 50%; top: 50%; width: 108cqmin; height: 108cqmin; translate: -50% -50%; border-radius: 50%; border: 1px dashed rgba(255,52,39,0.25); animation: rot 60s linear infinite; }
+.s2 .mega { font-size: min(var(--fs2, 12vw), calc((100vw - 44px) / (var(--mw, 7) * 0.92))); }
+@media (min-width: 860px), (min-width: 600px) and (min-aspect-ratio: 5/4) {
+  .s2 > :is(.kicker, .mega, .lead, .stat-row, .cta) { max-width: 54%; }
+  .s2 .budstage { position: absolute; top: 72px; bottom: calc(var(--tick-b) + var(--tick-h) + 10px); left: calc(var(--pad) + (100% - 2 * var(--pad)) * 0.56); right: 12px; margin: 0; }
+  .s2 .mega { font-size: min(var(--fs2, 12vw), calc((100vw - 44px) * 0.54 / (var(--mw, 7) * 0.92))); }
+}
+@media (min-width: 860px) {
+  .slide.s2 { --pad: max(64px, calc(50% - 574px)); }
+  .s2 .budstage { right: max(12px, calc(var(--pad) - 40px)); }
+  .s2 .mega { font-size: min(var(--fs2, 12vw), calc((min(100vw, 1276px) - 128px) * 0.54 / (var(--mw, 7) * 0.92))); }
+}
 @keyframes rot { to { transform: rotate(360deg); } }
 /* хит недели: ТГК · тип · 1 г и цена — плашки поверх рендера */
 .stat-row { display: flex; gap: 6px; margin: 4px 0 0; flex-wrap: wrap; }
@@ -247,7 +278,8 @@ html:lang(ru) .mega { line-height: 0.95; }
 
 /* ——— menu ——— */
 /* категории — иконки-вкладки; активная (.on / aria-current от shell.js) — красная обводка и полоса снизу */
-.cats { position: sticky; top: 0; z-index: 20; display: flex; gap: 6px; overflow-x: auto; padding: 64px 16px 12px; background: linear-gradient(180deg, var(--bg) 78%, rgba(10,11,13,0)); scrollbar-width: none; }
+/* фон под чипами — сплошной; растушёвка — только в нижнем отступе, ниже ряда (карточки под чипами не просвечивают) */
+.cats { position: sticky; top: 0; z-index: 20; display: flex; gap: 6px; overflow-x: auto; padding: 64px 16px 18px; background: linear-gradient(180deg, var(--bg) calc(100% - 16px), rgba(10,11,13,0)); scrollbar-width: none; }
 .cats::-webkit-scrollbar { display: none; }
 .cats .b-chip { flex: none; }
 .cats .b-chip.cat:is(.on, [aria-current]) {
@@ -258,7 +290,7 @@ html:lang(ru) .mega { line-height: 0.95; }
 .cats .b-chip.cat:is(.on, [aria-current]) > .ic { filter: var(--gb-ic-neon); }
 main { position: relative; z-index: 2; }
 .menu { padding: 0 16px 140px; max-width: 1180px; margin: 0 auto; }
-.sec { padding-top: 26px; scroll-margin-top: 110px; }
+.sec { padding-top: 26px; scroll-margin-top: 118px; }
 .sec h2 { font-family: var(--display); font-weight: 900; text-transform: uppercase; letter-spacing: -0.03em; font-size: clamp(30px, 8vw, 64px); margin: 0 0 4px; line-height: 0.95; }
 .sec h2 .h2-ic { width: 0.62em; height: 0.62em; margin-right: 0.22em; vertical-align: 0.02em; --ic-sw: 2.25; color: #fff; }
 .sec h2 small { font-family: var(--mono); font-size: 12px; color: var(--mute); letter-spacing: 0.15em; vertical-align: top; margin-left: 6px; }
@@ -333,8 +365,12 @@ main { position: relative; z-index: 2; }
 /* шторка: срез только справа сверху (низ уходит за край экрана) */
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; max-height: 92svh; overflow-y: auto; background: var(--bg2);
   clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
-  transform: translateY(105%); transition: transform .35s cubic-bezier(.2,.8,.2,1); padding-bottom: calc(20px + var(--safe-b)); max-width: 760px; margin: 0 auto; }
-.sheet.on { transform: none; }
+  transform: translateY(105%); transition: transform .35s cubic-bezier(.2,.8,.2,1), visibility 0s linear .35s; padding-bottom: calc(20px + var(--safe-b)); max-width: 760px; margin: 0 auto;
+  visibility: hidden; }
+/* закрытая шторка — visibility:hidden (после выезда): её кнопки не ловят Tab и скринридер */
+.sheet.on { transform: none; visibility: visible; transition: transform .35s cubic-bezier(.2,.8,.2,1), visibility 0s; }
+/* шторка сравнения (discover.css .d-cs) — то же правило: закрытая уходит из Tab после своего выезда (.42s) */
+.d-cs:not(.on) { visibility: hidden; transition: transform .42s cubic-bezier(.2,.8,.2,1), visibility 0s linear .42s; }
 .grab { width: 44px; height: 4px; background: rgba(255,255,255,0.2); margin: 8px auto 0; }
 .sh-art { position: relative; aspect-ratio: 1.25; display: grid; place-items: center; background: radial-gradient(60% 60% at 50% 50%, var(--glow, rgba(229,35,27,0.18)), transparent 70%); }
 .sh-art { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
@@ -525,8 +561,9 @@ input[type=range]:not(.b-range)::-moz-range-thumb { width: 10px; height: 26px; b
 .r-tools .bx-res { display: contents; }
 
 /* cart (основной вид — order.css) */
-.drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 55; width: min(440px, 100vw); background: var(--bg2); border-left: 1px solid var(--line); transform: translateX(105%); transition: transform .35s cubic-bezier(.2,.8,.2,1); display: flex; flex-direction: column; }
-.drawer.on { transform: none; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 55; width: min(440px, 100vw); background: var(--bg2); border-left: 1px solid var(--line); transform: translateX(105%); transition: transform .35s cubic-bezier(.2,.8,.2,1), visibility 0s linear .35s; display: flex; flex-direction: column; visibility: hidden; }
+/* закрытая корзина — тоже вне Tab (visibility:hidden после выезда) */
+.drawer.on { transform: none; visibility: visible; transition: transform .35s cubic-bezier(.2,.8,.2,1), visibility 0s; }
 .drawer .hd { padding: 18px 18px 10px; display: flex; align-items: center; gap: 10px; }
 .drawer .hd .sp { flex: 1; }
 .drawer .hd h3 { font-family: var(--display); font-weight: 900; text-transform: uppercase; margin: 0; font-size: 22px; }
@@ -564,7 +601,8 @@ input[type=range]:not(.b-range)::-moz-range-thumb { width: 10px; height: 26px; b
 .ticket hr { border: 0; border-top: 2px dashed rgba(0,0,0,0.2); margin: 14px 0; }
 .ticket .tk-x { margin-top: 8px; }
 
-.toast { position: fixed; left: 50%; bottom: calc(24px + var(--safe-b)); transform: translate(-50%, calc(100% + 40px + var(--safe-b))); z-index: 90; background: var(--gtr-raised); color: #fff; font-weight: 600; padding: 12px 18px 11px; transition: transform .3s; white-space: nowrap; font-size: 14px;
+/* тост — только сообщение (кнопок в нём нет): клики всегда проходят сквозь него к кнопкам под ним */
+.toast { position: fixed; left: 50%; bottom: calc(24px + var(--safe-b)); transform: translate(-50%, calc(100% + 40px + var(--safe-b))); z-index: 90; background: var(--gtr-raised); color: #fff; font-weight: 600; padding: 12px 18px 11px; transition: transform .3s; white-space: nowrap; font-size: 14px; pointer-events: none;
   box-shadow: inset 0 2px 0 var(--gtr-red-hot), 0 12px 40px rgba(0,0,0,0.5);
   clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); }
 .toast.on { transform: translate(-50%, 0); }
@@ -574,8 +612,12 @@ body:has(.drawer.on) .toast.on { transform: translate(-50%, 0); }
 @media (min-width: 600px) { body:has(.drawer.on) .toast { left: auto; right: calc(min(440px, 100vw) / 2); transform: translate(50%, calc(-100% - 40px)); } body:has(.drawer.on) .toast.on { transform: translate(50%, 0); } }
 
 /* «скрутить» — большой красный квадрат со срезом (b-fab), выезжает снизу после деки */
-.fab { position: fixed; right: 16px; bottom: calc(18px + var(--safe-b)); z-index: 25; transform: translateY(160%); transition: transform .35s; }
-.fab.on { transform: none; }
+/* .b.fab / #fab: buttons.css грузится позже и ставит .b { position: relative } — без этой специфичности FAB не плавает */
+.b.fab, #fab { position: fixed; right: 16px; bottom: calc(18px + var(--safe-b)); z-index: 25; transform: translateY(160%); visibility: hidden;
+  transition: transform .35s var(--gtr-ease), filter .22s, visibility 0s linear .35s; }
+.b.fab.on, #fab.on { transform: none; visibility: visible; transition: transform .35s var(--gtr-ease), filter .22s, visibility 0s; }
+/* нажатие — та же «вдавленность», что у .b, но без потери выезда */
+#fab.on:active:not(:disabled) { transform: translateY(1px) scale(0.965); transition-duration: .06s; }
 
 @media (min-width: 860px) {
   .slide { padding: 110px max(64px, calc(50% - 574px)) calc(var(--tick-b) + var(--tick-h) + 24px); }
@@ -592,8 +634,6 @@ body:has(.drawer.on) .toast.on { transform: translate(-50%, 0); }
   .deck-ui { left: max(64px, calc(50% - 574px)); right: max(64px, calc(50% - 574px)); }
   .grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
   .card .nm { font-size: 14px; }
-  .s2 canvas.hero-bud { margin-top: 0; margin-left: 30vw; }
-  .ring { margin-top: 0; margin-left: 30vw; }
   .builder .wrap { max-width: 980px; margin: 0 auto; width: 100%; }
   .b-foot .sum { text-align: left; }
 }

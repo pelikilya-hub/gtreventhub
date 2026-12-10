@@ -14,6 +14,7 @@ extendLang({
     "lbl.scAdd1g": "Добавить 1 г в заказ: {name}", "lbl.scSoldItem": "Закончилось: {name}",
     scIncl: "включено", scMax4: "Максимум 4 сорта", scSold: "Закончилось — скоро завезём",
     scRating: "Рейтинг {r} · отзывов: {n}", scView: "Вид", scLamp: "Свет",
+    scCopyFail: "Не получилось скопировать рецепт",
     s3l: "Выбери сорта, бумагу, фильтр, способ, добавки и топпинги — и смотри, как мы его крутим. Потом можно поджечь.",
     // подсказки больше не ссылаются на слова кнопок: кнопки теперь только иконки
     st6h: "Проверь состав и жми красную кнопку внизу.",
@@ -23,6 +24,7 @@ extendLang({
     "lbl.scAdd1g": "Add 1 g to the order: {name}", "lbl.scSoldItem": "Sold out: {name}",
     scIncl: "included", scMax4: "Max 4 strains", scSold: "Sold out — more coming soon",
     scRating: "Rating {r} · {n} reviews", scView: "View", scLamp: "Light",
+    scCopyFail: "Couldn’t copy the recipe",
     s3l: "Pick strains, paper, filter, method, add-ins and toppings — then watch us roll it. Then light it up.",
     st6h: "Check the recipe and hit the red button below.",
     phsLit: "TAP THE JOINT FOR ANOTHER PUFF", phsLitB: "TAP THE BEAKER AND WATCH IT BUBBLE",
@@ -35,6 +37,8 @@ const fact = (icon, val, name, cls = "") => `<span class="fact${cls ? " " + cls 
 // список «иконка + слово» (эффекты, ощущения): это описание, а не кнопки
 const icList = (items, cls = "") => `<ul class="ic-list${cls ? " " + cls : ""}">${items.map(([i, t]) => `<li>${ic(i)}<span>${t}</span></li>`).join("")}</ul>`;
 const soldMsg = () => { const t = T("dSoldToast"); return t && t !== "dSoldToast" ? t : T("scSold"); };
+// прокрутка к разделу: «уменьшить движение» — прыжком, без анимации (reducedMotion — живая привязка из core.js)
+const smoothB = () => (reducedMotion ? "auto" : "smooth");
 
 
 // canvas миниатюры товара (до 360 px — лениво: заглушка, рендер у экрана в простое, thumbs.js)
@@ -76,6 +80,20 @@ const saveCart = () => {
   setLabel(b, "lbl.cart", { n });
   emit("cart:changed", cart);
 };
+// имя строки на ТЕКУЩЕМ языке: вес («· 1 г / · 1 g») и «Джойнт/Joint» собираем при показе из ключа и каталога.
+// Сохранённое c.name не трогаем — его (по-русски) берёт order.js для бармена.
+function lineName(c) {
+  if (c.kind === "j") {
+    const m = /«(.*)»\s*$/.exec(c.name || "");
+    const noun = (c.spec && T("jointNms")[c.spec.method]) || T("jointNm");
+    return m ? `${noun} «${m[1]}»` : c.name;
+  }
+  const k = String(c.key), at = k.indexOf("@"), g = at >= 0 ? Number(k.slice(at + 1)) : NaN;
+  if (!(g > 0)) return c.name;
+  const it = strainById(c.id) || PRODUCTS.find((p) => p.id === c.id);
+  const base = it ? it.name : String(c.name).replace(/ · [\d.]+ \S+$/, "");
+  return `${base} · ${fmtG(g)} ${T("grams")}`;
+}
 function addToCart(item) {
   const same = cart.find((c) => c.key === item.key);
   if (same) same.qty += 1; else cart.push({ ...item, qty: 1 });
@@ -103,7 +121,7 @@ function buildDeck() {
     <div class="bgfx hero-bg hero-den" aria-hidden="true"></div>
     <div class="budstage"><div class="ring"></div><canvas class="hero-bud" width="900" height="900"></canvas></div>
     <div class="kicker">${T("s2k")}</div>
-    <div class="mega" style="font-size:${star.name.length > 14 ? "clamp(34px,9vw,100px)" : "clamp(44px,12vw,130px)"}"><span class="p">${nm1}</span><br>${nmR.join(" ")}</div>
+    <div class="mega" style="--fs2:${star.name.length > 14 ? "clamp(34px,9vw,100px)" : "clamp(44px,12vw,130px)"};--mw:${Math.max(4, ...star.name.split(" ").map((w) => w.length))}"><span class="p">${nm1}</span><br>${nmR.join(" ")}</div>
     <div class="lead">${T("s2l")}</div>
     <div class="stat-row facts">${fact("thc", star.thc + "%", `${T("thc")} ${star.thc}%`)}${fact(TYPE_IC[star.type], null, T(star.type), "t-" + star.type)}${fact("weight", `1 · ${nf(star.price)}<small>฿</small>`, `1 ${T("grams")} · ${baht(star.price)}`)}</div>
     <div class="cta">${ib({ ic: "macro", label: "lbl.macro", cls: "b-primary xl", attrs: { "data-macro": star.id } })}${ib({ ic: "arrow-right", label: "lbl.openStrain", cls: "b-glass xl", attrs: { "data-open": star.id } })}</div>
@@ -139,8 +157,20 @@ function buildDeck() {
   goDeck(0);
   startTeaser($(".teaser", S));
 }
+// рендеры слайдов 2–3 (stone.css: --hero-img только у .hero-bg.ld) грузим не на первом экране:
+// текущий — сразу, следующий — в простое после load, чтобы к автолистанию (7 с) он уже был
+let pageLoaded = document.readyState === "complete";
+if (!pageLoaded) addEventListener("load", () => { pageLoaded = true; warmNext(); }, { once: true });
+function warmSlide(k) { $("#slides").children[(k + 3) % 3]?.querySelector(".hero-bg")?.classList.add("ld"); }
+function warmNext() {
+  if (!pageLoaded) return;
+  // следующий — в первый простой, предыдущий («назад» со слайда 1 ведёт на 3) — чуть позже
+  idle(() => { warmSlide(deckIdx + 1); setTimeout(() => idle(() => warmSlide(deckIdx - 1), 3000), 2500); }, 3000);
+}
 function goDeck(i) {
   deckIdx = (i + 3) % 3;
+  warmSlide(deckIdx);
+  warmNext();
   $("#slides").style.transform = `translateX(${-deckIdx * 100}%)`;
   // .is-on: only the current slide's render runs its slow zoom (stone.css .hero-bg)
   [...$("#slides").children].forEach((s, k) => s.classList.toggle("is-on", k === deckIdx));
@@ -194,7 +224,7 @@ function startTeaser(cv) {
 // ——— меню ———
 function buildMenu() {
   const nav = $("#cats");
-  // категории — иконки-вкладки (b-chip); активная — красная обводка + полоса снизу (.on / aria-current, shell.js)
+  // категории — иконки-вкладки (b-chip); активная — красная обводка + полоса снизу (.on + aria-current="location", IO ниже)
   nav.innerHTML = CATS.map((c) => ib({ ic: c.ic, label: "lbl.category", vars: { name: c[lang] }, cls: "b-chip cat", attrs: { "data-cat": c.id } })).join("");
   const M = $("#menu");
   M.innerHTML = "";
@@ -215,9 +245,14 @@ function buildMenu() {
     ents.forEach((e) => {
       if (e.isIntersecting) {
         const id = e.target.id.replace("sec-", "");
-        nav.querySelectorAll(".cat").forEach((b) => b.classList.toggle("on", b.dataset.cat === id));
+        // активный раздел — не только цветом: aria-current="location" для скринридера
+        nav.querySelectorAll(".cat").forEach((b) => {
+          const cur = b.dataset.cat === id;
+          b.classList.toggle("on", cur);
+          if (cur) b.setAttribute("aria-current", "location"); else b.removeAttribute("aria-current");
+        });
         const on = nav.querySelector(".cat.on");
-        on && on.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+        on && on.scrollIntoView({ inline: "center", block: "nearest", behavior: smoothB() });
       }
     });
   }, { rootMargin: "-40% 0px -55% 0px" });
@@ -413,6 +448,7 @@ function openMacro(it, opts = {}) {
   M.it = it;
   M.mode = it.photoFull && opts.mode !== "proc" && api.drawPhoto ? "photo" : "proc";
   M.img = null; M.snap = null;
+  M.touched = false; // гость сам тронул зум/кадр — интро-наезд больше не перебивает его
   cancelAnimationFrame(M.anim); clearTimeout(M.introT); clearTimeout(M.timer);
   const box = $("#macro");
   box.classList.add("on");
@@ -451,7 +487,7 @@ function openMacro(it, opts = {}) {
       // наезд на саму шишку (photos.js знает, где она на кадре)
       const tS = Math.min(M.maxS, Math.max(M.S0 * 1.3, Math.max(M.h, M.w / M.ar) * 0.86));
       const tv = api.photoView ? api.photoView(img, { w: M.w, h: M.h, S0: M.S0, maxS: M.maxS }) : { S: tS, cx: M.w / 2, cy: M.h * 0.47 };
-      M.introT = setTimeout(() => animateTo(tv, 1400), 250);
+      if (!M.touched) M.introT = setTimeout(() => { if (!M.touched) animateTo(tv, 1400); }, 250);
     }, () => {
       // 2K-снимок не загрузился (офлайн/обрыв): уже закрытое макро не открываем; открытое — в 3D с подсказкой
       if (M.it !== it || M.mode !== "photo" || !box.classList.contains("on")) return;
@@ -464,7 +500,14 @@ function openMacro(it, opts = {}) {
   emit("macro:ready", { item: it, mode: M.mode });
   // интро-наезд камеры
   const target = { S: M.S0 * 2.6, cx: M.w / 2 + 0.05 * M.S0 * 2.6, cy: M.h * 0.48 + 0.08 * M.S0 * 2.6 };
-  M.introT = setTimeout(() => animateTo(target, 1400), 350);
+  M.introT = setTimeout(() => { if (!M.touched) animateTo(target, 1400); }, 350);
+}
+// любой жест или контрол зума: снять отложенный и идущий интро-наезд, дальше камера — у гостя
+function stopIntro() {
+  M.touched = true;
+  clearTimeout(M.introT); M.introT = 0;
+  cancelAnimationFrame(M.anim);
+  M.stepUntil = 0;
 }
 // новый размер окна: подложка и масштаб заново, точка в центре экрана остаётся в центре
 function refitMacro() {
@@ -592,11 +635,11 @@ function animateTo(t, dur = 600) {
 function bindMacro() {
   const cv = $("#macroCv");
   $("#mClose").onclick = closeMacro;
-  cv.addEventListener("wheel", (e) => { e.preventDefault(); cancelAnimationFrame(M.anim); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+  cv.addEventListener("wheel", (e) => { e.preventDefault(); stopIntro(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
   let lastTap = 0, pinch = null;
   cv.addEventListener("pointerdown", (e) => {
     cv.setPointerCapture(e.pointerId);
-    cancelAnimationFrame(M.anim);
+    stopIntro();
     M.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (M.pointers.size === 2) { const [a, b] = [...M.pointers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; }
     const now = performance.now();
@@ -622,13 +665,18 @@ function bindMacro() {
   const up = (e) => { M.pointers.delete(e.pointerId); if (M.pointers.size < 2) pinch = null; };
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
   $("#mRange").addEventListener("input", (e) => {
+    stopIntro();
     const nS = M.minS * Math.pow(M.maxS / M.minS, +e.target.value);
     zoomAt(M.w / 2, M.h / 2, nS / M.S);
   });
   // «−» и «+» у ползунка — шаг зума к центру кадра
   const zoomStep = (f) => {
-    const nS = Math.max(M.minS, Math.min(M.maxS, M.S * f)), k = nS / M.S, px = M.w / 2, py = M.h / 2;
+    // шаг — от цели идущего шага (три быстрых «+» = три шага), а не от промежуточного кадра анимации
+    const now = performance.now(), from = now < (M.stepUntil || 0) ? M.stepTo : M.S;
+    stopIntro();
+    const nS = Math.max(M.minS, Math.min(M.maxS, from * f)), k = nS / M.S, px = M.w / 2, py = M.h / 2;
     if (Math.abs(k - 1) < 1e-3) return;
+    M.stepTo = nS; M.stepUntil = now + 320;
     animateTo({ S: nS, cx: px - (px - M.cx) * k, cy: py - (py - M.cy) * k }, 320);
     buzz();
   };
@@ -1030,15 +1078,29 @@ function showResult(sp) {
   $("#rEdit").onclick = () => { closeStage(); step = 0; renderBuilder(); };
   $("#rAgain").onclick = () => startRoll();
   const recipe = () => `${name}\n` + recapRows().map(([a, c]) => `${a}: ${c}`).join("\n") + `\n${baht(p)} · Stone Shop by GTR`;
-  $("#rShare").onclick = async () => {
-    try { await navigator.clipboard.writeText(recipe()); } catch {}
-    toast(T("copied"));
-  };
+  // «скопировано» — только если текст правда в буфере (без разрешения или по http на планшете бара Clipboard API падает)
+  $("#rShare").onclick = async () => { toast(T((await copyText(recipe())) ? "copied" : "scCopyFail")); };
   const sn = $("#rShareN");
   if (sn) sn.onclick = async () => {
     try { await navigator.share({ title: name, text: recipe() }); }
     catch (e) { if (!e || e.name !== "AbortError") $("#rShare").click(); }
   };
+}
+// в буфер: Clipboard API, иначе — скрытое поле + execCommand("copy") (небезопасный контекст, старый WebView)
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch { /* нет разрешения — пробуем старый путь */ }
+  const ta = el("textarea", { readonly: "", "aria-hidden": "true", tabindex: "-1" });
+  ta.value = text;
+  ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none";
+  const back = document.activeElement;
+  document.body.appendChild(ta);
+  let ok = false;
+  try { ta.select(); ta.setSelectionRange(0, text.length); ok = document.execCommand("copy"); } catch { ok = false; }
+  ta.remove();
+  if (back && back.isConnected && typeof back.focus === "function") back.focus({ preventScroll: true });
+  return !!ok;
 }
 // звук (sfx.js) и номер стола (qr.js) встают в шапку и на сцену своими кнопками-подписями (🔊, «Стол 7»).
 // Пока они не в системе GTR — приводим их к квадратной иконке; обработчики, aria-pressed и aria-label
@@ -1094,8 +1156,8 @@ function openCart() {
     }
     row.appendChild(cv);
     // количество — один срезанный блок [− N +]; на последней штуке «−» становится «убрать»
-    const one = c.qty <= 1;
-    row.insertAdjacentHTML("beforeend", `<div><div class="nm">${esc(c.name)}</div><div class="sm">${c.sub ? esc(c.sub.slice(0, 90)) + "<br>" : ""}${baht(c.price)}</div></div><div class="qty b-seg" role="group" aria-label="${esc(c.name)}">${ib({ ic: one ? "del" : "minus", label: one ? "lbl.lineRemove" : "lbl.qtyMinus", vars: one ? { name: c.name } : undefined, attrs: { "data-a": "-" } })}<output>${c.qty}</output>${ib({ ic: "plus", label: "lbl.qtyPlus", attrs: { "data-a": "+" } })}</div>`);
+    const one = c.qty <= 1, nm = lineName(c);
+    row.insertAdjacentHTML("beforeend", `<div><div class="nm">${esc(nm)}</div><div class="sm">${c.sub ? esc(c.sub.slice(0, 90)) + "<br>" : ""}${baht(c.price)}</div></div><div class="qty b-seg" role="group" aria-label="${esc(nm)}">${ib({ ic: one ? "del" : "minus", label: one ? "lbl.lineRemove" : "lbl.qtyMinus", vars: one ? { name: nm } : undefined, attrs: { "data-a": "-" } })}<output>${c.qty}</output>${ib({ ic: "plus", label: "lbl.qtyPlus", attrs: { "data-a": "+" } })}</div>`);
     row.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => { c.qty += b.dataset.a === "+" ? 1 : -1; if (c.qty <= 0) cart.splice(i, 1); saveCart(); openCart(); }));
     list.appendChild(row);
   });
@@ -1118,7 +1180,7 @@ function closeCart() { $("#drawer").classList.remove("on"); if (!$("#sheet").cla
 function showTicket(o) {
   const { no, tbl, total } = o;
   const K = $("#ticket");
-  K.innerHTML = `<div class="tk"><div class="mono" style="font-size:11px;letter-spacing:.2em">STONE SHOP · ${T("tkTitle").toUpperCase()}</div><div class="no">#${esc(no)}</div><div style="font-weight:700;overflow-wrap:anywhere">${esc(tbl)}</div><hr>${o.cart.map((c) => `<div class="ln"><span>${c.qty}× ${esc(c.name)}</span><span>${baht(c.price * c.qty)}</span></div>`).join("")}<hr><div class="ln" style="font-weight:800;font-size:16px"><span>${T("total")}</span><span>${baht(total)}</span></div><p style="font-size:13px">${T("tkShow")}</p>${ib({ ic: "check", label: "lbl.ticketDone", cls: "b-primary lg wide tk-x", id: "tkX" })}</div>`;
+  K.innerHTML = `<div class="tk"><div class="mono" style="font-size:11px;letter-spacing:.2em">STONE SHOP · ${T("tkTitle").toUpperCase()}</div><div class="no">#${esc(no)}</div><div style="font-weight:700;overflow-wrap:anywhere">${esc(tbl)}</div><hr>${o.cart.map((c) => `<div class="ln"><span>${c.qty}× ${esc(lineName(c))}</span><span>${baht(c.price * c.qty)}</span></div>`).join("")}<hr><div class="ln" style="font-weight:800;font-size:16px"><span>${T("total")}</span><span>${baht(total)}</span></div><p style="font-size:13px">${T("tkShow")}</p>${ib({ ic: "check", label: "lbl.ticketDone", cls: "b-primary lg wide tk-x", id: "tkX" })}</div>`;
   K.classList.add("on");
   K.scrollTop = 0;
   $("#tkX").onclick = () => K.classList.remove("on");
@@ -1154,10 +1216,10 @@ function init() {
   $("#stage").addEventListener("dblclick", () => scene && !scene.done && scene.skip());
   document.addEventListener("click", (e) => {
     const go = e.target.closest("[data-go]");
-    if (go) { if (go.dataset.go === "builder") openBuilder(); else document.getElementById("sec-flower").scrollIntoView({ behavior: "smooth" }); }
+    if (go) { if (go.dataset.go === "builder") openBuilder(); else document.getElementById("sec-flower").scrollIntoView({ behavior: smoothB() }); }
     const mc = e.target.closest("[data-macro]"); if (mc) openMacro(strainById(mc.dataset.macro));
     const op = e.target.closest("[data-open]"); if (op) openSheet(strainById(op.dataset.open));
-    const cat = e.target.closest("[data-cat]"); if (cat) document.getElementById("sec-" + cat.dataset.cat).scrollIntoView({ behavior: "smooth" });
+    const cat = e.target.closest("[data-cat]"); if (cat) document.getElementById("sec-" + cat.dataset.cat).scrollIntoView({ behavior: smoothB() });
   });
   $("#dPrev").onclick = () => goDeck(deckIdx - 1);
   $("#dNext").onclick = () => goDeck(deckIdx + 1);
@@ -1169,8 +1231,14 @@ function init() {
   new IntersectionObserver(([e]) => { const was = deckOn; deckOn = e.isIntersecting; if (deckOn && !was) goDeck(deckIdx); }).observe($("#deck"));
   document.addEventListener("visibilitychange", () => { if (!document.hidden && teaserKick) teaserKick(); });
   // FAB появляется после героя
-  const fab = $("#fab");
-  addEventListener("scroll", () => fab.classList.toggle("on", scrollY > innerHeight * 0.7), { passive: true });
+  const fab = $("#fab"), top = $("header.top");
+  const onScroll = () => {
+    fab.classList.toggle("on", scrollY > innerHeight * 0.7);
+    // прокрутили — шапка сплошная (stone.css .top.is-solid): дек и карточки под логотипом не просвечивают
+    top.classList.toggle("is-solid", scrollY > 8);
+  };
+  addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
   // поворот/ресайз: сцена — сразу, макро и превью конструктора — после паузы (без растянутых подложек)
   let rzT = 0;
   addEventListener("resize", () => {

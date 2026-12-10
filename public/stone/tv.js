@@ -302,11 +302,20 @@ function qrHTML() {
 }
 
 // ——— состояние ТВ ———
-let root = null, list = [], idx = 0, cur = null, nxt = null, paused = false, timer = 0, clockT = 0, idleT = 0, wake = null, langAtOpen = null;
+let root = null, list = [], idx = 0, cur = null, nxt = null, paused = false, timer = 0, clockT = 0, idleT = 0, wake = null, langAtOpen = null, focusBack = null;
 const clk = { t0: 0, off: 0, pAt: 0 };
 const slideNow = () => (paused ? clk.pAt : performance.now()) - clk.t0 - clk.off;
-const LKEY = "stone.tvLang";
+const LKEY = "stone.tvLang", GKEY = "stone.lang";
 const tvLang = () => { try { return localStorage.getItem(LKEY) || "auto"; } catch { return "auto"; } };
+// Язык экрана ТВ (авто RU↔EN или L) — только на время показа. core.setLang запоминает язык в stone.lang,
+// а это язык гостевого меню на этом устройстве: после перезагрузки на #tv и выхода меню осталось бы
+// на языке ТВ. Поэтому запись гостя возвращаем как была (в том числе «не выбран»).
+function tvSetLang(l) {
+  let keep = null;
+  try { keep = localStorage.getItem(GKEY); } catch {}
+  setLang(l);
+  try { if (keep == null) localStorage.removeItem(GKEY); else localStorage.setItem(GKEY, keep); } catch {}
+}
 
 function buildSlide(s) {
   const node = el("section", { class: `tv-slide tv-${s.kind}` });
@@ -434,7 +443,7 @@ async function go(i, dir = 1) {
   busy = true;
   try {
     const wrapped = i >= list.length;
-    if (wrapped && tvLang() === "auto") { setLang(lang === "ru" ? "en" : "ru"); }
+    if (wrapped && tvLang() === "auto") { tvSetLang(lang === "ru" ? "en" : "ru"); }
     if (wrapped || i < 0) list = playlist();
     idx = ((i % list.length) + list.length) % list.length;
     const s = list[idx];
@@ -586,7 +595,7 @@ function act(c, btn) {
   else if (c === "lang") {
     const order = ["auto", "ru", "en"], n = order[(order.indexOf(tvLang()) + 1) % 3];
     try { localStorage.setItem(LKEY, n); } catch {}
-    if (n !== "auto" && n !== lang) setLang(n); else chrome();
+    if (n !== "auto" && n !== lang) tvSetLang(n); else chrome();
     // значок языка один на все режимы — подсказка показывает, что выбрано
     const b = $('[data-c="lang"]', root);
     if (b) showTip(b);
@@ -847,14 +856,18 @@ async function open() {
   if (root) return;
   langAtOpen = lang;
   const ln = tvLang();
-  if (ln !== "auto" && ln !== lang) setLang(ln);
-  root = el("div", { class: "tv idle", id: "tv", role: "region", "aria-label": "Stone Shop TV" });
+  if (ln !== "auto" && ln !== lang) tvSetLang(ln);
+  // фокус клавиатуры — в ТВ (страница под ним inert, shell.js); после выхода вернём, где был
+  focusBack = document.activeElement !== document.body ? document.activeElement : null;
+  root = el("div", { class: "tv idle", id: "tv", role: "dialog", "aria-modal": "true", "aria-label": "Stone Shop TV", tabindex: "-1" });
   root.innerHTML = `<div class="tv-bg" aria-hidden="true"></div><div class="tv-aura"></div><div class="tv-slides"></div><div class="tv-grain"></div><div class="tv-neon" aria-hidden="true"></div>
     <header class="tv-top"></header>
     <div class="tv-foot"><div class="tv-cnt mono"></div><div class="tv-bars"></div></div>
     <div class="tv-tick"></div><div class="tv-pause mono"></div><div class="tv-ctl b-frame" role="toolbar" aria-label="Stone Shop TV"></div>`;
   document.body.appendChild(root);
   document.body.classList.add("tv-on", "lock");
+  document.documentElement.lang = lang; // язык экрана мог смениться выше, до появления root (обработчик "lang" ждёт root)
+  root.focus({ preventScroll: true });
   paused = false;
   list = playlist();
   chrome();
@@ -892,7 +905,12 @@ function close() {
   document.body.classList.remove("tv-on", "paused");
   if (!document.querySelector(".sheet.on, .drawer.on, .builder.on")) document.body.classList.remove("lock");
   // ТВ сам переключал язык (авто или L) — возвращаем тот, что был до входа
-  if (langAtOpen && langAtOpen !== lang) { setLang(langAtOpen); api.applyLang && api.applyLang(); }
+  if (langAtOpen && langAtOpen !== lang) { tvSetLang(langAtOpen); api.applyLang && api.applyLang(); }
+  restoreFocus(focusBack); focusBack = null;
+}
+// после выхода из режима — фокус туда, где он был до входа (когда shell.js уже снял inert со страницы)
+function restoreFocus(b) {
+  setTimeout(() => { if (b && b.isConnected && !b.closest("[inert]") && (!document.activeElement || document.activeElement === document.body)) b.focus({ preventScroll: true }); }, 0);
 }
 function leave() { history.replaceState(history.state, "", location.pathname + location.search); close(); }
 // ТВ стоит на Wi-Fi бара: просим сервис-воркер заранее положить в кэш 2K-снимки — обрыв сети не оставит слайды без фото

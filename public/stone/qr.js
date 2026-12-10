@@ -4,7 +4,7 @@
 //    показываем чип «иконка стола + номер» в шапке; из адреса параметр убираем, чтобы не расшарить;
 //  • #qr — печатные карточки на столы: A6, по четыре на лист A4, с линиями реза.
 // Кнопки — только иконки GTR (ui.js): имя действия в aria-label/title на текущем языке.
-import { L, lang, T, $, el, extendLang, on, onReady, toast, buzz } from "./core.js";
+import { L, lang, T, $, el, extendLang, on, onReady, toast, buzz, FOCUSABLE } from "./core.js";
 import { ib, ic, setLabel } from "./ui.js";
 
 extendLang({
@@ -160,7 +160,7 @@ function togglePop(e) {
   e?.stopPropagation();
   if ($(".qr-tpop")) return closePop();
   const n = currentTable();
-  const pop = el("div", { class: "qr-tpop b-frame", role: "dialog", "aria-label": T("qrYour") });
+  const pop = el("div", { class: "qr-tpop b-frame", role: "dialog", "aria-label": T("qrYour"), tabindex: "-1" });
   pop.innerHTML = `<div class="qr-tpop-k">${esc(T("qrYour"))}</div><div class="qr-tpop-n">${ic("table")}<b>${esc(n)}</b></div><p>${esc(T("qrYourS"))}</p>
     <form class="qr-tpop-f"><label class="b-field" title="${esc(T("qrTable"))}">${ic("table")}<input inputmode="numeric" maxlength="12" autocomplete="off" aria-label="${esc(T("qrTable"))}"></label>${ib({ ic: "check", label: "tableSave", cls: "b-primary", type: "submit" })}</form>
     ${ib({ ic: "clear", label: "notMyTable", cls: "b-ghost qr-tpop-x" })}`;
@@ -180,14 +180,34 @@ function togglePop(e) {
     localStorage.setItem(TKEY, v);
     localStorage.setItem(QKEY, JSON.stringify({ n: v, at: Date.now() }));
     buzz(10); closePop(); paintChip();
+    $(".qr-tchip")?.focus();
     toast(fmt(T("qrSet"), { n: v }));
   };
   $(".qr-tpop-x", pop).onclick = () => {
     localStorage.removeItem(QKEY);
     if (localStorage.getItem(TKEY) === n) localStorage.removeItem(TKEY);
     closePop(); paintChip(); toast(T("qrCleared"));
+    $(".qr-tchip")?.focus();
   };
+  // попап живёт в конце <body> (position: fixed), а не рядом с фишкой — Tab ведём сами:
+  // поле → «сохранить» → «не мой стол»; дальше — к следующей кнопке шапки, Shift+Tab с поля — на фишку
+  pop.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Tab" || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const f = [...pop.querySelectorAll("input, button:not([disabled])")];
+    const first = f[0], last = f[f.length - 1], c = $(".qr-tchip");
+    if (ev.shiftKey && (document.activeElement === first || document.activeElement === pop)) { ev.preventDefault(); closePop(); c?.focus(); }
+    else if (!ev.shiftKey && document.activeElement === last) {
+      ev.preventDefault();
+      const all = c ? [...document.querySelectorAll(FOCUSABLE)].filter((x) => !(x instanceof SVGElement) && x.getClientRects().length && !x.closest("[inert], .qr-tpop")) : [];
+      closePop();
+      (all[all.indexOf(c) + 1] || c)?.focus();
+    }
+  });
   document.addEventListener("keydown", escPop, true);
+  // фокус — внутрь попапа, иначе с клавиатуры до него не дойти: с клавиатуры и мыши — в поле номера,
+  // с пальца — на сам попап (скринридер читает его, а экранная клавиатура не выскакивает без спроса)
+  const finger = e && e.detail > 0 && matchMedia("(pointer: coarse)").matches;
+  (finger ? pop : $("input", pop)).focus({ preventScroll: true });
 }
 document.addEventListener("click", (e) => { if (!e.target.closest(".qr-tpop, .qr-tchip")) closePop(); });
 addEventListener("resize", closePop);
@@ -196,7 +216,7 @@ addEventListener("resize", closePop);
 const RKEY = "stone.qrCards";
 const opts = () => { try { return { from: 1, to: 12, theme: "night", ...JSON.parse(localStorage.getItem(RKEY) || "{}") }; } catch { return { from: 1, to: 12, theme: "night" }; } };
 const saveOpts = (o) => { try { localStorage.setItem(RKEY, JSON.stringify(o)); } catch {} };
-let page = null, seq = 0;
+let page = null, seq = 0, focusBack = null;
 
 async function card(n, theme) {
   const url = tableUrl(n);
@@ -280,9 +300,12 @@ function chrome() {
 
 function openPage() {
   if (!page) {
-    page = el("div", { class: "qrp", id: "qrPage", role: "dialog", "aria-modal": "true", "aria-label": T("qrTitle") });
+    // фокус клавиатуры — на страницу печати (меню под ней inert, shell.js); после выхода вернём, где был
+    focusBack = document.activeElement !== document.body ? document.activeElement : null;
+    page = el("div", { class: "qrp", id: "qrPage", role: "dialog", "aria-modal": "true", "aria-label": T("qrTitle"), tabindex: "-1" });
     page.innerHTML = `<div class="qrp-bar"></div><div class="qrp-sheets"></div>`;
     document.body.appendChild(page);
+    page.focus({ preventScroll: true });
   }
   // Esc закрывает страницу печати, где бы ни был фокус (клик по фону уводит его на body)
   document.removeEventListener("keydown", escPage);
@@ -298,6 +321,9 @@ function closePage() {
   page.remove(); page = null;
   document.body.classList.remove("qr-on");
   if (!document.querySelector(".sheet.on, .drawer.on, .builder.on")) document.body.classList.remove("lock");
+  const b = focusBack; focusBack = null;
+  // когда shell.js снимет inert со страницы; другой режим уже забрал фокус — не трогаем
+  setTimeout(() => { if (b && b.isConnected && !b.closest("[inert]") && (!document.activeElement || document.activeElement === document.body)) b.focus({ preventScroll: true }); }, 0);
 }
 function leave() { history.replaceState(history.state, "", location.pathname + location.search); closePage(); }
 

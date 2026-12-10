@@ -69,6 +69,15 @@ details > summary { cursor: pointer; font-weight: 600; color: var(--muted); font
 .norms-form .pair { display: flex; gap: 6px; align-items: center; }
 .norms-form input { min-height: 38px; padding: 6px 8px; text-align: center; }
 
+/* Индивидуальные нормы: кнопка в карточке показателей и модальная форма. */
+.norms-control { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; }
+.norms-control .sub { font-size: 13px; color: var(--muted); }
+.modal-overlay { position: fixed; inset: 0; z-index: 30; background: rgba(13, 20, 23, 0.55); display: grid; place-items: center; padding: 24px; }
+.modal { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 22px; width: min(540px, 100%); max-height: 90vh; overflow: auto; }
+.modal h2 { font-size: 20px; margin-bottom: 6px; }
+.modal-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+@media (max-width: 540px) { .norms-form { grid-template-columns: 1fr; } }
+
 .decision { position: sticky; bottom: 0; background: var(--surface); border-radius: var(--radius); box-shadow: 0 -2px 20px rgba(21, 37, 43, 0.12); padding: 16px; margin-top: 16px; }
 /* Раскрытая форма (причины недопуска) высокая — она не должна заслонять показатели, поэтому встаёт в поток. */
 .decision.open { position: static; box-shadow: var(--shadow); }

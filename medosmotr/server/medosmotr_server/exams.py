@@ -1147,6 +1147,54 @@ async def acknowledge(ctx: Ctx, employee_id: int, exam_id: str) -> Exam:
     return exam
 
 
+# Пометки, не зависящие от норм: при пересчёте под новые нормы их сохраняем.
+_NORM_INDEPENDENT_FLAGS = {"video_missing"}
+
+
+async def _reevaluate_flags(ctx: Ctx, exam: Exam) -> None:
+    """Пересчитать пометки осмотра под текущие нормы (например, после изменения индивидуальных
+    границ) и разбудить открытые у медработника экраны — без перезагрузки страницы."""
+    steps = await _load_steps(ctx, exam.id)
+    fresh = await _evaluate_flags(ctx, exam, steps)
+    kept = [flag for flag in (exam.flags or []) if flag.get("code") in _NORM_INDEPENDENT_FLAGS]
+    exam.flags = fresh + kept
+    _bump(ctx, exam)
+
+
+async def set_individual_norms(
+    ctx: Ctx, employee_id: int, norms: dict[str, int], *, actor: tuple[str, int | None]
+) -> None:
+    """Задать или сбросить индивидуальные границы давления и пульса для человека.
+
+    Сразу пересчитываем его осмотры, которые ждут медработника или уже у него в работе, чтобы
+    подсветка отклонений и список замечаний обновились у медработника в реальном времени.
+    Пустой словарь сбрасывает индивидуальные нормы к общим.
+    """
+    employee = (
+        await ctx.session.execute(select(Employee).where(Employee.id == employee_id).with_for_update(key_share=True))
+    ).scalar_one_or_none()
+    if employee is None:
+        raise not_found("Сотрудник не найден")
+    for low, high in (("sys_min", "sys_max"), ("dia_min", "dia_max"), ("pulse_min", "pulse_max")):
+        if low in norms and high in norms and norms[low] >= norms[high]:
+            raise DomainError("bad_norms", "Нижняя граница должна быть меньше верхней", 422)
+    employee.norms = norms or None
+    await audit(ctx, actor[0], actor[1], "norms_changed", employee=employee.id, norms=norms)
+    active = (
+        (
+            await ctx.session.execute(
+                select(Exam)
+                .where(Exam.employee_id == employee.id, Exam.state.in_(("awaiting_medic", "in_review")))
+                .with_for_update(key_share=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for exam in active:
+        await _reevaluate_flags(ctx, exam)
+
+
 # --------------------------------------------------------------------------
 # Фоновый надзор
 # --------------------------------------------------------------------------

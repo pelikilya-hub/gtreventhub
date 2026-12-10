@@ -125,6 +125,9 @@ class StaffClient:
     def post(self, path: str, body: dict[str, Any] | None = None) -> httpx.Response:
         return self.http.post(path, json=body or {}, headers=self.headers)
 
+    def put(self, path: str, body: dict[str, Any] | None = None) -> httpx.Response:
+        return self.http.put(path, json=body or {}, headers=self.headers)
+
     def claim(self) -> dict[str, Any] | None:
         return ok(self.post("/api/medic/queue/claim"))["exam"]
 

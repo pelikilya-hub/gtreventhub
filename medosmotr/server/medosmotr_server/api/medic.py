@@ -12,7 +12,7 @@ from .. import auth, exams, views
 from ..auth import StaffIdentity, require_medic, require_staff, runtime
 from ..errors import DomainError, not_found
 from ..hub import long_poll
-from ..models import Employee, Exam
+from ..models import Exam
 
 router = APIRouter(prefix="/api/medic", tags=["Медработник"])
 staff_router = APIRouter(prefix="/api/staff", tags=["Сотрудники"])
@@ -162,18 +162,11 @@ class NormsIn(BaseModel):
 async def set_norms(
     employee_id: int, body: NormsIn, request: Request, medic: StaffIdentity = Depends(require_medic)
 ) -> None:
-    """Индивидуальные границы нормы давления и пульса для конкретного человека."""
+    """Индивидуальные границы нормы давления и пульса для конкретного человека.
+
+    Пустое тело сбрасывает индивидуальные нормы к общим. Активные осмотры этого человека
+    пересчитываются сразу, и подсветка у медработника обновляется без перезагрузки.
+    """
+    norms = body.model_dump(exclude_none=True)
     async with runtime(request).uow() as ctx:
-        employee = (
-            await ctx.session.execute(
-                select(Employee).where(Employee.id == employee_id).with_for_update(key_share=True)
-            )
-        ).scalar_one_or_none()
-        if employee is None:
-            raise not_found("Сотрудник не найден")
-        norms = body.model_dump(exclude_none=True)
-        for low, high in (("sys_min", "sys_max"), ("dia_min", "dia_max"), ("pulse_min", "pulse_max")):
-            if low in norms and high in norms and norms[low] >= norms[high]:
-                raise DomainError("bad_norms", "Нижняя граница должна быть меньше верхней", 422)
-        employee.norms = norms or None
-        await exams.audit(ctx, "staff", medic.id, "norms_changed", employee=employee.id, norms=norms)
+        await exams.set_individual_norms(ctx, employee_id, norms, actor=("staff", medic.id))

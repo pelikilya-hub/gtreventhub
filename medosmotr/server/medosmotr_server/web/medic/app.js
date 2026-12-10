@@ -422,7 +422,7 @@ function infoPanel(view) {
       ),
     ),
     flags,
-    h("section", { class: "card" }, valuesTable(view)),
+    h("section", { class: "card" }, valuesTable(view), normsControl(view)),
     h("section", { class: "card stack" }, h("h3", null, "Прошлые осмотры"), historyTable(view)),
   ];
 }
@@ -506,6 +506,85 @@ function valuesTable(view) {
     h("thead", null, h("tr", null, h("th", null, "Показатель"), h("th", null, "Результат"), h("th", { style: "text-align:right" }, "Норма"))),
     h("tbody", null, rows),
   );
+}
+
+function normsControl(view) {
+  // Нормы влияют только на ещё не решённый осмотр; после подписи заключение заморожено.
+  if (view.decision) return null;
+  const own = view.employee.individual_norms || {};
+  const isSet = Object.keys(own).length > 0;
+  return h("div", { class: "norms-control" },
+    action(isSet ? "Изменить индивидуальную норму" : "Задать индивидуальную норму", "ghost small", () => editNorms(view)),
+    isSet && h("span", { class: "sub" }, "границы давления и пульса заданы персонально"),
+  );
+}
+
+// Форма индивидуальных границ давления и пульса. Отдельное окно над карточкой: не исчезает,
+// когда карточка перерисовывается от обновления по сети.
+function editNorms(view) {
+  const own = view.employee.individual_norms || {};
+  const base = view.norms; // действующие сейчас границы — показываем как подсказку
+  const inputs = {};
+  const field = (title, lo, hi) => {
+    const mk = (name) => {
+      const el = h("input", {
+        type: "number", inputMode: "numeric", value: name in own ? String(own[name]) : "",
+        placeholder: String(base[name]),
+        "aria-label": `${title}: ${name.endsWith("min") ? "нижняя" : "верхняя"} граница`,
+      });
+      inputs[name] = el;
+      return el;
+    };
+    return h("label", null, h("span", null, title), h("div", { class: "pair" }, mk(lo), "–", mk(hi)));
+  };
+  const form = h("div", { class: "norms-form" },
+    field("Систолическое", "sys_min", "sys_max"),
+    field("Диастолическое", "dia_min", "dia_max"),
+    field("Пульс", "pulse_min", "pulse_max"),
+  );
+  const collect = () => {
+    const out = {};
+    for (const [name, el] of Object.entries(inputs)) {
+      const raw = el.value.trim();
+      if (raw !== "") out[name] = Number(raw);
+    }
+    return out;
+  };
+  const put = (data) => api(`/api/medic/employees/${view.employee.id}/norms`, { method: "PUT", body: data });
+  const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (event) => event.key === "Escape" && close();
+  // Сохранение и сброс обёрнуты action(): он сам блокирует кнопку и показывает ошибку.
+  const save = action("Сохранить", "primary", async () => {
+    await put(collect());
+    close();
+    toast("Индивидуальная норма сохранена — подсветка обновлена", "ok");
+  });
+  const reset = action("Сбросить к общим", "ghost", async () => {
+    await put({});
+    close();
+    toast("Вернули общие границы", "ok");
+  });
+  const dialog = h("div", {
+    class: "modal", role: "dialog", "aria-modal": "true",
+    "aria-label": "Индивидуальная норма давления и пульса", onclick: (event) => event.stopPropagation(),
+  },
+    h("h2", null, "Индивидуальная норма давления и пульса"),
+    h("p", { class: "muted small" },
+      "Для людей с устойчиво повышенным или пониженным давлением можно задать персональные границы — " +
+      "они заменят общие при подсветке отклонений и в списке замечаний. Порог алкоголя и температуры " +
+      "не меняется. Пустое поле — общая граница."),
+    form,
+    h("div", { class: "modal-actions" },
+      save,
+      Object.keys(own).length ? reset : false,
+      h("button", { class: "btn ghost", type: "button", onclick: close }, "Отмена"),
+    ),
+  );
+  const overlay = h("div", { class: "modal-overlay", onclick: close }, dialog);
+  document.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+  const first = form.querySelector("input");
+  if (first) first.focus();
 }
 
 function historyTable(view) {

@@ -245,6 +245,35 @@ async function main() {
   await medic.getByText("Давление измерялось повторно").waitFor();
   check((await medic.locator('tr[data-row="blood_pressure"].bad').count()) === 0, "итоговое давление в норме — строка не красная");
   await shot(medic, "medic-4-card-repeat");
+
+  // Индивидуальная норма с обновлением карточки в реальном времени: медработник задаёт
+  // персональные границы пульса, и открытая карточка пересчитывается сама — без перезагрузки.
+  console.log("осмотр 3: индивидуальная норма обновляет открытую карточку вживую");
+  check((await medic.locator('tr[data-row="pulse"].bad').count()) === 0, "пульс в общей норме — строка не красная");
+  await medic.getByRole("button", { name: "Задать индивидуальную норму" }).click();
+  const norms = medic.locator(".modal-overlay");
+  await norms.getByRole("heading", { name: "Индивидуальная норма давления и пульса" }).waitFor();
+  // Узкие границы пульса, под которые нынешний результат заведомо не попадает.
+  await norms.locator('input[aria-label="Пульс: нижняя граница"]').fill("40");
+  await norms.locator('input[aria-label="Пульс: верхняя граница"]').fill("55");
+  await shot(medic, "medic-5-norms-form");
+  await norms.getByRole("button", { name: "Сохранить" }).click();
+  // Длинный опрос будит открытую карточку: пульс стал отклонением без перезагрузки страницы.
+  await medic.locator('tr[data-row="pulse"].bad').waitFor({ timeout: LONG });
+  await medic.locator('tr[data-row="pulse"]').getByText("индивидуальная норма").waitFor();
+  const pulseNorm = await medic.locator('tr[data-row="pulse"] td.n').innerText();
+  check(pulseNorm.includes("40") && pulseNorm.includes("55"), `в строке пульса видна персональная норма: ${pulseNorm}`);
+  await shot(medic, "medic-6-norms-applied");
+
+  // Сброс к общим — тоже вживую: отклонение исчезает, карточка снова чистая.
+  await medic.getByRole("button", { name: "Изменить индивидуальную норму" }).click();
+  await medic.locator(".modal-overlay").getByRole("button", { name: "Сбросить к общим" }).click();
+  await medic.locator('tr[data-row="pulse"]:not(.bad)').waitFor({ timeout: LONG });
+  check((await medic.locator('tr[data-row="pulse"] .sub', { hasText: "индивидуальная норма" }).count()) === 0,
+    "после сброса персональная норма пульса снята");
+  check((await medic.getByRole("button", { name: "Задать индивидуальную норму" }).count()) === 1,
+    "кнопка вернулась к исходному виду");
+
   // Повторное измерение — замечание, а не основание для отказа: допуск без дополнительного подтверждения.
   await medic.locator("#admit").click();
   await medic.getByText("Смирнова Анна Олеговна: допущен").waitFor();

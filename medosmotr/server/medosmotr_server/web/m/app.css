@@ -14,6 +14,8 @@
 .center .spinner { margin: 0 auto; width: 34px; height: 34px; }
 .lead { font-size: 17px; color: var(--muted); }
 .bottom { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.ack-ask { font-size: 14px; color: var(--muted); margin: 0; }
+.ack-done { font-size: 15px; font-weight: 500; margin: 0; }
 
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .seg label { display: block; cursor: pointer; }

@@ -40,7 +40,8 @@ function screen(...children) {
       "Медосмотр",
       state.me && h("span", { class: "who" }, state.me.employee.short_name),
     ),
-    ...children,
+    // Как и h(): ложные дети (из условий вида `cond && ...`) не превращаются в текст «false».
+    ...children.filter((child) => child !== false && child !== null && child !== undefined),
   );
   window.scrollTo(0, 0);
 }
@@ -500,10 +501,12 @@ function resultSummary(view) {
 }
 
 function renderVerdict(view) {
-  state.examId = null;
   wakeLock?.release?.();
   const d = view.decision;
   const admitted = d.result === "admitted";
+  const acked = Boolean(d.acknowledged_at);
+  // Пока работник не подтвердил ознакомление, id осмотра ещё нужен для запроса подписи.
+  state.examId = acked ? null : view.id;
   screen(
     h("div", { class: `verdict ${admitted ? "ok" : "bad"}` },
       h("div", { class: "big" }, admitted ? "Допущен" : "Не допущен"),
@@ -519,7 +522,17 @@ function renderVerdict(view) {
         h("dt", null, "Заключение №"), h("dd", { class: "num" }, d.conclusion_no),
       ),
     ),
-    h("div", { class: "bottom" }, h("button", { class: "btn big block", type: "button", onclick: () => needQr("Осмотр завершён") }, "Готово")),
+    acked
+      ? h("div", { class: "bottom" },
+          h("p", { class: "ack-done" }, "Вы подтвердили ознакомление · ", fmt.dateTime(d.acknowledged_at)),
+          h("button", { class: "btn big block", type: "button", onclick: () => { state.examId = null; needQr("Осмотр завершён"); } }, "Готово"),
+        )
+      : h("div", { class: "bottom" },
+          h("p", { class: "ack-ask" }, "Нажимая кнопку, вы подтверждаете, что ознакомлены с заключением. Это ваша простая электронная подпись."),
+          action("С заключением ознакомлен(а)", "big block", async () => {
+            renderExam(await api(`/api/driver/exams/${view.id}/acknowledge`, { method: "POST", body: {} }));
+          }),
+        ),
   );
 }
 

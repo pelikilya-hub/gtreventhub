@@ -109,6 +109,9 @@ async def _journal(
                 "medic_name": medic.full_name if medic else None,
                 "decided_at": iso(exam.decided_at),
                 "decided_local": exam.decided_at.astimezone(tz).strftime("%d.%m.%Y %H:%M") if exam.decided_at else "",
+                "examinee_ack_local": exam.examinee_ack_at.astimezone(tz).strftime("%d.%m.%Y %H:%M")
+                if exam.examinee_ack_at
+                else "",
                 "conclusion_no": exam.conclusion_no,
                 "signature_format": exam.signature_format,
                 "record": conclusion.journal_record(
@@ -175,6 +178,7 @@ async def export_exams(
             "Комментарий",
             "Медработник",
             "Дата и время заключения",
+            "Работник ознакомлен",
             "Номер заключения",
             "Вид подписи",
             "Запись в журнале",
@@ -211,6 +215,7 @@ async def export_exams(
                 item["comment"],
                 item["medic_name"] or "",
                 item["decided_local"],
+                item["examinee_ack_local"],
                 item["conclusion_no"] or "",
                 item["signature_format"] or "",
                 item["record"],

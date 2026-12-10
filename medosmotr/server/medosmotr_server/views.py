@@ -62,6 +62,8 @@ def _decision_view(exam: Exam, medic_name: str | None) -> dict[str, Any] | None:
         "decided_at": iso(exam.decided_at),
         "conclusion_no": exam.conclusion_no,
         "signature_format": exam.signature_format,
+        # Ознакомление работника (ПЭП, 266н п. 22): момент подтверждения или None.
+        "acknowledged_at": iso(exam.examinee_ack_at),
         "record": conclusion.journal_record(
             exam.kind, exam.decision, exam.decision_reasons or [], exam.decision_comment or ""
         ),

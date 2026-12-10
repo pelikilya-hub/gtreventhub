@@ -84,6 +84,41 @@ def test_full_exam_admitted(http):  # noqa: ANN001
     assert device.heartbeat(need_pairing=True)["pairing"]["token"]
 
 
+def test_examinee_acknowledges_the_conclusion(http):  # noqa: ANN001
+    device = DeviceClient(http)
+    driver = DriverClient(http).login()
+    exam_id = run_exam(http, device, driver)
+    medic = StaffClient(http)
+    medic.claim()
+    done = medic.decide(exam_id, "admitted")
+    assert done["state"] == "completed"
+    # Пока работник не подтвердил ознакомление — в заключении это видно и у него, и у медработника.
+    assert done["decision"]["acknowledged_at"] is None
+    assert driver.exam(exam_id)["decision"]["acknowledged_at"] is None
+
+    acked = ok(driver.post(f"/exams/{exam_id}/acknowledge"))
+    assert acked["decision"]["acknowledged_at"] is not None
+    # Повторное нажатие ничего не меняет (идемпотентно).
+    again = ok(driver.post(f"/exams/{exam_id}/acknowledge"))
+    assert again["decision"]["acknowledged_at"] == acked["decision"]["acknowledged_at"]
+
+    # Чужой осмотр подтвердить нельзя — он неотличим от несуществующего.
+    other = DriverClient(http, phone="+79990000002").login()
+    err(other.post(f"/exams/{exam_id}/acknowledge"), 404, "not_found")
+
+    # В журнале администратора видно, что работник ознакомлен.
+    admin = StaffClient(http, login="admin", password="admin12345")
+    row = next(item for item in ok(admin.get("/api/admin/exams"))["items"] if item["id"] == exam_id)
+    assert row["examinee_ack_local"]
+
+
+def test_acknowledge_rejected_before_completion(http):  # noqa: ANN001
+    device = DeviceClient(http)
+    driver = DriverClient(http).login()
+    exam_id = run_exam(http, device, driver)  # осмотр в очереди медработника, ещё не завершён
+    err(driver.post(f"/exams/{exam_id}/acknowledge"), 409, "wrong_state")
+
+
 def test_qr_token_is_single_use_and_rotates(http):  # noqa: ANN001
     device = DeviceClient(http)
     ivanov = DriverClient(http, "+79990000001").login()

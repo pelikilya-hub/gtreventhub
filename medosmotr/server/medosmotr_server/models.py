@@ -229,6 +229,11 @@ class Exam(Base):
     # Сертификат подписи: номер, срок действия, владелец (для отметки в путевом листе).
     signer: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
     cancel_reason: Mapped[str | None] = mapped_column(String(50))
+    # Простая электронная подпись работника об ознакомлении с заключением (266н, п. 22):
+    # момент подтверждения и хеш именно того текста заключения, который он подтвердил
+    # на своём телефоне (вошёл по коду из SMS — это и есть ПЭП).
+    examinee_ack_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    examinee_ack_hash: Mapped[str | None] = mapped_column(String(64))
 
 
 class ExamStep(Base):

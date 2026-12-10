@@ -204,3 +204,12 @@ async def cancel(exam_id: str, request: Request, driver: DriverIdentity = Depend
     async with rt.uow() as ctx:
         exam = await exams.cancel_by_employee(ctx, driver.employee_id, exam_id)
         return await views.driver_view(ctx.session, exam, rt.settings)
+
+
+@router.post("/exams/{exam_id}/acknowledge")
+async def acknowledge(exam_id: str, request: Request, driver: DriverIdentity = Depends(require_driver)) -> dict:
+    """Работник подтверждает ознакомление с заключением (простая электронная подпись, 266н п. 22)."""
+    rt = runtime(request)
+    async with rt.uow() as ctx:
+        exam = await exams.acknowledge(ctx, driver.employee_id, exam_id)
+        return await views.driver_view(ctx.session, exam, rt.settings)

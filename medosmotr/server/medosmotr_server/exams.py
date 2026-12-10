@@ -1008,6 +1008,26 @@ async def commit_decision(ctx: Ctx, medic_id: int, exam_id: str, payload_sha256:
     return exam
 
 
+async def acknowledge(ctx: Ctx, employee_id: int, exam_id: str) -> Exam:
+    """Простая электронная подпись работника об ознакомлении с заключением (266н, п. 22).
+
+    Работник уже вошёл по одноразовому коду из SMS — это и есть его простая электронная
+    подпись. Здесь он осознанным действием на своём телефоне подтверждает, что ознакомлен
+    с вынесенным заключением. Подтверждение привязывается к хешу того же текста, который
+    подписал медработник, — так видно, с чем именно согласился работник.
+    """
+    exam = await load_exam(ctx, exam_id)
+    _require_owner(exam, employee_id=employee_id)
+    _require_state(exam, "completed")
+    if exam.examinee_ack_at is not None:
+        return exam  # идемпотентно: повторное нажатие ничего не меняет
+    exam.examinee_ack_at = utcnow()
+    exam.examinee_ack_hash = exam.signed_hash
+    await audit(ctx, "employee", employee_id, "examinee_acknowledged", exam.id, conclusion_no=exam.conclusion_no)
+    _bump(ctx, exam)
+    return exam
+
+
 # --------------------------------------------------------------------------
 # Фоновый надзор
 # --------------------------------------------------------------------------

@@ -175,6 +175,10 @@ async function main() {
 
   await phone1.getByText("Допущен", { exact: true }).waitFor({ timeout: LONG });
   await shot(phone1, "phone-6-admitted");
+  // Работник подтверждает ознакомление с заключением — его простая электронная подпись.
+  await phone1.getByRole("button", { name: "С заключением ознакомлен" }).click();
+  await phone1.getByText("Вы подтвердили ознакомление").waitFor({ timeout: LONG });
+  await shot(phone1, "phone-6b-acknowledged");
   await kiosk.waitForFunction(() => document.body.dataset.mode === "idle", null, { timeout: LONG });
   await shot(kiosk, "kiosk-3-result");
 

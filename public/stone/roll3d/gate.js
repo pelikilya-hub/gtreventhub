@@ -48,7 +48,10 @@ export function lowEnd() {
   const n = typeof navigator !== "undefined" ? navigator : {};
   if (n.connection && n.connection.saveData) return "save-data";
   if (typeof n.deviceMemory === "number" && n.deviceMemory < 4) return "memory " + n.deviceMemory + " GB";
-  if (typeof n.hardwareConcurrency === "number" && n.hardwareConcurrency < 4) return "cores " + n.hardwareConcurrency;
+  // iPhone/iPad: Safari занижает hardwareConcurrency (анти-фингерпринт), а GPU у них сильные —
+  // по ядрам не отсекаем, медленный телефон всё равно уйдёт в 2D по замеру кадров
+  const apple = /iP(hone|ad|od)/.test(n.userAgent || "") || (n.platform === "MacIntel" && n.maxTouchPoints > 1);
+  if (!apple && typeof n.hardwareConcurrency === "number" && n.hardwareConcurrency < 4) return "cores " + n.hardwareConcurrency;
   return "";
 }
 

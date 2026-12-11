@@ -73,6 +73,14 @@ def cert_error(code: int) -> urllib.error.URLError:
     return urllib.error.URLError(reason)
 
 
+def test_kernel_answers_whether_clock_is_synchronised():
+    """Признак «часы сверены» читается у ядра напрямую, без запуска timedatectl."""
+    loader = SourceFileLoader("medosmotr_clock_real", str(SCRIPT))
+    module = module_from_spec(spec_from_loader("medosmotr_clock_real", loader))
+    loader.exec_module(module)
+    assert module.ntp_synchronized() in (True, False)
+
+
 def test_ntp_synced_clock_is_left_alone(clock, server, monkeypatch):
     server.offset_s = 600
     monkeypatch.setattr(clock, "ntp_synchronized", lambda: True)

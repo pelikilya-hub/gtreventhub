@@ -12,6 +12,8 @@ import asyncio
 import hashlib
 from pathlib import Path
 
+from . import sdnotify
+
 
 def software_checksum(root: Path | None = None) -> str:
     """SHA-256 по всем файлам установленной программы терминала: имена и содержимое, по порядку имён."""
@@ -38,6 +40,7 @@ async def clock_synced() -> bool | None:
             "--value",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
+            env=sdnotify.child_env(),
         )
     except OSError:
         return None

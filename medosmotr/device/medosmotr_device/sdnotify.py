@@ -36,6 +36,16 @@ def notify(state: str, wait: float = 0.0) -> bool:
     return True
 
 
+def child_env() -> dict[str, str]:
+    """Окружение для команд, которые запускает программа: без адреса для сообщений systemd.
+
+    Иначе команда, которая сама умеет сообщать systemd о своём завершении (timedatectl и
+    другие из его набора), пишет в сокет службы, и в журнале раз в минуту появляется
+    предупреждение о сообщении «не от главного процесса».
+    """
+    return {key: value for key, value in os.environ.items() if key not in ("NOTIFY_SOCKET", "WATCHDOG_USEC")}
+
+
 def watchdog_interval(default: float = 10.0) -> float:
     """Как часто слать «я жива»: втрое чаще срока, который назначил systemd (WATCHDOG_USEC).
 

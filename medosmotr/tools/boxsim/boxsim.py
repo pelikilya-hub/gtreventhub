@@ -969,8 +969,9 @@ def guest_facts(vm: Vm) -> dict[str, Any]:
     facts["agent_rss_mb"] = round(
         int(vm.ssh("systemctl show medosmotr-device -p MemoryCurrent --value").strip() or 0) / MIB, 1
     )
+    # Экран работает в сеансе своего пользователя, а не в группе процессов службы: считаем по процессам.
     facts["kiosk_rss_mb"] = round(
-        int(vm.ssh("systemctl show medosmotr-kiosk -p MemoryCurrent --value").strip() or 0) / MIB, 1
+        float(vm.ssh("ps -u medosmotr-kiosk -o rss= | awk '{s += $1} END {print s / 1024}'").strip() or 0), 1
     )
     facts["units"] = vm.ssh(
         "systemctl is-active medosmotr-device medosmotr-kiosk medosmotr-maint.path medosmotr-clock.timer; "
@@ -1030,7 +1031,9 @@ async def phase_kill(stand: rel.Stand, vm: Vm, times: int) -> dict[str, Any]:
         for _ in range(times):
             await rel.wait_qr(stand)
             asked = rel.now()
-            vm.ssh("systemctl kill -s KILL medosmotr-device.service")
+            # Только главный процесс: так гибнет сама программа; её помощников (запись с камеры)
+            # systemd уберёт при перезапуске.
+            vm.ssh("systemctl kill --kill-whom=main -s KILL medosmotr-device.service")
             began = rel.now()  # команда выполнена — программа убита; отсчёт идёт отсюда
             gone, deadline = False, began + 180
             while True:

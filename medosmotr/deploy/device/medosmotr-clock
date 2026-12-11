@@ -27,10 +27,10 @@ medosmotr-clock.service: при включении, до программы те
 
 from __future__ import annotations
 
+import ctypes
 import os
 import re
 import ssl
-import subprocess
 import sys
 import time
 import urllib.error
@@ -66,21 +66,26 @@ def server_url(config: Path) -> str:
 
 
 def ntp_synchronized() -> bool:
+    """Сверены ли часы службой времени — тот же признак, что показывает timedatectl.
+
+    Ядро хранит оценку наибольшей ошибки часов; пока служба времени их не сверила, она
+    равна 16 секундам. Спрашиваем ядро напрямую (adjtimex): это быстрее, чем запускать
+    timedatectl, а сценарий выполняется при каждом включении до программы терминала.
+    """
     try:
-        done = subprocess.run(  # noqa: S603
-            ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
+        libc = ctypes.CDLL(None, use_errno=True)
+        state = ctypes.create_string_buffer(512)  # struct timex с запасом; нули — «только прочитать»
+        if libc.adjtimex(state) < 0:
+            return False
+    except (OSError, AttributeError):
         return False
-    return done.stdout.strip().lower() == "yes"
+    word = ctypes.sizeof(ctypes.c_long)  # поля: modes, offset, freq, maxerror — по машинному слову
+    max_error_us = int.from_bytes(state.raw[3 * word : 4 * word], sys.byteorder, signed=True)
+    return max_error_us < 16_000_000
 
 
 def fetch_time(url: str, verify: bool = True) -> float:
-    """Время сервера в секундах эпохи — из заголовка Date ответа."""
+    """Время сервера сейчас, в секундах эпохи, — из заголовка Date его ответа."""
     context = None
     if url.lower().startswith("https://"):
         context = ssl.create_default_context()
@@ -88,15 +93,20 @@ def fetch_time(url: str, verify: bool = True) -> float:
             context.check_hostname = False
             context.verify_mode = ssl.CERT_NONE
     request = urllib.request.Request(url + "/api/health", headers={"User-Agent": "medosmotr-clock"})  # noqa: S310
+    asked = time.monotonic()
     try:
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_S, context=context) as response:  # noqa: S310
             header = response.headers.get("Date")
     except urllib.error.HTTPError as exc:
         header = exc.headers.get("Date")  # ответ с ошибкой — тоже ответ сервера, время в нём есть
+    answered = time.monotonic()
     if not header:
         raise ValueError("в ответе сервера нет времени")
-    # Заголовок отбрасывает доли секунды: в среднем сервер уже на полсекунды впереди.
-    return parsedate_to_datetime(header).timestamp() + 0.5
+    # Заголовок отбрасывает доли секунды: в среднем сервер уже на полсекунды впереди. Сервер
+    # поставил время где-то между запросом и ответом — считаем, что посередине, и добавляем
+    # то, что прошло с тех пор.
+    stamped = (asked + answered) / 2
+    return parsedate_to_datetime(header).timestamp() + 0.5 + (time.monotonic() - stamped)
 
 
 def set_clock(timestamp: float) -> None:

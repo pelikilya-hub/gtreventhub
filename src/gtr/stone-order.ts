@@ -282,26 +282,45 @@ export function stoneTgConfig(env: Env): StoneTgConfig | null {
   return { token, chatId, ...(Number.isInteger(thread) && thread > 0 ? { threadId: thread } : {}) };
 }
 
-export type SendResult = { ok: true } | { ok: false; reason: "telegram" | "network"; detail: string };
+export type SendResult =
+  | { ok: true; /** чат стал супергруппой — новый id для STONE_TG_CHAT_ID */ migratedTo?: string }
+  | { ok: false; reason: "telegram" | "network"; detail: string };
 
 export async function sendStoneTelegram(
   cfg: StoneTgConfig,
   text: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<SendResult> {
-  try {
+  const send = async (chatId: string) => {
     const res = await fetchImpl(`https://api.telegram.org/bot${cfg.token}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        chat_id: cfg.chatId,
+        chat_id: chatId,
         text,
         parse_mode: "HTML",
         disable_web_page_preview: true,
         ...(cfg.threadId ? { message_thread_id: cfg.threadId } : {}),
       }),
     });
-    const body = (await res.json().catch(() => null)) as { ok?: boolean; description?: string } | null;
+    const body = (await res.json().catch(() => null)) as
+      | { ok?: boolean; description?: string; parameters?: { migrate_to_chat_id?: number } }
+      | null;
+    return { res, body };
+  };
+  try {
+    let { res, body } = await send(cfg.chatId);
+    // Группа стала супергруппой (включили темы, сделали публичной): старый id
+    // больше не принимает сообщения, Telegram называет новый. Заказ не теряем —
+    // шлём туда; новый id отдаём наверх, чтобы его увидели в логах и вписали.
+    const moved = !body?.ok ? body?.parameters?.migrate_to_chat_id : undefined;
+    if (moved) {
+      ({ res, body } = await send(String(moved)));
+      if (res.ok && body?.ok) {
+        console.warn(`stone-order: чат бара стал супергруппой, обновите STONE_TG_CHAT_ID на ${moved}`);
+        return { ok: true, migratedTo: String(moved) };
+      }
+    }
     // description точнее кода: «chat not found», «bot was kicked»
     if (!res.ok || !body?.ok)
       return { ok: false, reason: "telegram", detail: (body?.description || `HTTP ${res.status}`).slice(0, 200) };

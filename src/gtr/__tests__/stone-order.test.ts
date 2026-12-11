@@ -329,6 +329,23 @@ describe("ручка /api/stone-order", () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 
+  it("группа стала супергруппой: заказ уходит на новый id чата", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const f = vi.fn(async (_url: string, init: RequestInit) => {
+      const chat = (JSON.parse(String(init.body)) as { chat_id: string }).chat_id;
+      return chat === "-100777"
+        ? new Response(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request: group chat was upgraded to a supergroup chat", parameters: { migrate_to_chat_id: -1009999 } }), { status: 400 })
+        : new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
+    });
+    const d = deps({ fetch: f as unknown as typeof fetch });
+    const res = await handleStoneOrder(req(payload), d);
+    expect(await res.json()).toEqual({ ok: true, delivered: true });
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(f.mock.calls[1][1].body))).toMatchObject({ chat_id: "-1009999" });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("-1009999"));
+    warn.mockRestore();
+  });
+
   it("ошибка Telegram: 502 с причиной, заказ в журнале как недоставленный", async () => {
     const f = vi.fn(async () =>
       new Response(JSON.stringify({ ok: false, description: "Bad Request: chat not found" }), { status: 400 }),

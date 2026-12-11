@@ -222,6 +222,33 @@ async def test_environment_is_built_from_settings():
         hal.build_environment(from_dict({**base, "environment": {"driver": "magic"}}))
 
 
+# ------------------------------------------------------------ камера
+
+
+async def test_camera_replaying_a_file_calls_itself_an_emulator(tmp_path: Path):
+    from medosmotr_device.hal.camera_ffmpeg import FfmpegCamera
+
+    real = FfmpegCamera({"driver": "ffmpeg", "source": "/dev/video0"})
+    assert real.describe()["driver"] == "ffmpeg"
+    assert "v4l2" in real.command(tmp_path / "v.mp4", tmp_path / "s.jpg")
+
+    # Тестовая картинка и ролик из файла — не камера: серверу об этом сообщается.
+    assert FfmpegCamera({"driver": "ffmpeg", "source": "test"}).describe()["driver"] == "sim"
+
+    clip = tmp_path / "clip.webm"
+    replay = FfmpegCamera({"driver": "ffmpeg", "source": f"file:{clip}"})
+    assert replay.describe()["driver"] == "sim"
+    command = replay.command(tmp_path / "v.mp4", tmp_path / "s.jpg")
+    at = command.index("-stream_loop")
+    assert command[at : at + 4] == ["-stream_loop", "-1", "-i", str(clip)], "ролик крутится по кругу"
+    assert "v4l2" not in command
+
+    assert (await replay.check()) == (False, f"ролик {clip} не найден")
+    clip.write_bytes(b"x")
+    ok, _ = await replay.check()
+    assert ok or "ffmpeg" in _  # без ffmpeg на машине проверка скажет об этом, а не о ролике
+
+
 # ------------------------------------------------------------ самоконтроль
 
 

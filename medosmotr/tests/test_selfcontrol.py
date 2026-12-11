@@ -136,6 +136,19 @@ def test_simulated_instruments_are_refused_outside_development(server_factory):
         assert device.heartbeat(instruments=real, need_pairing=True)["blocked"] is None
 
 
+def test_camera_showing_a_clip_instead_of_a_person_is_refused_too(server_factory):
+    # Камера, которая показывает тестовую картинку или ролик из файла, называет себя эмулятором:
+    # иначе вместо человека у терминала можно было бы показать запись.
+    fake_camera = [
+        {"kind": "alcohol", "driver": "ze29a", "model": "Алкотестер"},
+        {"kind": "camera", "driver": "sim", "model": ""},
+    ]
+    with httpx.Client(base_url=server_factory(dev_mode=False).url, timeout=30) as http:
+        assert (
+            DeviceClient(http).heartbeat(instruments=fake_camera, need_pairing=True)["blocked"]["code"] == "simulator"
+        )
+
+
 def test_simulated_instruments_can_be_allowed_on_a_stand(server_factory):
     with httpx.Client(base_url=server_factory(dev_mode=False, allow_simulators=True).url, timeout=30) as http:
         assert DeviceClient(http).heartbeat(instruments=SIMULATED, need_pairing=True)["blocked"] is None

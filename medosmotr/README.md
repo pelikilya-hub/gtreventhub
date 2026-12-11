@@ -28,6 +28,8 @@
 1. [Исследование](docs/research.md) — что входит в осмотр, что требует закон от терминала и
    процесса, кто уже работает на рынке, что всё это значит для схемы «QR-код и свой телефон».
 2. [Как устроена система](docs/architecture.md) — путь осмотра, части системы, защита данных.
+   То же в картинках, с настоящими экранами телефона, терминала, медработника и администратора
+   и со списком всех модулей: [docs/prototype/soft](docs/prototype/soft/README.md).
 3. [10 000 осмотров в сутки](docs/capacity.md) — результаты нагрузочных прогонов и расчёт
    серверов, хранилища, терминалов и медработников.
 4. [Прототип терминала](docs/hardware.md) — что купить, почему именно это, как подключить;
@@ -94,6 +96,7 @@ pytest                                   # на SQLite
 MEDOSMOTR_TEST_DATABASE_URL=postgresql+asyncpg://user@host/db pytest   # на PostgreSQL
 python tests/e2e/run.py --out /tmp/shots # весь путь в настоящем браузере (нужны node и playwright)
 python tools/loadtest.py --help          # нагрузочная проверка
+python docs/prototype/soft/proof.py      # линтер, тесты и сценарий разом; итог — в proof.json
 ```
 
 Что именно проверено и с какими результатами — в [docs/roadmap.md](docs/roadmap.md).

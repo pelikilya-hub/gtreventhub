@@ -8,6 +8,8 @@
 (те же, что для tests/e2e). Фотографии принадлежат производителям — в репозиторий
 не попадают ни они, ни готовый PDF: скачиваются по списку photos.json при сборке.
 Картинки для листов с визуализацией лежат в viz/renders; как их пересобрать — в README.
+Листы о программе (схема, путь осмотра, экраны, модули, проверки) собирает soft/album.py
+из тех же данных, что и страница «Как работает программа»; снимки экранов — в soft/shots.
 """
 
 from __future__ import annotations
@@ -24,7 +26,10 @@ PHOTOS = HERE / "photos"
 OUT = HERE / "out"
 VIZ = HERE / "viz" / "renders"  # картинки модели, их снимает viz/render.mjs
 PDF_NAME = "medosmotr-prototype.pdf"
-DATE = "10.12.2026"
+DATE = "11.12.2026"
+
+sys.path.insert(0, str(HERE / "soft"))
+import album as soft  # noqa: E402 — листы о программе, soft/album.py
 
 # --------------------------------------------------------------------- состав
 
@@ -615,7 +620,7 @@ def sheet_title(photos: dict[str, str]) -> None:
     <p class="kicker">Автоматизированный предрейсовый медосмотр</p>
     <h1>Прототип терминала</h1>
     <p class="lead">Модели приборов с фотографиями, схема подключения, компоновка стенда
-    и порядок сборки</p>
+    и порядок сборки. Программа: путь осмотра, экраны, модули и итоги проверок</p>
     <div class="hero">{hero}</div>
     <div class="facts">
       <div><b>14</b><span>позиций в составе</span></div>
@@ -2350,7 +2355,7 @@ td .st { white-space: normal; border-radius: 1.4mm; }
 .facts b { display: block; font-size: 14pt; letter-spacing: -0.01em; }
 .facts span { font-size: 7.8pt; color: #444; }
 .cover-side { border-left: 0.2mm solid #111; padding: 5mm 0 0 6mm; display: flex; flex-direction: column; }
-.toc { padding-left: 5.5mm; font-size: 9pt; line-height: 1.75; }
+.toc { padding-left: 5.5mm; font-size: 7.9pt; line-height: 1.37; }
 .warn { margin-top: auto; background: #fde8e8; border: 0.3mm solid #cf1f1f; border-radius: 1mm; padding: 2.6mm 3mm; font-size: 8.2pt; }
 
 /* таблицы */
@@ -2452,14 +2457,14 @@ def build_html() -> str:
   <div class="stamp">
     <div><b>Прототип терминала медосмотра</b><span>стенд для отладки, не медицинское изделие</span></div>
     <div><b>{esc(title)}</b><span>эскизный проект · на железе не проверено</span></div>
-    <div><span>редакция 5 от {DATE}</span><span>источник: medosmotr/docs/prototype</span></div>
+    <div><span>редакция 6 от {DATE}</span><span>источник: medosmotr/docs/prototype</span></div>
     <div class="n"><span>лист</span><b>{n} / {total}</b></div>
   </div>
 </div></section>""")
     return (
         "<!doctype html><html lang='ru'><head><meta charset='utf-8'>"
         "<title>Прототип терминала предрейсового медосмотра</title>"
-        f"<style>{CSS}</style></head><body>{''.join(pages)}</body></html>"
+        f"<style>{CSS}{soft.CSS}</style></head><body>{''.join(pages)}</body></html>"
     )
 
 
@@ -2508,6 +2513,9 @@ def main() -> int:
         sheet_viz_parts()
     else:
         print("листы с визуализацией пропущены: нет картинок в viz/renders (см. README)", file=sys.stderr)
+    OUT.mkdir(exist_ok=True)
+    for title, body in soft.sheets(OUT):
+        sheet(title, body)
 
     OUT.mkdir(exist_ok=True)
     src = OUT / "prototype.html"

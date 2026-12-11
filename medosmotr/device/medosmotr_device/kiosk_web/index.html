@@ -69,6 +69,9 @@
     border-left: 1.2vmin solid var(--accent);
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  /* На экране с QR сообщение держится слева: код остаётся открытым для следующего человека. */
+  body[data-mode="idle"] .toast { left: 6vmin; max-width: max(40vmin, calc(100vw - 82vmin)); text-align: left; transform: translate(0, 4vmin); }
+  body[data-mode="idle"] .toast.show { transform: none; }
   .toast[data-kind="bad"] { border-left-color: var(--bad); }
   .toast[data-kind="ok"] { border-left-color: var(--ok); }
 </style>

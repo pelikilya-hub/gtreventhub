@@ -1,0 +1,86 @@
+{
+ "when": "2026-12-11 03:00 UTC",
+ "python": "3.13.18",
+ "system": "Linux x86_64",
+ "lint": {
+  "check_ok": true,
+  "format_ok": true
+ },
+ "unit": {
+  "ok": true,
+  "passed": 88,
+  "failed": 0,
+  "skipped": 3,
+  "skip_reasons": [
+   {
+    "reason": "задайте MEDOSMOTR_TEST_DATABASE_URL",
+    "count": 3
+   }
+  ],
+  "seconds": 60.0,
+  "files": [
+   {
+    "file": "tests/test_bp_repeat.py",
+    "passed": 10,
+    "skipped": 0
+   },
+   {
+    "file": "tests/test_conclusion.py",
+    "passed": 5,
+    "skipped": 0
+   },
+   {
+    "file": "tests/test_device_agent.py",
+    "passed": 7,
+    "skipped": 0
+   },
+   {
+    "file": "tests/test_device_drivers.py",
+    "passed": 19,
+    "skipped": 0
+   },
+   {
+    "file": "tests/test_exam_flow.py",
+    "passed": 19,
+    "skipped": 0
+   },
+   {
+    "file": "tests/test_fanout.py",
+    "passed": 0,
+    "skipped": 3
+   },
+   {
+    "file": "tests/test_individual_norms.py",
+    "passed": 6,
+    "skipped": 0
+   },
+   {
+    "file": "tests/test_selfcontrol.py",
+    "passed": 16,
+    "skipped": 0
+   },
+   {
+    "file": "tests/test_signature.py",
+    "passed": 6,
+    "skipped": 0
+   }
+  ]
+ },
+ "e2e": {
+  "ok": true,
+  "seconds": 65.3,
+  "shots": 35,
+  "stages": [
+   "администратор готовит справочники",
+   "терминал показывает QR-код",
+   "осмотр 1: показатели в норме",
+   "осмотр 2: алкоголь в выдохе",
+   "осмотр 3: повторное измерение давления",
+   "осмотр 3: индивидуальная норма обновляет открытую карточку вживую",
+   "осмотр 4: послерейсовый — выверенные формулировки",
+   "администратор смотрит итоги",
+   "сквозная проверка пройдена"
+  ],
+  "checks": 31
+ }
+}

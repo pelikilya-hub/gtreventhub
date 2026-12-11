@@ -7,6 +7,10 @@
 
     python tests/e2e/run.py --out /tmp/shots
 
+Тот же стенд можно отдать другому сценарию — так снимаются экраны для альбома
+(docs/prototype/soft): --flow задаёт сценарий, --camera и --photo — что «видит»
+камера терминала и какое фото лежит в карточке работника.
+
 Нужны: node c пакетом playwright и его Chromium, ffmpeg.
 В сборке Chromium от Playwright нет кодека H.264, поэтому здесь терминалы пишут
 видео в VP9. На настоящем терминале — H.264 (см. deploy/device/device.example.toml).
@@ -48,7 +52,9 @@ def wait_http(url: str, timeout: float = 30.0) -> None:
         time.sleep(0.2)
 
 
-def device_config(path: Path, server: str, serial: str, key: str, port: int, scenario: str, speed: float) -> None:
+def device_config(
+    path: Path, server: str, serial: str, key: str, port: int, scenario: str, speed: float, camera: str = "test"
+) -> None:
     path.write_text(
         f"""
 [server]
@@ -65,7 +71,7 @@ model = "стенд"
 
 [camera]
 driver = "ffmpeg"
-source = "test"
+source = "{camera}"
 size = "640x480"
 encoder = "libvpx-vp9"
 encoder_args = ["-b:v", "500k", "-deadline", "realtime", "-cpu-used", "8"]
@@ -85,12 +91,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, default=None, help="куда сложить снимки экранов")
     parser.add_argument("--speed", type=float, default=0.35, help="множитель длительности измерений")
+    parser.add_argument("--flow", type=Path, default=HERE / "flow.cjs", help="сценарий для браузера")
+    parser.add_argument(
+        "--camera", type=Path, nargs="+", default=None,
+        help="ролики вместо тестовой картинки камеры: один на все терминалы или по одному на каждый",
+    )  # fmt: skip
+    parser.add_argument("--photo", type=Path, default=None, help="фото для карточки работника")
     args = parser.parse_args()
 
     work = Path(tempfile.mkdtemp(prefix="medosmotr-e2e-"))
     out = (args.out or work / "shots").resolve()
     out.mkdir(parents=True, exist_ok=True)
     port, kiosk_a, kiosk_b, kiosk_c = free_port(), free_port(), free_port(), free_port()
+    clips = [f"file:{clip.resolve()}" for clip in args.camera or []]
+    cam_a, cam_b, cam_c = (clips[i % len(clips)] if clips else "test" for i in range(3))
     server = f"http://127.0.0.1:{port}"
     env = {
         **os.environ,
@@ -136,25 +150,26 @@ def main() -> int:
         spawn("server", python, "-m", "medosmotr_server.cli", "serve", "--host", "127.0.0.1", "--port", str(port))
         wait_http(f"{server}/api/health")
 
-        device_config(work / "a.toml", server, "T-0001", "e2e-key-1", kiosk_a, "normal", args.speed)
-        device_config(work / "b.toml", server, "T-0002", key_b, kiosk_b, "alcohol", args.speed)
+        device_config(work / "a.toml", server, "T-0001", "e2e-key-1", kiosk_a, "normal", args.speed, cam_a)
+        device_config(work / "b.toml", server, "T-0002", key_b, kiosk_b, "alcohol", args.speed, cam_b)
         spawn("device-a", python, "-m", "medosmotr_device", "-c", str(work / "a.toml"), "run")
-        device_config(work / "c.toml", server, "T-0003", key_c, kiosk_c, "after_rest", args.speed)
+        device_config(work / "c.toml", server, "T-0003", key_c, kiosk_c, "after_rest", args.speed, cam_c)
         spawn("device-b", python, "-m", "medosmotr_device", "-c", str(work / "b.toml"), "run")
         spawn("device-c", python, "-m", "medosmotr_device", "-c", str(work / "c.toml"), "run")
         wait_http(f"http://127.0.0.1:{kiosk_a}/")
         wait_http(f"http://127.0.0.1:{kiosk_b}/")
         wait_http(f"http://127.0.0.1:{kiosk_c}/")
 
-        photo = work / "reference.jpg"
-        subprocess.run(
-            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x480",
-             "-frames:v", "1", str(photo)],
-            check=True,
-        )  # fmt: skip
+        photo = args.photo.resolve() if args.photo else work / "reference.jpg"
+        if not args.photo:
+            subprocess.run(
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x480",
+                 "-frames:v", "1", str(photo)],
+                check=True,
+            )  # fmt: skip
 
         flow = subprocess.run(
-            ["node", str(HERE / "flow.cjs")],
+            ["node", str(args.flow.resolve())],
             env={
                 **os.environ,
                 "MEDOSMOTR_URL": server,

@@ -8,7 +8,8 @@
 
     [camera]
     driver = "ffmpeg"
-    source = "/dev/video0"     # "test" — тестовая картинка без камеры
+    source = "/dev/video0"     # "test" — тестовая картинка без камеры,
+                               # "file:/путь/ролик.webm" — ролик из файла по кругу (стенд, показ)
     size = "1280x720"
     fps = 15
     input_format = "mjpeg"     # камера отдаёт MJPEG, плата его перекодирует
@@ -43,12 +44,24 @@ class FfmpegCamera(Camera):
         self.encoder = str(cfg.get("encoder", "libx264"))
         default_args = ["-preset", "veryfast", "-crf", "28"] if self.encoder == "libx264" else ["-b:v", "1M"]
         self.encoder_args = [str(a) for a in cfg.get("encoder_args", default_args)]
+        # Тестовая картинка и ролик из файла — не камера. Терминал честно называет себя эмулятором,
+        # и вне режима разработки сервер не даст такому терминалу принимать осмотры.
+        self.replay = self.source[len("file:") :] if self.source.startswith("file:") else None
+        self.simulated = self.source == "test" or self.replay is not None
         self._proc: asyncio.subprocess.Process | None = None
         self._workdir: Path | None = None
+
+    def describe(self) -> dict[str, Any]:
+        info = super().describe()
+        if self.simulated:
+            info["driver"] = "sim"
+        return info
 
     def _input_args(self) -> list[str]:
         if self.source == "test":
             return ["-re", "-f", "lavfi", "-i", f"testsrc2=size={self.size}:rate={self.fps}"]
+        if self.replay is not None:
+            return ["-re", "-stream_loop", "-1", "-i", self.replay]
         return [
             "-f", "v4l2",
             "-input_format", self.input_format,
@@ -74,6 +87,8 @@ class FfmpegCamera(Camera):
     async def check(self) -> tuple[bool, str]:
         if shutil.which(self.ffmpeg) is None:
             return False, "не установлен ffmpeg"
+        if self.replay is not None:
+            return (True, "") if os.path.isfile(self.replay) else (False, f"ролик {self.replay} не найден")
         if self.source != "test" and not os.path.exists(self.source):
             return False, f"камера {self.source} не найдена"
         return True, ""

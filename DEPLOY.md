@@ -243,4 +243,22 @@ npx wrangler secret put STONE_TG_CHAT_ID   --config infra/stone-shop/wrangler.js
 
 или в панели: Workers & Pages → stone-shop → Settings → Variables and
 Secrets. Пока они не заданы, заказ проходит, но гость видит «Покажите номер
-на баре», а в журнал KV пишется `not-configured`.
+на баре», а в журнал KV пишется `not-configured`. Секреты переживают
+`wrangler deploy`, повторно задавать их после выкатки не нужно.
+
+Найти chat id без токена в руках помогает служебная ручка
+`/api/stone-tg/setup`. Она есть, только пока у воркера задан секрет
+`STONE_SETUP_KEY` (ключ идёт в заголовке `x-setup-key`), иначе 404:
+
+- `GET` — бот (`getMe`), вебхук и чаты из `getUpdates` с id, названием,
+  статусом бота и `migratedTo`. Бот попадает в список, как только его
+  добавили в группу (`my_chat_member`), писать в группу не обязательно.
+- `POST` — проверочное сообщение в настроенный чат тем же путём, что заказы.
+
+После настройки ключ удаляют, и ручка пропадает:
+`npx wrangler secret delete STONE_SETUP_KEY --config infra/stone-shop/wrangler.jsonc`.
+
+Если группу потом сделают супергруппой (включат темы), Telegram сменит её
+id. Заказ всё равно дойдёт: `sendStoneTelegram` повторит отправку на новый
+id. В лог воркера при этом пишется «обновите STONE_TG_CHAT_ID на …», и
+новый id стоит вписать, чтобы не тратить лишний запрос на каждый заказ.

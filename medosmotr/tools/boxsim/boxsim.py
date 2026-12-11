@@ -35,6 +35,7 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -46,6 +47,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import httpx  # noqa: E402
 import reliability as rel  # noqa: E402 — стенд надёжности: сервер, «телефон», «медработник»
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -487,6 +489,7 @@ class Vm:
         self.tunnel_proc: subprocess.Popen[bytes] | None = None
         self.started = 0.0
         self.errors_before = 0
+        self.control = work / f"ssh-{name}.sock"
         self.fdt = ""
 
     def start(self) -> None:
@@ -544,6 +547,7 @@ class Vm:
             cmd += ["-nic", "none"]
         self.started = time.monotonic()
         self.errors_before = len(self.setup_errors())
+        self.control.unlink(missing_ok=True)
         self.proc = subprocess.Popen(  # noqa: S603
             cmd,
             stdout=open(self.work / f"qemu-{self.name}.log", "ab"),
@@ -603,17 +607,27 @@ class Vm:
 
     def kill(self) -> None:
         self.kill_tunnel()
+        subprocess.run(  # noqa: S603
+            [*self.ssh_base(), "-O", "exit", "root@127.0.0.1"], capture_output=True, timeout=20, check=False
+        )
         if self.proc is not None and self.proc.poll() is None:
             self.proc.kill()
             self.proc.wait()
 
     # --- вход по ключу -----------------------------------------------------
 
-    def ssh_base(self) -> list[str]:
+    def ssh_base(self, shared: bool = True) -> list[str]:
+        # Под эмуляцией одно только установление соединения занимает 15–20 с, поэтому команды
+        # идут по одному постоянному соединению: иначе секунды в замерах были бы секундами ssh.
+        sharing = (
+            ["-o", "ControlMaster=auto", "-o", f"ControlPath={self.control}", "-o", "ControlPersist=900"]
+            if shared
+            else ["-o", "ControlMaster=no", "-o", "ControlPath=none"]
+        )
         return [
             "ssh", "-i", str(self.work / "id"), "-p", str(self.ssh_port),
             "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
-            "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+            "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", *sharing,
         ]  # fmt: skip
 
     def ssh(self, command: str, timeout: float = 120, check: bool = True) -> str:
@@ -639,7 +653,7 @@ class Vm:
 
     def _ssh_ok(self) -> bool:
         done = subprocess.run(
-            [*self.ssh_base(), "root@127.0.0.1", "true"], capture_output=True, timeout=20, check=False
+            [*self.ssh_base(), "root@127.0.0.1", "true"], capture_output=True, timeout=60, check=False
         )  # noqa: S603
         return done.returncode == 0
 
@@ -658,7 +672,7 @@ class Vm:
     def tunnel(self, local_port: int, remote: str) -> subprocess.Popen[bytes]:
         return subprocess.Popen(  # noqa: S603
             [
-                *self.ssh_base(),
+                *self.ssh_base(shared=False),
                 "-N",
                 "-L",
                 f"127.0.0.1:{local_port}:{remote}",
@@ -823,12 +837,15 @@ def progress_shots(vm: Vm, shots: Path, number: int) -> None:
 
 async def cold_boot(args: argparse.Namespace, stand: rel.Stand, vm: Vm, shots: Path, name: str) -> dict[str, Any]:
     """Включение без карты: когда открылся вход, когда на экране появился QR-код."""
+    before = device_row(stand)["pair_hash"]
     vm.start()
     result: dict[str, Any] = {"dtb": vm.fdt}
+    # Момент, когда QR-код готов, берётся из базы сервера: когда он выдал терминалу новую ссылку.
+    result["qr_s"] = round(await wait_pairing(stand, vm, before, args.boot_timeout), 1)
+    result["clock_seen_by_server_s"] = device_row(stand)["conditions"].get("clock_skew_s")
     result["ssh_s"] = round(vm.wait_ssh(args.boot_timeout), 1)
     vm.tunnel_proc = vm.tunnel(args.kiosk_port, "127.0.0.1:8090")
-    await rel.wait_qr(stand, timeout=args.boot_timeout)
-    result["qr_s"] = round(vm.uptime(), 1)
+    await rel.wait_qr(stand, timeout=180)  # и страница экрана терминала действительно показывает QR-код
     result["guest"] = guest_boot_times(vm)
     result["clock"] = clock_state(vm)
     # Экран: браузер должен успеть нарисовать страницу — ждём, пока на снимке появится белый квадрат QR-кода.
@@ -843,20 +860,57 @@ async def cold_boot(args: argparse.Namespace, stand: rel.Stand, vm: Vm, shots: P
     return result
 
 
+def device_row(stand: rel.Stand) -> dict[str, Any]:
+    """Что сервер стенда знает о терминале: выданная ссылка для QR-кода и условия работы."""
+    database = stand.database_url.split("///", 1)[1]
+    for _ in range(50):
+        try:
+            con = sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=2)
+            try:
+                row = con.execute(
+                    "SELECT pair_hash, conditions FROM devices WHERE serial = ?", (rel.SERIAL,)
+                ).fetchone()
+            finally:
+                con.close()
+        except sqlite3.OperationalError:
+            time.sleep(0.1)  # сервер как раз пишет
+            continue
+        if row is None:
+            break
+        return {"pair_hash": row[0], "conditions": json.loads(row[1] or "{}")}
+    return {"pair_hash": None, "conditions": {}}
+
+
+async def wait_pairing(stand: rel.Stand, vm: Vm, before: str | None, timeout: float) -> float:
+    """Секунды от включения до момента, когда сервер выдал терминалу ссылку для QR-кода.
+
+    Через ssh этот момент не поймать: под эмуляцией сам вход занимает 15–20 с.
+    """
+    deadline = time.monotonic() + timeout
+    row: dict[str, Any] = {}
+    while time.monotonic() < deadline:
+        if vm.proc is not None and vm.proc.poll() is not None:
+            raise SimError(f"машина «{vm.name}» выключилась, не показав QR-код")
+        row = device_row(stand)
+        if row["pair_hash"] and row["pair_hash"] != before:
+            return vm.uptime()
+        await asyncio.sleep(0.25)
+    raise SimError(
+        f"сервер не выдал терминалу ссылку для QR-кода за {timeout:.0f} с; условия терминала: {row.get('conditions')}"
+    )
+
+
 def clock_state(vm: Vm) -> dict[str, Any]:
     """Часы приставки после включения: батарейки нет, время берётся из последней записи на диске."""
 
     def journal(unit: str, needle: str) -> str:
         return vm.ssh(f"journalctl -b -u {unit} -o cat --no-pager | grep -m1 '{needle}'", check=False).strip()
 
-    guest = float(vm.ssh("date -u +%s.%N").strip())
     return {
         "battery_clock": bool(vm.ssh("ls /sys/class/rtc 2>/dev/null", check=False).strip()),
         "ntp_synchronized": vm.ssh("timedatectl show -p NTPSynchronized --value", check=False).strip() == "yes",
         "restored_from_disk": journal("systemd-timesyncd.service", "restored from recorded timestamp"),
         "clock_service": journal("medosmotr-clock.service", "medosmotr-clock:"),
-        # Вместе с задержкой самого запроса по ssh — секунда-другая.
-        "difference_with_stand_s": round(guest - time.time(), 1),
     }
 
 
@@ -968,16 +1022,31 @@ async def phase_exams(stand: rel.Stand, count: int) -> dict[str, Any]:
 
 async def phase_kill(stand: rel.Stand, vm: Vm, times: int) -> dict[str, Any]:
     """Гибель программы терминала: через сколько секунд QR-код снова на экране."""
-    values = []
-    for _ in range(times):
-        url, _ = await rel.wait_qr(stand)
-        began = rel.now()
-        vm.ssh("systemctl kill -s KILL medosmotr-device.service")
-        _, at = await rel.wait_qr(stand, other_than=url, timeout=180)
-        values.append(round(at - began, 2))
-        await asyncio.sleep(2)
+    values, commands = [], []
+    async with httpx.AsyncClient(timeout=1.0) as http:
+        for _ in range(times):
+            await rel.wait_qr(stand)
+            asked = rel.now()
+            vm.ssh("systemctl kill -s KILL medosmotr-device.service")
+            began = rel.now()  # команда выполнена — программа убита; отсчёт идёт отсюда
+            gone, deadline = False, began + 180
+            while True:
+                try:
+                    state = (await http.get(f"{stand.kiosk}/state")).json()
+                except (httpx.HTTPError, ValueError):
+                    state = None
+                if state is None:
+                    gone = True  # страницу экрана отдаёт сама программа: пока её нет, нет и ответа
+                elif gone and state.get("mode") == "idle" and state.get("pairing_url"):
+                    break
+                if rel.now() > deadline:
+                    raise SimError(f"после гибели программы QR-код не вернулся за 180 с (экран: {state})")
+                await asyncio.sleep(0.02)
+            values.append(round(rel.now() - began, 2))
+            commands.append(round(began - asked, 2))
+            await asyncio.sleep(2)
     restarts = vm.ssh("systemctl show medosmotr-device -p NRestarts --value").strip()
-    return {"to_qr_s": values, "restarts_counted_by_systemd": int(restarts or 0)}
+    return {"to_qr_s": values, "kill_command_s": commands, "restarts_counted_by_systemd": int(restarts or 0)}
 
 
 def write_summary(report: dict[str, Any]) -> str:

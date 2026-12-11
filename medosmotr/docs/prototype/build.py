@@ -2329,7 +2329,7 @@ def sheet_boxsim() -> None:
             "microSD",
             f"чтение до {box['card']['read_mb_s']}, запись до {box['card']['write_mb_s']} МБ/с",
         ),
-        ("Часы", "батарейки нет", "при установке отставали — выставлены по серверу"),
+        ("Часы", "батарейки нет", "батарейки нет; служба времени молчит — время берётся у сервера"),
     ]
     given_rows = "".join(f"<tr><td><b>{esc(a)}</b></td><td>{esc(b)}</td><td>{esc(c)}</td></tr>" for a, b, c in given)
 
@@ -2361,7 +2361,11 @@ def sheet_boxsim() -> None:
             f"{ru(boot['guest'].get('medosmotr-device.service', 0))} с",
             "от запуска ядра, по отметке systemd",
         ),
-        ("После перезагрузки командой", f"{ru(reboot['qr_s'])} с", "до QR-кода"),
+        (
+            f"После {reboot.get('off_hours', 0)} часов простоя",
+            f"{ru(reboot['qr_s'])} с",
+            "до QR-кода; часы отстали и выставлены по серверу",
+        ),
         (
             "Осмотры на эмуляторах приборов",
             f"{exams['completed']} из {exams['exams']}",

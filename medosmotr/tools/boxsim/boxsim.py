@@ -916,8 +916,9 @@ def guest_facts(vm: Vm) -> dict[str, Any]:
         int(vm.ssh("systemctl show medosmotr-kiosk -p MemoryCurrent --value").strip() or 0) / MIB, 1
     )
     facts["units"] = vm.ssh(
-        "systemctl is-active medosmotr-device medosmotr-kiosk medosmotr-maint.path; "
-        "systemctl is-enabled medosmotr-card.service 2>&1"
+        "systemctl is-active medosmotr-device medosmotr-kiosk medosmotr-maint.path medosmotr-clock.timer; "
+        "systemctl is-enabled medosmotr-card.service 2>&1",
+        check=False,  # is-enabled отвечает кодом 1, если служба выключена, — это тоже ответ
     ).split()
     facts["root_password_locked"] = vm.ssh("passwd -S root | awk '{print $2}'").strip() == "L"
     facts["installed_from_card"] = vm.ssh("cat /etc/medosmotr/installed-from-card").strip()

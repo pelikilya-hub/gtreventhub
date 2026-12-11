@@ -235,8 +235,10 @@ async def test_camera_replaying_a_file_calls_itself_an_emulator(tmp_path: Path):
     # Тестовая картинка и ролик из файла — не камера: серверу об этом сообщается.
     assert FfmpegCamera({"driver": "ffmpeg", "source": "test"}).describe()["driver"] == "sim"
 
+    # Вместо ffmpeg в настройках — любая существующая программа: тест не зависит от того,
+    # установлен ли ffmpeg на машине (на сборочной с Python 3.10 его нет).
     clip = tmp_path / "clip.webm"
-    replay = FfmpegCamera({"driver": "ffmpeg", "source": f"file:{clip}"})
+    replay = FfmpegCamera({"driver": "ffmpeg", "source": f"file:{clip}", "ffmpeg": sys.executable})
     assert replay.describe()["driver"] == "sim"
     command = replay.command(tmp_path / "v.mp4", tmp_path / "s.jpg")
     at = command.index("-stream_loop")
@@ -245,8 +247,10 @@ async def test_camera_replaying_a_file_calls_itself_an_emulator(tmp_path: Path):
 
     assert (await replay.check()) == (False, f"ролик {clip} не найден")
     clip.write_bytes(b"x")
-    ok, _ = await replay.check()
-    assert ok or "ffmpeg" in _  # без ffmpeg на машине проверка скажет об этом, а не о ролике
+    assert (await replay.check()) == (True, "")
+
+    no_ffmpeg = FfmpegCamera({"driver": "ffmpeg", "source": f"file:{clip}", "ffmpeg": "нет-такой-программы"})
+    assert (await no_ffmpeg.check()) == (False, "не установлен ffmpeg")
 
 
 # ------------------------------------------------------------ самоконтроль

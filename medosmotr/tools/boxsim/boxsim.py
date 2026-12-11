@@ -845,12 +845,17 @@ async def cold_boot(args: argparse.Namespace, stand: rel.Stand, vm: Vm, shots: P
     result: dict[str, Any] = {"dtb": vm.fdt}
     # Момент, когда QR-код готов, берётся из базы сервера: когда он выдал терминалу новую ссылку.
     result["qr_s"] = round(await wait_pairing(stand, vm, before, args.boot_timeout), 1)
-    result["clock_seen_by_server_s"] = device_row(stand)["conditions"].get("clock_skew_s")
+    # Первое сообщение терминала серверу идёт под эмуляцией медленно, и расхождение часов в нём
+    # завышено на время самого запроса; в отчёт идёт расхождение из следующих сообщений (раз в 15 с).
+    result["clock_first_report_s"] = device_row(stand)["conditions"].get("clock_skew_s")
+    first_report = time.monotonic()
     result["ssh_s"] = round(vm.wait_ssh(args.boot_timeout), 1)
     vm.tunnel_proc = vm.tunnel(args.kiosk_port, "127.0.0.1:8090")
     await rel.wait_qr(stand, timeout=180)  # и страница экрана терминала действительно показывает QR-код
     result["guest"] = guest_boot_times(vm)
     result["clock"] = clock_state(vm)
+    await asyncio.sleep(max(0.0, first_report + 40 - time.monotonic()))
+    result["clock_seen_by_server_s"] = device_row(stand)["conditions"].get("clock_skew_s")
     # Экран: браузер должен успеть нарисовать страницу — ждём, пока на снимке появится белый квадрат QR-кода.
     result["screen_s"] = None
     for _ in range(60):
@@ -1008,11 +1013,13 @@ def benchmark(vm: Vm) -> dict[str, Any]:
     return out
 
 
-async def phase_exams(stand: rel.Stand, count: int) -> dict[str, Any]:
+async def phase_exams(stand: rel.Stand, count: int, people: list[dict[str, str]]) -> dict[str, Any]:
+    """Осмотры на эмуляторах приборов. Работники заводятся один раз на весь прогон: список общий."""
     api = rel.Api(stand.url)
     medic = rel.Medic(api)
     try:
-        people = await rel.make_people(api, 4)
+        if not people:
+            people.extend(await rel.make_people(api, 4))
         medic.start()
         exams = [await rel.full_exam(stand, api, people[i % len(people)], medic) for i in range(count)]
         timings = rel.exam_timings(exams, stand.sim_speed)
@@ -1150,7 +1157,8 @@ async def run(args: argparse.Namespace, work: Path, report: dict[str, Any]) -> N
         report["facts"] = guest_facts(vm)
 
         log(f"Осмотры на эмуляторах приборов: {args.exams}")
-        report["exams"] = await phase_exams(stand, args.exams)
+        people: list[dict[str, str]] = []
+        report["exams"] = await phase_exams(stand, args.exams, people)
         report["verify"] = rel.verify(stand)
         vm.screenshot(shots / "screen-after-exams.png")
 
@@ -1165,7 +1173,7 @@ async def run(args: argparse.Namespace, work: Path, report: dict[str, Any]) -> N
         vm = Vm(work, None, emmc, args.ssh_port, nic=True, name="emmc2")
         report["reboot"] = await cold_boot(args, stand, vm, shots, "screen-after-reboot")
         report["reboot"]["off_hours"] = OFF_HOURS
-        report["after_reboot_exam"] = await phase_exams(stand, 1)
+        report["after_reboot_exam"] = await phase_exams(stand, 1, people)
 
         if not args.skip_benchmark:
             log("Замер процессора симулятора (7-Zip, запись видео)")

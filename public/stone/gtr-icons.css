@@ -1,0 +1,85 @@
+/* GTR icons: CSS contract for gtr-icons.svg (24x24 symbols, stroke-based).
+   Markup:
+     <button class="btn" aria-label="Закрыть" title="Закрыть">
+       <svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg>
+     </button>
+   The localized name lives only in aria-label/title; icons never contain text.
+
+   Symbols carry no stroke, width, join or cap attributes: everything below is
+   inherited into the <use> clone. The only per-element attributes inside the
+   sprite are class="a" (the one accent), fill="currentColor" stroke="none" on
+   solid accent cores, and one stroke-linejoin="bevel" (ic-fx-tingly sparkle).
+
+   Caps stay BUTT, not square: the set is drawn with butt ends that tuck into
+   neighbouring strokes and keep ink inside the 1 px bleed. Square caps would
+   lengthen every open stroke by 1 px and break that. */
+
+.ic {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--ic-sw, var(--ic-stroke, 2));
+  stroke-linejoin: miter;
+  stroke-miterlimit: 4;
+  stroke-linecap: butt;
+}
+
+/* Accent (class="a"): one element per icon, red by default.
+   Set COLOR, never stroke: stroked accents inherit stroke=currentColor, and
+   solid accent cores use fill=currentColor with stroke="none". A CSS stroke
+   rule would override that attribute and fatten the solid cores.
+   Two selectors on purpose: `.ic .a` works for inline <svg> markup; inside a
+   <use> clone Chrome matches selectors in the clone's shadow scope, where the
+   ancestor `.ic` is not visible, so the element-type rule is what applies.
+   Do not use class="a" on other SVG shapes in the app: this rule recolours them. */
+.ic .a,
+:is(path, line, polyline, polygon, rect, circle, ellipse).a {
+  color: var(--ic-accent, currentColor);
+}
+/* Stone Shop: the red accent comes from stone.css :root { --ic-accent: var(--gtr-red-hot) },
+   which inherits into every <use> clone; the fallback above keeps a bare icon monochrome. */
+
+/* Optical stroke by rendered size (spec: 20 px -> 2.25, 22-28 -> 2, 32+ -> 1.75). */
+.ic--20 { width: 20px; height: 20px; --ic-sw: 2.25; }
+.ic--24 { width: 24px; height: 24px; --ic-sw: 2; }
+.ic--32 { width: 32px; height: 32px; --ic-sw: 1.75; }
+.ic--48 { width: 48px; height: 48px; --ic-sw: 1.75; }
+.ic--thin  { --ic-sw: 1.75; }
+.ic--bold  { --ic-sw: 2.25; }
+
+/* Accent variants. */
+.ic--mono  { --ic-accent: currentColor; }   /* no red: whole icon in text colour */
+.ic--brand { --ic-accent: #e5231b; }        /* signature red, for light-on-red-free surfaces */
+.btn--red .ic { --ic-accent: currentColor; } /* icon on a red button: all white */
+
+/* Neon: red glow for active / hover / "now" states. Do not put it on every
+   icon in a list at rest. */
+.ic-glow,
+.ic--neon {
+  filter:
+    drop-shadow(0 0 1px rgb(255 255 255 / 0.55))
+    drop-shadow(0 0 3px rgb(255 52 39 / 0.55))
+    drop-shadow(0 0 9px rgb(255 52 39 / 0.35));
+}
+/* Full red neon tube: whole icon red with glow (e.g. the active roll FAB). */
+.ic-glow--red {
+  color: #ff3427;
+  --ic-accent: #fff;
+  filter:
+    drop-shadow(0 0 1px rgb(255 52 39 / 0.9))
+    drop-shadow(0 0 4px rgb(255 52 39 / 0.6))
+    drop-shadow(0 0 10px rgb(229 35 27 / 0.45));
+}
+
+/* Filled state, only for single-outline icons: ic-star (rated), ic-heart (saved).
+   On icons with inner detail it would flood every closed shape. */
+.ic.is-filled { fill: currentColor; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ic-glow, .ic--neon, .ic-glow--red { transition: filter 0.2s ease; }
+}

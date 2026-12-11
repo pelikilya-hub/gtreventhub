@@ -1,0 +1,16 @@
+{
+  // Отдельная проверка типов воркера: корневой tsconfig смотрит только в src.
+  // Запускается из npm run deploy:stone — с ошибкой типов выкатка не идёт.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "WebWorker"],
+    "types": ["node", "vite/client"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true
+  },
+  "files": ["worker.ts"]
+}

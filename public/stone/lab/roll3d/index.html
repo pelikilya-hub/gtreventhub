@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Stone Shop · 3D-скрутка (тест)</title>
+<style>
+  :root { --bg: #0a0b0d; --bg2: #0f1013; --ink: #fff; --ink2: #c9cbd0; --red: #e5231b; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; }
+  .wm { position: absolute; left: 0; right: 0; bottom: 21%; text-align: center; font: 900 clamp(48px, 15vw, 200px)/0.9 system-ui, sans-serif; letter-spacing: -0.04em; color: rgba(255,255,255,0.028); pointer-events: none; white-space: nowrap; }
+  #cap { position: absolute; left: 0; right: 0; top: 0; min-height: 15vh; padding: max(18px, env(safe-area-inset-top)) 64px 0; box-sizing: border-box; text-align: center; pointer-events: none;
+         background: linear-gradient(#0a0b0d 55%, rgba(10,11,13,0)); }
+  #cap b { display: block; font-size: clamp(20px, 5.4vw, 30px); font-weight: 800; letter-spacing: -0.01em; margin-top: 2.2vh; }
+  #cap small { display: block; margin-top: 6px; font-size: 11px; letter-spacing: 0.18em; color: var(--ink2); opacity: 0.8; }
+  .btn { position: absolute; width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: rgba(15,16,19,0.7); color: var(--ink2); display: grid; place-items: center; font-size: 18px; }
+  #bClose { left: 14px; top: max(14px, env(safe-area-inset-top)); }
+  #bSnd { right: 14px; top: max(14px, env(safe-area-inset-top)); }
+  #bSkip { right: 14px; bottom: max(18px, env(safe-area-inset-bottom)); width: auto; padding: 0 16px; font-size: 13px; letter-spacing: 0.06em; }
+  #res { position: absolute; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); height: calc(20% - 12px); border-radius: 18px; background: rgba(15,16,19,0.92); border: 1px solid rgba(255,255,255,0.08);
+         transform: translateY(120%); transition: transform .45s cubic-bezier(.2,.8,.2,1); padding: 14px 16px; box-sizing: border-box; }
+  #res.on { transform: none; }
+  #res h3 { margin: 0 0 4px; font-size: 18px; } #res p { margin: 0; color: var(--ink2); font-size: 12px; }
+  #res .row { display: flex; gap: 8px; margin-top: 10px; }
+  #res .row i { cursor: pointer; user-select: none; flex: 1; height: 40px; border-radius: 10px; background: #1a1b20; display: grid; place-items: center; font-style: normal; font-size: 13px; color: var(--ink2); }
+  #res .row i.p { background: var(--red); color: #fff; font-weight: 700; }
+  #hud { position: absolute; left: 14px; bottom: calc(20% + 12px); font: 11px/1.3 ui-monospace, monospace; color: #8a8d94; pointer-events: none; white-space: pre; }
+  .noui #cap, .noui .btn, .noui .wm, .noui #res, .noui #hud { display: none; }
+  #fallback { position: absolute; inset: 0; display: none; place-items: center; color: var(--ink2); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div class="wm">STONE SHOP</div>
+  <div id="cap"><b>Grinder</b><small>GRINDING THE BUDS</small></div>
+  <div class="btn" id="bClose" title="Сначала">↻</div>
+  <div class="btn" id="bSnd">♪</div>
+  <div class="btn" id="bSkip">ПРОПУСТИТЬ ⏭</div>
+  <div id="res"><h3>Конус · OG Kush × Blue Dream</h3><p>1 г · конопляная бумага · картонный фильтр · киф</p><div class="row"><i id="rLight">Поджечь</i><i id="rPuff">Затяжка</i><i class="p" id="rAgain">Ещё раз</i></div></div>
+  <div id="hud"></div>
+  <div id="fallback">WebGL2 недоступен — в меню здесь будет обычная 2D-скрутка.</div>
+</div>
+<script type="module">
+  import { RollScene3D, supportsWebGL2 } from "/stone/roll3d/roll3d.js";
+  const qs = new URLSearchParams(location.search);
+  if (qs.get("ui") === "0") document.body.classList.add("noui");
+  const core = await import("/stone/core.js");
+  const LL = core.L[core.lang] || core.L.ru;
+  const CAP0 = {
+    grind: ["Grinder", "GRINDING THE BUDS"], fill: ["Filling", "EVENLY ALONG THE CREASE"], addons: ["Add-ins", "A LINE OF KIEF"],
+    roll: ["Rolling", "TUCK, ROLL, SEAL"], twist: ["Twisting the tip", "PACK + TWIST"], toppings: ["Toppings", "FINISHING TOUCHES"], done: ["Ready", "TAP THE TIP TO LIGHT IT"],
+  };
+  const CAP = new Proxy(CAP0, { get: (o, p) => [LL.ph?.[p] || o[p]?.[0] || p, LL.phs?.[p] || o[p]?.[1] || ""] });
+  const strains = (qs.get("strains") || "og-kush:0.6,blue-dream:0.4").split(",").map((s) => { const [id, g] = s.split(":"); return { id, g: +g || 0.5 }; });
+  const spec = { strains, method: qs.get("method") || "cone", size: qs.get("size") || "ks", paper: qs.get("paper") || "hemp", filter: qs.get("filter") || "crutch",
+    addons: qs.has("addons") ? qs.get("addons").split(",").filter(Boolean) : qs.get("kief") === "0" ? [] : ["kief"],
+    toppings: (qs.get("toppings") || "").split(",").filter(Boolean), tobacco: +(qs.get("tobacco") || 30) };
+  if (qs.get("cam")) window.__camOverride = qs.get("cam").split(",").map(Number);
+  const cv = document.getElementById("cv");
+  const capEl = document.getElementById("cap");
+  window.__phases = []; window.__cues = [];
+  core.on("roll:cue", (c) => window.__cues.push([+(c.scene.t || 0).toFixed(2), c.name]));
+  if (!supportsWebGL2()) { document.getElementById("fallback").style.display = "grid"; }
+  else {
+    const q = qs.get("q") === "low" ? 0.6 : qs.get("q") === "high" ? 1 : undefined; // default: 1, or 0.6 with reduced motion
+    const scene = new RollScene3D(cv, spec, {
+      quality: q,
+      onPhase: (p) => { window.__phases.push([+(scene?.t ?? 0).toFixed(2), p]); const c = CAP[p]; capEl.innerHTML = `<b>${c[0]}</b><small>${c[1]}</small>`; },
+      onDone: () => { document.getElementById("res").classList.add("on"); document.getElementById("bSkip").style.display = "none"; },
+      inset: () => capEl.offsetTop + capEl.offsetHeight * 0.92,
+    });
+    window.__scene = scene;
+    if (qs.has("t")) scene.seek(+qs.get("t"));
+    if (qs.get("lit") === "1") { scene.skip(); setTimeout(() => scene.light(), 300); }
+    document.getElementById("bSkip").onclick = () => scene.skip();
+    document.getElementById("bClose").onclick = () => location.reload();
+    document.getElementById("rLight").onclick = () => { if (scene.done && !scene.lit) scene.light(); };
+    document.getElementById("rPuff").onclick = () => { if (scene.done) { if (!scene.lit) scene.light(); else scene.doPuff(); } };
+    document.getElementById("rAgain").onclick = () => location.reload();
+    cv.onclick = () => { if (scene.done) { scene.lit ? scene.doPuff() : scene.light(); } };
+    addEventListener("resize", () => scene.resize());
+    if (qs.get("hud") !== "0") {
+      // реальная плавность на этом устройстве: кадры в секунду + время JS на кадр
+      const hud = document.getElementById("hud");
+      let n = 0, t0 = performance.now(), fps = 0;
+      const count = () => { n++; const now = performance.now(); if (now - t0 >= 1000) { fps = Math.round((n * 1000) / (now - t0)); n = 0; t0 = now; } requestAnimationFrame(count); };
+      requestAnimationFrame(count);
+      setInterval(() => { const s = scene.stats || { ms: 0, frames: 1, worst: 0 }; hud.textContent = `${fps} FPS · JS ${(s.ms / Math.max(1, s.frames)).toFixed(1)} мс/кадр${q === 0.6 ? " · lite" : ""}`; }, 500);
+    }
+  }
+</script>
+</body>
+</html>

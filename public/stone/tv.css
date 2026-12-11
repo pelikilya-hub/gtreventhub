@@ -1,0 +1,336 @@
+/* ——— #tv: презентация на экран бара (стиль GTR) ———
+   --u — «единица экрана»: на 1920×1080 ≈ 10.8px, всё масштабируется от неё.
+   --beat 0..1 — пульс музыки (tv.js, анализатор WebAudio): красный неон рамки и логотипа. */
+@property --tc { syntax: "<color>"; inherits: true; initial-value: #e5231b; }
+.tv { position: fixed; inset: 0; z-index: 240; overflow: hidden; background: #0a0b0d; color: var(--ink); font-family: var(--body); user-select: none; -webkit-user-select: none;
+  --u: min(1vh, 0.6vw); --tc: #e5231b; --cut: calc(var(--u) * 1.6); transition: --tc 1.4s ease; }
+.tv.idle { cursor: none; }
+body.tv-on main { content-visibility: hidden; }
+body.tv-on .top, body.tv-on .fab, body.tv-on .noise { visibility: hidden; }
+.tv .ic { flex: none; }
+/* срезанные плашки: обводка — inset-тенью, по двум срезанным углам — диагональ того же цвета (--lc), размер среза --k */
+.tv-item, .tv-live, .tv-moonp, .tv-hud, .tv-fx span, .tv-pause { --k: calc(var(--cut) * 0.6); --lc: rgba(255,255,255,0.17);
+  --corners: linear-gradient(45deg, #0000 calc(50% - 1px), var(--lc) calc(50% - 1px) 50%, #0000 50%) 100% 0 / var(--k) var(--k) no-repeat,
+    linear-gradient(225deg, #0000 calc(50% - 1px), var(--lc) calc(50% - 1px) 50%, #0000 50%) 0 100% / var(--k) var(--k) no-repeat;
+  box-shadow: inset 0 0 0 1px var(--lc);
+  clip-path: polygon(0 0, calc(100% - var(--k)) 0, 100% var(--k), 100% 100%, var(--k) 100%, 0 calc(100% - var(--k))); }
+
+/* рендер лаунжа GTR: на всех слайдах — размытая тёмная копия, на заставке — сам рендер во весь экран */
+.tv-bg { position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(10,11,13,0.72), rgba(10,11,13,0.55) 40%, rgba(10,11,13,0.9)), url(/stone/img/gtr-lounge-bg.webp) 50% 50% / cover no-repeat, #0a0b0d;
+  opacity: 0.55; transition: opacity 1.2s ease; }
+.tv.room .tv-bg { opacity: 0; }
+.tv-room { position: absolute; inset: 0; z-index: 0; pointer-events: none; transform-origin: 62% 46%;
+  background: url(/stone/img/gtr-lounge-1600.webp) 66% 50% / cover no-repeat, #0a0b0d; }
+.tv-room::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(10,11,13,0.94) 0, rgba(10,11,13,0.78) 34%, rgba(10,11,13,0.2) 70%, rgba(10,11,13,0.35) 100%), linear-gradient(0deg, rgba(10,11,13,0.95) 0, rgba(10,11,13,0) 34%), linear-gradient(180deg, rgba(10,11,13,0.7) 0, rgba(10,11,13,0) 22%); }
+
+.tv-aura { position: absolute; inset: -12%; pointer-events: none;
+  background: radial-gradient(42% 52% at 76% 46%, color-mix(in srgb, var(--tc) 16%, transparent), transparent 70%), radial-gradient(38% 46% at 6% 96%, rgba(229,35,27,0.12), transparent 70%);
+  animation: tvAura 26s ease-in-out infinite alternate; }
+@keyframes tvAura { to { transform: translate(-3%, 2%) scale(1.06); } }
+.tv-grain { position: absolute; inset: 0; z-index: 15; pointer-events: none; opacity: 0.06; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence baseFrequency='.9' numOctaves='3'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+
+/* неон GTR: красная LED-линия под шапкой + свечение рамки. Пульс — только непрозрачность (дёшево для ТВ) */
+.tv-neon { --beat: 0; position: absolute; inset: 0; z-index: 19; pointer-events: none; }
+.tv-neon::before { content: ""; position: absolute; left: 0; right: 0; top: calc(var(--u) * 10.4); height: max(2px, calc(var(--u) * 0.2)); background: #ff3427;
+  box-shadow: 0 0 max(4px, calc(var(--u) * 0.5)) #ff3427, 0 0 max(14px, calc(var(--u) * 2.2)) rgba(255,52,39,0.75), 0 0 max(40px, calc(var(--u) * 6)) rgba(229,35,27,0.4);
+  opacity: calc(0.62 + var(--beat) * 0.38); }
+.tv-neon::after { content: ""; position: absolute; inset: 0;
+  box-shadow: inset 0 0 0 max(2px, calc(var(--u) * 0.2)) rgba(255,52,39,0.85), inset 0 0 calc(var(--u) * 7) rgba(255,52,39,0.38);
+  opacity: calc(var(--beat) * 0.85); }
+
+/* ——— слайды и вход ——— */
+.tv-slides { position: absolute; inset: 0; }
+.tv-slide { position: absolute; inset: 0; opacity: 0; transition: opacity 0.9s ease; }
+.tv-slide.pre { visibility: hidden; }
+.tv-slide.on { opacity: 1; }
+.tv-slide.off { opacity: 0; transition-duration: 0.8s; }
+.tv-slide .ln { display: block; overflow: hidden; padding: 0.02em 0 0.06em; margin-bottom: -0.06em; }
+.tv-slide .ln > span { display: inline-block; white-space: nowrap; transform: translateY(108%); transition: transform 1.05s cubic-bezier(.2,.8,.2,1); }
+.tv-slide.back .ln > span { transform: translateY(-108%); }
+.tv-slide.on .ln > span { transform: none; }
+.tv-slide.on .ln:nth-child(2) > span { transition-delay: 0.1s; }
+.tv-rise, .tv-k, .tv-row, .tv-spec, .tv-fx, .tv-fl, .tv-terps, .tv-say, .tv-lead, .tv-irow, .tv-steps, .tv-hitb, .tv-qrw { opacity: 0; transform: translateY(calc(var(--u) * 2.6)); transition: opacity 0.8s ease, transform 0.9s cubic-bezier(.2,.8,.2,1); }
+.tv-slide.on :is(.tv-k, .tv-row, .tv-spec, .tv-fx, .tv-fl, .tv-terps, .tv-say, .tv-lead, .tv-irow, .tv-steps, .tv-hitb, .tv-qrw) { opacity: 1; transform: none; }
+.tv-slide.on .tv-row { transition-delay: 0.25s; }
+.tv-slide.on :is(.tv-spec, .tv-lead) { transition-delay: 0.35s; }
+.tv-slide.on :is(.tv-fx, .tv-irow, .tv-steps) { transition-delay: 0.45s; }
+.tv-slide.on :is(.tv-fl, .tv-qrw) { transition-delay: 0.55s; }
+.tv-slide.on .tv-terps { transition-delay: 0.62s; }
+.tv-slide.on .tv-say { transition-delay: 0.7s; }
+
+/* огромное контурное слово на фоне — медленно плывёт весь слайд */
+.tv-big { position: absolute; left: 0; bottom: calc(var(--u) * 7); z-index: 1; pointer-events: none; white-space: nowrap; font-family: var(--display); font-weight: 900; text-transform: uppercase;
+  font-size: calc(var(--u) * 30); line-height: 0.8; letter-spacing: -0.06em; color: transparent; -webkit-text-stroke: 1px rgba(255,255,255,0.07); transform: translateX(calc(var(--u) * 4)); transition: transform 12s linear; }
+.tv-slide.on .tv-big { transform: translateX(calc(var(--u) * -8)); }
+
+/* ——— шапка ——— */
+.tv-top { position: absolute; top: 0; left: 0; right: 0; z-index: 20; display: flex; align-items: center; gap: calc(var(--u) * 1.4); padding: calc(var(--u) * 2.6) calc(var(--u) * 5.5) 0;
+  background: linear-gradient(180deg, rgba(10,11,13,0.72), rgba(10,11,13,0)); }
+.tv-logo { --beat: 0; display: flex; align-items: center; gap: calc(var(--u) * 1.1); white-space: nowrap; margin-right: calc(var(--u) * 1.4); }
+.tv-mark { width: max(30px, calc(var(--u) * 5)); height: max(30px, calc(var(--u) * 5));
+  filter: drop-shadow(0 0 calc(var(--u) * (0.5 + var(--beat) * 1.6)) rgb(255 52 39 / calc(0.4 + var(--beat) * 0.55))); }
+.tv-logo-t { font-family: var(--display); font-weight: 900; font-size: max(14px, calc(var(--u) * 2.3)); text-transform: uppercase; letter-spacing: -0.02em; line-height: 1; }
+.tv-logo-t b { color: #fff; }
+.tv-logo-t small { display: block; margin-top: calc(var(--u) * 0.5); font-family: var(--mono); font-size: max(9px, calc(var(--u) * 1.05)); font-weight: 600; color: var(--gtr-red-hot); letter-spacing: 0.26em; }
+/* таблички шапки — срезанные плашки, как кнопки */
+.tv-live, .tv-moonp { display: inline-flex; align-items: center; gap: calc(var(--u) * 0.8); height: max(24px, calc(var(--u) * 3.4)); padding: 0 calc(var(--u) * 1.4); white-space: nowrap;
+  font-size: max(9px, calc(var(--u) * 1.2)); letter-spacing: 0.18em; text-transform: uppercase; }
+.tv-live { --lc: rgba(255,52,39,0.5); background: var(--corners), linear-gradient(rgba(229,35,27,0.16), rgba(229,35,27,0.16)), rgba(10,11,13,0.5); color: #ffd4d1; }
+.tv-live i { width: max(6px, calc(var(--u) * 0.8)); height: max(6px, calc(var(--u) * 0.8)); background: var(--gtr-red-hot); box-shadow: 0 0 calc(var(--u) * 1.2) var(--gtr-red-hot); animation: tvPulse 1.6s ease-in-out infinite; }
+.tv-moonp { background: var(--corners), rgba(10,11,13,0.5); color: #c9cbd0; }
+.tv-moonp .ic { width: max(14px, calc(var(--u) * 1.9)); height: max(14px, calc(var(--u) * 1.9)); color: var(--moon); }
+@keyframes tvPulse { 50% { opacity: 0.3; } }
+.tv-sp { flex: 1; }
+.tv-clock { text-align: right; line-height: 1; }
+.tv-clock b { font-size: max(22px, calc(var(--u) * 4.4)); font-weight: 700; letter-spacing: -0.02em; }
+.tv-clock b i { font-style: normal; color: var(--gtr-red-hot); animation: tvBlink 2s steps(1) infinite; }
+@keyframes tvBlink { 50% { opacity: 0.25; } }
+.tv-clock small { display: block; font-size: max(9px, calc(var(--u) * 1.2)); letter-spacing: 0.2em; color: var(--mute); margin-top: calc(var(--u) * 0.6); }
+
+/* ——— прогресс и бегущая строка ——— */
+.tv-foot { position: absolute; left: calc(var(--u) * 5.5); right: calc(var(--u) * 5.5); bottom: calc(var(--u) * 8.4); z-index: 20; display: flex; align-items: center; gap: calc(var(--u) * 2); }
+.tv-cnt { font-size: max(11px, calc(var(--u) * 1.5)); color: var(--mute); white-space: nowrap; }
+.tv-cnt b { color: var(--ink); }
+.tv-bars { flex: 1; display: flex; gap: calc(var(--u) * 0.5); }
+.tv-bars i { flex: 1; height: max(3px, calc(var(--u) * 0.36)); background: rgba(255,255,255,0.14); position: relative; overflow: hidden; }
+.tv-bars i::after { content: ""; position: absolute; inset: 0; background: var(--gtr-red-hot); transform: scaleX(0); transform-origin: left; }
+.tv-bars i.done::after { transform: scaleX(1); opacity: 0.45; }
+.tv-bars i.on::after { animation: tvBar var(--d, 10s) linear forwards; box-shadow: 0 0 8px var(--gtr-red-hot); }
+.tv.paused .tv-bars i.on::after { animation-play-state: paused; }
+@keyframes tvBar { to { transform: scaleX(1); } }
+.tv-tick { position: absolute; left: 0; right: 0; bottom: 0; height: max(40px, calc(var(--u) * 6.2)); z-index: 20; overflow: hidden; display: flex; align-items: center;
+  border-top: 1px solid rgba(255,52,39,0.35); background: rgba(10,11,13,0.82); backdrop-filter: blur(8px); }
+.tv-tickin { display: flex; align-items: center; flex: none; white-space: nowrap; animation: tvTick 120s linear infinite; will-change: transform; font-family: var(--display); font-weight: 800; font-size: max(13px, calc(var(--u) * 2.2)); text-transform: uppercase; letter-spacing: 0.02em; }
+.tv-tickin span b { color: var(--gtr-red-hot); margin-left: calc(var(--u) * 0.7); }
+.tv-tickin u { text-decoration: none; color: #c9cbd0; }
+.tv-tickin em { display: inline-flex; font-style: normal; color: var(--gtr-red-hot); margin: 0 calc(var(--u) * 2.2); }
+.tv-tickin em .ic { width: max(14px, calc(var(--u) * 2)); height: max(14px, calc(var(--u) * 2)); }
+@keyframes tvTick { to { transform: translateX(-50%); } }
+
+/* ——— пауза ——— */
+.tv-pause { position: absolute; top: calc(var(--u) * 13); left: 50%; z-index: 25; display: inline-flex; align-items: center; gap: 8px; transform: translate(-50%, -8px); padding: 9px 18px 9px 14px;
+  --k: 9px; --lc: rgba(255,52,39,0.6); background: var(--corners), rgba(10,11,13,0.82); box-shadow: inset 0 0 0 1px var(--lc), inset 0 -2px 0 var(--gtr-red-hot); color: #fff; backdrop-filter: blur(10px);
+  font-size: max(11px, calc(var(--u) * 1.4)); font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none; }
+.tv-pause .ic { width: max(16px, calc(var(--u) * 2)); height: max(16px, calc(var(--u) * 2)); color: var(--gtr-red-hot); }
+.tv.paused .tv-pause { opacity: 1; transform: translate(-50%, 0); }
+
+/* ——— пульт: одна стеклянная срезанная планка (макет 09) ———
+   кнопки прозрачные, нажатые (пауза, полный экран, музыка) — красная обводка + нижняя черта из buttons.css */
+.tv-ctl { position: absolute; left: 0; right: 0; bottom: calc(max(40px, var(--u) * 6.2) + max(8px, var(--u) * 1)); z-index: 30; width: max-content; max-width: calc(100vw - 24px); margin: 0 auto;
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; padding: 4px;
+  --b-ctr: 12px; --b-cbl: 12px; --b-bg: rgb(10 11 13 / 0.66); --b-line: rgb(255 255 255 / 0.16);
+  filter: drop-shadow(0 18px 40px rgba(0,0,0,0.5)); transition: opacity .4s, transform .4s; }
+.tv-ctl::before { -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+.tv-ctl .b { --b-size: max(48px, calc(var(--u) * 5.2)); --b-ic: max(24px, calc(var(--u) * 2.5)); --b-ctr: 8px; --b-cbl: 8px; }
+.tv-ctl .b:not([aria-pressed="true"], .b-danger, .is-armed) { --b-bg: #0000; --b-line: #0000; }
+.tv-vsep { flex: none; align-self: stretch; width: 1px; margin: 10px 3px; background: rgba(255,255,255,0.17); }
+/* язык «авто» (RU↔EN по кругу): маленькая красная метка в углу значка; выбранный язык — в подсказке */
+.tv-ctl .tv-auto { --b-mark: linear-gradient(var(--gtr-red-hot) 0 0) calc(100% - 10px) 10px / 6px 6px no-repeat padding-box; }
+.tv-mus { display: contents; }
+.tv-vol { flex: none; width: max(96px, calc(var(--u) * 11)); height: max(48px, calc(var(--u) * 5.2)); margin: 0 8px; }
+.tv-ctl .is-armed { --b-bg: rgb(229 35 27 / 0.3); --b-line: var(--gtr-red-hot); --b-fg: #fff; animation: tvArm 0.8s ease-in-out infinite; }
+@keyframes tvArm { 50% { --b-bg: rgb(229 35 27 / 0.12); } }
+.tv.idle .tv-ctl { opacity: 0; transform: translateY(16px); pointer-events: none; }
+
+/* большая кнопка ▶ — одно касание включает музыку (браузер не даёт автозапуск со звуком) */
+.tv .tv-mstart { position: absolute; inset: 0; z-index: 35; margin: auto; --b-size: max(112px, calc(var(--u) * 15)); --b-ic: max(52px, calc(var(--u) * 7)); --b-ctr: 18px; --b-cbl: 18px; --ic-sw: 1.6;
+  width: var(--b-size); animation: b-breathe 2.8s ease-in-out infinite; }
+.tv .tv-mstart::after { --o: 8px; }
+.tv .tv-mstart:not(:focus-visible)::after { background: var(--gtr-red-hot); animation: b-ping 2.8s var(--gtr-ease) infinite; }
+.tv .tv-mstart:is(:hover, :active, :focus-visible) { animation: none; }
+.tv.idle .tv-mstart { cursor: pointer; }
+
+/* ——— сорт ——— */
+.tv-vis { position: absolute; top: 0; bottom: 0; right: 0; width: 64%; overflow: hidden; background: #0a0b0d; z-index: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28%); mask-image: linear-gradient(90deg, transparent 0, #000 28%); }
+.tv-cam { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 0 0; opacity: 0; will-change: transform, opacity; }
+.tv-vis > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 58% 50%; transform-origin: 58% 46%; transform: scale(1.06); will-change: transform; }
+.tv-vis::after { content: ""; position: absolute; inset: 0; z-index: 40; pointer-events: none;
+  background: radial-gradient(75% 85% at 60% 48%, transparent 45%, rgba(10,11,13,0.75) 100%), linear-gradient(0deg, rgba(10,11,13,0.9) 0, transparent 26%), linear-gradient(180deg, rgba(10,11,13,0.78) 0, transparent 22%); }
+.tv-vis.ph::after { background: radial-gradient(80% 90% at 60% 48%, transparent 50%, rgba(10,11,13,0.7) 100%), linear-gradient(0deg, rgba(10,11,13,0.92) 0, transparent 30%), linear-gradient(180deg, rgba(10,11,13,0.6) 0, transparent 20%); }
+.tv-hud { position: absolute; right: calc(var(--u) * 5.5); top: calc(var(--u) * 13); z-index: 50; display: flex; align-items: center; gap: calc(var(--u) * 1); padding: calc(var(--u) * 0.6) calc(var(--u) * 1.4) calc(var(--u) * 0.6) calc(var(--u) * 0.8);
+  --lc: rgba(255,52,39,0.4); background: var(--corners), rgba(10,11,13,0.6); backdrop-filter: blur(8px); color: #ffd4d1; }
+.tv-hud .ic { width: calc(var(--u) * 3); height: calc(var(--u) * 3); min-width: 20px; min-height: 20px; }
+.tv-zoom { font-size: max(10px, calc(var(--u) * 1.3)); letter-spacing: 0.2em; }
+.tv-zoom:empty, .tv-vis.ph .tv-hud { display: none; }
+/* горизонтальный экран: колонка текста заходит на левую четверть кадра — там шишка гаснет и темнеет,
+   чтобы при наезде (×2 и больше) она не ложилась под конец имени и мелкие подписи статов */
+@media (orientation: landscape) {
+  .tv-vis { -webkit-mask-image: linear-gradient(90deg, transparent 0, transparent 10%, rgba(0,0,0,0.4) 27%, #000 46%); mask-image: linear-gradient(90deg, transparent 0, transparent 10%, rgba(0,0,0,0.4) 27%, #000 46%); }
+  .tv-vis::before { content: ""; position: absolute; inset: 0; z-index: 39; pointer-events: none; background: linear-gradient(90deg, rgba(10,11,13,0.85) 0, rgba(10,11,13,0.5) 22%, rgba(10,11,13,0) 42%); }
+}
+
+.tv-tx { position: absolute; z-index: 3; left: calc(var(--u) * 5.5); top: calc(var(--u) * 11); bottom: calc(var(--u) * 14); width: 50%; display: flex; flex-direction: column; justify-content: center; }
+.tv-k { display: flex; align-items: center; flex-wrap: wrap; gap: 0 calc(var(--u) * 0.7); font-size: max(10px, calc(var(--u) * 1.45)); letter-spacing: 0.24em; text-transform: uppercase; color: var(--mute); }
+.tv-k b { color: var(--ink); }
+.tv-k em { display: inline-flex; align-items: center; gap: calc(var(--u) * 0.6); font-style: normal; color: var(--tc); }
+.tv-k em .ic { width: max(14px, calc(var(--u) * 2)); height: max(14px, calc(var(--u) * 2)); }
+.tv-nm { font-family: var(--display); font-weight: 900; text-transform: uppercase; letter-spacing: -0.045em; line-height: 0.86; font-size: calc(var(--u) * 14); margin: calc(var(--u) * 1.6) 0 calc(var(--u) * 2.6); }
+.tv-nm .ln:first-child > span { color: var(--tc); }
+/* неон включается, когда строки доехали: до этого рамка строки обрезала бы свечение */
+.tv-slide.lit .ln { overflow: visible; }
+.tv-slide .ln > span { transition: transform 1.05s cubic-bezier(.2,.8,.2,1), text-shadow 1s ease; }
+.tv-slide.lit .tv-nm .ln:first-child > span, .tv-slide.lit .tv-bt { text-shadow: 0 0 calc(var(--u) * 5) color-mix(in srgb, var(--tc) 42%, transparent); }
+.tv-slide.lit .tv-mega .g { text-shadow: 0 0 calc(var(--u) * 5) rgba(255,52,39,0.5); }
+.tv-row { display: flex; align-items: flex-end; gap: calc(var(--u) * 3.6); flex-wrap: wrap; }
+.tv-price { display: flex; align-items: baseline; white-space: nowrap; }
+.tv-price b { font-family: var(--display); font-weight: 900; font-size: calc(var(--u) * 9.5); line-height: 0.86; letter-spacing: -0.05em; color: #fff; text-shadow: 0 0 calc(var(--u) * 4) rgba(255,52,39,0.4); }
+.tv-price small { font-family: var(--mono); font-size: max(11px, calc(var(--u) * 1.9)); color: var(--gtr-red-hot); margin-left: calc(var(--u) * 0.8); }
+.tv-stat small { display: flex; align-items: center; gap: calc(var(--u) * 0.5); font-family: var(--mono); font-size: max(9px, calc(var(--u) * 1.25)); letter-spacing: 0.18em; color: var(--mute); text-transform: uppercase; margin-bottom: calc(var(--u) * 0.5); white-space: nowrap; }
+.tv-stat small .ic { width: max(14px, calc(var(--u) * 1.9)); height: max(14px, calc(var(--u) * 1.9)); color: #c9cbd0; }
+.tv-comm small .ic { color: var(--gtr-amber); --ic-accent: var(--gtr-amber); }
+.tv-stat b { font-family: var(--display); font-weight: 800; font-size: calc(var(--u) * 4.4); letter-spacing: -0.03em; line-height: 0.95; white-space: nowrap; }
+/* статы заходят на фото — тёмный ореол, чтобы читались на светлом */
+.tv-stat small, .tv-stat b { text-shadow: 0 1px 2px rgba(0,0,0,0.9), 0 0 calc(var(--u) * 2.4) rgba(0,0,0,0.75); }
+.tv-stat small .ic { filter: drop-shadow(0 1px 2px rgba(0,0,0,0.9)); }
+.tv-spec { display: flex; align-items: center; gap: calc(var(--u) * 1.2); margin-top: calc(var(--u) * 2.8); max-width: calc(var(--u) * 50); font-family: var(--mono); font-size: max(9px, calc(var(--u) * 1.25)); color: var(--mute); text-transform: uppercase; letter-spacing: 0.14em; white-space: nowrap; }
+.tv-spec i { flex: 1; height: max(3px, calc(var(--u) * 0.45)); background: var(--t-spectrum); position: relative; }
+.tv-spec i b { position: absolute; top: 50%; width: max(4px, calc(var(--u) * 0.5)); height: max(16px, calc(var(--u) * 2.2)); background: #fff; transform: translate(-50%, -50%); box-shadow: 0 0 calc(var(--u) * 1.2) #fff; }
+.tv-fx { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 1); margin-top: calc(var(--u) * 2.4); }
+.tv-fx span { --k: calc(var(--cut) * 0.7); display: inline-flex; align-items: center; gap: calc(var(--u) * 0.8); padding: calc(var(--u) * 0.9) calc(var(--u) * 1.7) calc(var(--u) * 0.9) calc(var(--u) * 1.3);
+  background: var(--corners), rgba(10,11,13,0.55); font-weight: 700; font-size: max(12px, calc(var(--u) * 1.9)); white-space: nowrap; }
+.tv-fx .ic { width: max(16px, calc(var(--u) * 2.4)); height: max(16px, calc(var(--u) * 2.4)); color: #c9cbd0; }
+.tv-fl { display: flex; align-items: center; gap: calc(var(--u) * 1); margin-top: calc(var(--u) * 2.2); font-size: max(13px, calc(var(--u) * 2.1)); color: #e2e3e6; }
+.tv-fl .ic { width: max(16px, calc(var(--u) * 2.4)); height: max(16px, calc(var(--u) * 2.4)); color: var(--mute); }
+.tv-terps { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 0.8) calc(var(--u) * 2); margin-top: calc(var(--u) * 1.5); }
+.tv-terps span { display: flex; align-items: center; gap: calc(var(--u) * 0.7); font-family: var(--mono); font-size: max(9px, calc(var(--u) * 1.25)); color: var(--mute); text-transform: uppercase; letter-spacing: 0.1em; }
+.tv-terps i { width: calc(var(--v) * var(--u) * 6); height: max(3px, calc(var(--u) * 0.55)); background: var(--c); box-shadow: 0 0 calc(var(--u) * 1) var(--c); }
+.tv-say { margin: calc(var(--u) * 2.2) 0 0; max-width: calc(var(--u) * 62); padding-left: calc(var(--u) * 1.6); border-left: 2px solid var(--gtr-red-hot); font-size: max(12px, calc(var(--u) * 1.8)); line-height: 1.4; color: #c9cbd0; font-style: italic; }
+.tv-hitb { align-self: flex-start; display: inline-flex; align-items: center; gap: calc(var(--u) * 0.8); margin-bottom: calc(var(--u) * 1.6); padding: calc(var(--u) * 0.8) calc(var(--u) * 1.8) calc(var(--u) * 0.8) calc(var(--u) * 1.3);
+  background: var(--gtr-red); color: #fff; font-family: var(--display); font-weight: 800; font-size: max(11px, calc(var(--u) * 1.6)); letter-spacing: 0.08em; text-transform: uppercase;
+  clip-path: polygon(0 0, calc(100% - var(--cut) * 0.7) 0, 100% calc(var(--cut) * 0.7), 100% 100%, calc(var(--cut) * 0.7) 100%, 0 calc(100% - var(--cut) * 0.7));
+  filter: drop-shadow(0 0 calc(var(--u) * 1.6) rgba(255,52,39,0.6)); }
+.tv-hitb .ic { width: max(16px, calc(var(--u) * 2.2)); height: max(16px, calc(var(--u) * 2.2)); --ic-accent: #fff; }
+
+/* ——— борд категории ——— */
+.tv-btop { position: absolute; z-index: 3; left: calc(var(--u) * 5.5); right: calc(var(--u) * 5.5); top: calc(var(--u) * 12.5); }
+.tv-bt { font-family: var(--display); font-weight: 900; text-transform: uppercase; font-size: calc(var(--u) * 10); line-height: 0.9; letter-spacing: -0.045em; margin: calc(var(--u) * 1) 0 0; color: var(--tc);
+  transition: text-shadow 1s ease; }
+.tv-grid { position: absolute; z-index: 3; left: calc(var(--u) * 5.5); right: calc(var(--u) * 5.5); top: calc(var(--u) * 29); bottom: calc(var(--u) * 13); display: grid; gap: calc(var(--u) * 2.2); grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+.tv-grid.n1 { --cols: 2; } .tv-grid.n2 { --cols: 2; } .tv-grid.n3 { --cols: 3; } .tv-grid.n4 { --cols: 4; } .tv-grid.n5, .tv-grid.n6 { --cols: 3; }
+.tv-item { --k: var(--cut); --lc: rgba(255,255,255,0.12); position: relative; min-height: 0; min-width: 0; display: flex; flex-direction: column; padding: calc(var(--u) * 1.8); overflow: hidden;
+  background: var(--corners), linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.015)), rgba(10,11,13,0.6);
+  opacity: 0; transform: translateY(calc(var(--u) * 4)); transition: opacity .8s ease calc(0.2s + var(--i) * 0.11s), transform .9s cubic-bezier(.2,.8,.2,1) calc(0.2s + var(--i) * 0.11s); }
+.tv-item::after { content: ""; position: absolute; left: var(--k); right: 0; bottom: 0; height: 2px; background: color-mix(in srgb, var(--tc) 70%, transparent); }
+.tv-slide.on .tv-item { opacity: 1; transform: none; }
+/* картинка живёт в своей ячейке и не налезает на имя и цену (5–6 позиций: «Гаш и розин», «Напитки») */
+.tv-art { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; container-type: size;
+  background: radial-gradient(55% 55% at 50% 52%, color-mix(in srgb, var(--tc) 26%, transparent), transparent 72%); }
+.tv-art canvas, .tv-art img { position: absolute; inset: 0; margin: auto; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); max-width: 100%; max-height: 100%; object-fit: contain;
+  animation: tvBob 6s ease-in-out infinite; animation-delay: calc(var(--i) * -1.4s); filter: drop-shadow(0 calc(var(--u) * 2) calc(var(--u) * 3) rgba(0,0,0,0.5)); }
+.tv-art img { width: min(92cqw, 92cqh); height: min(92cqw, 92cqh); object-fit: cover; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); filter: none; }
+@keyframes tvBob { 50% { transform: translateY(calc(var(--u) * -1)) rotate(-1.5deg); } }
+.tv-in { flex: none; margin-top: calc(var(--u) * 1.2); }
+.tv-in b { display: block; font-family: var(--display); font-weight: 800; text-transform: uppercase; font-size: max(13px, calc(var(--u) * 2.3)); line-height: 1.02; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-in small { margin-top: calc(var(--u) * 0.7); font-size: max(11px, calc(var(--u) * 1.5)); color: var(--mute); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tv-ip { flex: none; margin-top: calc(var(--u) * 1); font-size: max(16px, calc(var(--u) * 3.2)); font-weight: 700; color: #fff; }
+.tv-ip small { font-size: max(10px, calc(var(--u) * 1.5)); color: var(--gtr-red-hot); }
+.tv-grid.n5 .tv-in small, .tv-grid.n6 .tv-in small { -webkit-line-clamp: 1; }
+
+/* ——— заставка: рендер лаунжа GTR во весь экран ——— */
+.tv-itx { width: 58%; }
+.tv-mega { font-family: var(--display); font-weight: 900; text-transform: uppercase; line-height: 0.84; letter-spacing: -0.05em; font-size: calc(var(--u) * 19); margin: calc(var(--u) * 1.4) 0 calc(var(--u) * 2.8); }
+.tv-mega .g { color: var(--gtr-red-hot); }
+.tv-mega .o { color: #0a0b0d; -webkit-text-stroke: max(3px, calc(var(--u) * 0.48)) var(--ink); paint-order: stroke fill; }
+.tv-lead { font-size: max(14px, calc(var(--u) * 2.2)); line-height: 1.45; color: #c9cbd0; max-width: calc(var(--u) * 72); margin: 0; }
+.tv-irow { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 2) calc(var(--u) * 4.5); margin-top: calc(var(--u) * 3.6); }
+.tv-irow > div { padding-left: calc(var(--u) * 1.4); border-left: 2px solid var(--gtr-red-hot); }
+.tv-irow b { display: flex; align-items: center; height: calc(var(--u) * 5.6); font-family: var(--display); font-weight: 900; font-size: calc(var(--u) * 5.6); letter-spacing: -0.03em; line-height: 1; }
+.tv-irow b .ic { width: calc(var(--u) * 5); height: calc(var(--u) * 5); --ic-sw: 1.6; }
+.tv-irow small { font-family: var(--mono); font-size: max(9px, calc(var(--u) * 1.3)); letter-spacing: 0.16em; text-transform: uppercase; color: var(--mute); }
+.tv-irow .tv-im b .ic { color: var(--moon); }
+.tv-irow .tv-im small { color: var(--moon); }
+
+/* ——— «Скрути свой» с QR ——— */
+.tv-qtx { width: 40%; }
+.tv-mega.q { font-size: calc(var(--u) * 15.5); }
+/* кириллица с Й/Ё: чуть больше межстрочного, чтобы диакритика не липла к строке выше */
+html:lang(ru) .tv-mega { line-height: 1; }
+html:lang(ru) .tv-nm, html:lang(ru) .tv-bt { line-height: 0.94; }
+.tv-steps { list-style: none; padding: 0; margin: calc(var(--u) * 3.4) 0 0; display: flex; gap: calc(var(--u) * 3); }
+.tv-steps li { display: flex; flex-direction: column; gap: calc(var(--u) * 0.6); padding-top: calc(var(--u) * 1); border-top: 2px solid rgba(255,255,255,0.14); font-weight: 700; font-size: max(13px, calc(var(--u) * 1.9)); }
+.tv-steps li:first-child { border-top-color: var(--gtr-red-hot); }
+.tv-steps b { font-family: var(--mono); color: var(--gtr-red-hot); font-size: max(10px, calc(var(--u) * 1.4)); letter-spacing: 0.2em; }
+.tv-joint { position: absolute; z-index: 2; left: 38%; top: 14%; width: 34%; height: 70%; pointer-events: none; }
+/* обёртка QR: не .tv-qr — так называется сам слайд */
+.tv-qrw { position: absolute; z-index: 3; right: calc(var(--u) * 9); top: calc(var(--u) * 15); width: calc(var(--u) * 46); text-align: center; }
+.tv-qrbox { position: relative; padding: calc(var(--u) * 1.6); background: #fff;
+  clip-path: polygon(0 0, calc(100% - var(--cut) * 1.6) 0, 100% calc(var(--cut) * 1.6), 100% 100%, calc(var(--cut) * 1.6) 100%, 0 calc(100% - var(--cut) * 1.6));
+  filter: drop-shadow(0 0 calc(var(--u) * 3) rgba(255,52,39,0.45)); }
+.tv-qrw::before { content: ""; position: absolute; left: calc(var(--u) * -1.2); right: calc(var(--u) * -1.2); top: calc(var(--u) * -1.2); aspect-ratio: 1; z-index: -1;
+  background: linear-gradient(135deg, var(--gtr-red-hot), rgba(229,35,27,0.2) 40%, rgba(229,35,27,0.2) 60%, var(--gtr-red-hot));
+  clip-path: polygon(0 0, calc(100% - var(--cut) * 2) 0, 100% calc(var(--cut) * 2), 100% 100%, calc(var(--cut) * 2) 100%, 0 calc(100% - var(--cut) * 2), 0 0, 2px 2px, 2px calc(100% - var(--cut) * 2 - 1px), calc(var(--cut) * 2 + 1px) calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) calc(var(--cut) * 2 + 1px), calc(100% - var(--cut) * 2 - 1px) 2px, 2px 2px);
+  animation: tvGlowL 3s ease-in-out infinite; }
+@keyframes tvGlowL { 50% { opacity: 0.55; } }
+.tv-qrbox svg { display: block; width: 100%; height: auto; }
+/* офлайн: кода нет — квадрат с крупной ссылкой вместо пустоты */
+.tv-qrbox.off { aspect-ratio: 1; display: grid; place-content: center; justify-items: center; gap: calc(var(--u) * 1.6); padding: calc(var(--u) * 3); background: rgba(10,11,13,0.85); box-shadow: inset 0 0 0 2px var(--gtr-red-hot); }
+.tv-qrbox.off .ic { width: calc(var(--u) * 7); height: calc(var(--u) * 7); color: var(--gtr-amber); --ic-accent: var(--gtr-amber); }
+.tv-qrbox.off b { font-size: max(12px, calc(var(--u) * 2.2)); color: #fff; word-break: break-all; line-height: 1.3; }
+.tv-qrcap { display: inline-flex; align-items: center; gap: calc(var(--u) * 1); margin-top: calc(var(--u) * 2.4); padding: calc(var(--u) * 1) calc(var(--u) * 2.4) calc(var(--u) * 1) calc(var(--u) * 1.8); background: var(--gtr-red);
+  font-family: var(--display); font-weight: 800; font-size: max(12px, calc(var(--u) * 1.8)); text-transform: uppercase; letter-spacing: 0.06em;
+  clip-path: polygon(0 0, calc(100% - var(--cut) * 0.8) 0, 100% calc(var(--cut) * 0.8), 100% 100%, calc(var(--cut) * 0.8) 100%, 0 calc(100% - var(--cut) * 0.8));
+  filter: drop-shadow(0 0 calc(var(--u) * 2) rgba(229,35,27,0.55)); }
+.tv-qrcap .ic { width: max(16px, calc(var(--u) * 2.4)); height: max(16px, calc(var(--u) * 2.4)); --ic-accent: #fff; }
+.tv-qrurl { display: block; margin-top: calc(var(--u) * 1.4); font-size: max(10px, calc(var(--u) * 1.3)); color: var(--mute); word-break: break-all; }
+
+/* ——— вертикальный экран (телефон, повёрнутый ТВ) ——— */
+@media (orientation: portrait) {
+  .tv { --u: min(0.62vh, 1.15vw); }
+  .tv-top { padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 0; gap: 8px; }
+  .tv-neon::before { top: calc(env(safe-area-inset-top, 0px) + 62px); }
+  .tv-live, .tv-moonp { display: none; }
+  .tv-logo { margin-right: 0; }
+  .tv-foot { left: 16px; right: 16px; bottom: calc(max(40px, var(--u) * 6.2) + 14px); }
+  .tv-ctl { bottom: calc(max(40px, var(--u) * 6.2) + 8px); }
+  .tv-ctl .b { --b-size: 46px; --b-ic: 22px; }
+  .tv-vol { width: 88px; }
+  .tv-big { font-size: calc(var(--u) * 26); bottom: auto; top: 40%; }
+  .tv-vis { left: 0; right: 0; width: auto; bottom: auto; height: 52%;
+    -webkit-mask-image: linear-gradient(180deg, #000 62%, transparent 100%); mask-image: linear-gradient(180deg, #000 62%, transparent 100%); }
+  .tv-hud { top: calc(var(--u) * 16); right: 16px; }
+  /* низ текста — над пультом (бегущая строка + 8px + планка 54px + зазор), а не вровень с полосой прогресса:
+     показавшийся пульт больше не ложится на строку вкуса */
+  .tv-tx { left: 18px; right: 18px; width: auto; top: 43%; bottom: calc(max(40px, var(--u) * 6.2) + 80px); justify-content: flex-end; }
+  .tv-nm { font-size: calc(var(--u) * 15); margin: 8px 0 12px; }
+  .tv-row { gap: 6px 18px; }
+  .tv-price b { font-size: calc(var(--u) * 11); }
+  .tv-stat b { font-size: calc(var(--u) * 5.4); }
+  .tv-say, .tv-terps { display: none; }
+  .tv-fx { gap: 6px; margin-top: 12px; }
+  .tv-fx span { padding: 6px 10px 6px 8px; }
+  .tv-spec { margin-top: 14px; max-width: none; }
+  .tv-fl { margin-top: 10px; }
+  .tv-btop { left: 18px; right: 18px; top: calc(var(--u) * 16); }
+  .tv-bt { font-size: calc(var(--u) * 12); margin-top: calc(var(--u) * 2.8); }
+  .tv-grid { left: 14px; right: 14px; top: calc(var(--u) * 35); bottom: calc(max(40px, var(--u) * 6.2) + 80px); gap: 10px; }
+  .tv-grid.n3, .tv-grid.n4, .tv-grid.n5, .tv-grid.n6 { --cols: 2; }
+  .tv-item { padding: 10px; }
+  .tv-in small { -webkit-line-clamp: 1; }
+  .tv-room { background-position: 18% 50%; }
+  .tv-room::after { background: linear-gradient(0deg, rgba(10,11,13,0.96) 0, rgba(10,11,13,0.82) 46%, rgba(10,11,13,0.25) 78%, rgba(10,11,13,0.55) 100%); }
+  .tv-itx, .tv-qtx { width: auto; }
+  .tv-itx { justify-content: flex-end; }
+  .tv-mega { font-size: calc(var(--u) * 21); }
+  .tv-mega.q { font-size: calc(var(--u) * 17); }
+  .tv-qrw { left: 50%; right: auto; top: calc(var(--u) * 16); width: min(60vw, calc(var(--u) * 46)); transform: translate(-50%, calc(var(--u) * 2.6)); }
+  .tv-slide.on .tv-qrw { transform: translateX(-50%); }
+  .tv-qrurl { display: none; }
+  /* джойнт — между QR и текстом: текст поднят над пультом, поэтому джойнт чуть меньше и выше, чтобы его кончик не ложился на подзаголовок */
+  .tv-joint { left: 10%; top: 37%; width: 80%; height: 22%; opacity: 0.55; }
+  .tv-qtx { justify-content: flex-end; }
+  .tv-steps { gap: 14px; }
+}
+
+/* меньше движения: без дыхания, пульса, плавающих картинок и «живого» фона */
+@media (prefers-reduced-motion: reduce) {
+  .tv-aura, .tv-art canvas, .tv-art img, .tv-live i, .tv-clock b i, .tv-qrw::before, .tv-ctl .is-armed { animation: none; }
+  .tv .tv-mstart, .tv .tv-mstart::after { animation: none; }
+  .tv .tv-mstart { filter: drop-shadow(0 0 8px rgba(255,52,39,0.6)); }
+  .tv-tickin { animation-duration: 400s !important; }
+  .tv-big { transition: none; }
+  .tv-neon::after { display: none; }
+}

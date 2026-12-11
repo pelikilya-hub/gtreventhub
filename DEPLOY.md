@@ -119,3 +119,146 @@ workers.dev поднимает TLS-сертификат несколько ми�
 
 Реакции кастомным эмодзи не пытаться чинить: Bot API принимает в
 `setMessageReaction` только эмодзи из фиксированного списка Telegram.
+
+## Stone Shop: заказы бармену в Telegram
+
+Меню магазина — статика `public/stone/` (адрес `/stone/`). «Оформить заказ»
+и «🙋 Позвать бармена» шлют POST на `/api/stone-order`, сервер пишет в чат
+бара. Ручка — `src/routes/api.stone-order.ts`, логика —
+`src/gtr/stone-order.ts`, тесты — `src/gtr/__tests__/stone-order.test.ts`,
+клиент — `public/stone/order.js`.
+
+| Переменная | Что это |
+|---|---|
+| `STONE_TG_BOT_TOKEN` | Токен бота магазина от @BotFather. Не задан — берётся `TELEGRAM_BOT_TOKEN` (бот GTR), но лучше отдельный бот: у бота GTR стоит вебхук, и в группе бара он начнёт получать чужие апдейты. |
+| `STONE_TG_CHAT_ID` | Id чата бара. **Фолбэка на `TELEGRAM_CHAT_ID` нет и не будет** — заказы магазина не имеют права попасть в служебные чаты GTR. Если вписать сюда тот же id, что в `TELEGRAM_CHAT_ID`, сервер сочтёт настройку ошибкой и ничего не отправит. |
+| `STONE_TG_THREAD_ID` | Необязательно: id темы, если группа бара — форум с темами. |
+
+Задаются как остальные секреты: в Cloudflare —
+`wrangler secret put STONE_TG_CHAT_ID --name gtr-event-hub`, в Netlify —
+Site settings → Environment variables. После — передеплой.
+
+Как узнать chat id группы бара:
+1. @BotFather → `/newbot` → получить токен.
+2. Создать группу для барменов и добавить туда бота.
+3. Написать в группе любое сообщение, например `/start`.
+4. Открыть в браузере `https://api.telegram.org/bot<ТОКЕН>/getUpdates` и
+   взять `message.chat.id` — у групп он отрицательный (`-100…`).
+   `getUpdates` работает только у бота без вебхука; если ответ «Conflict:
+   can't use getUpdates method while webhook is active» — это бот с
+   вебхуком (например, GTR). Тогда временно добавить в группу @RawDataBot:
+   он пришлёт JSON с `chat.id`, после чего его удалить.
+5. Включение тем или переход группы в супергруппу меняет id — Telegram
+   ответит «group chat was upgraded to a supergroup chat» с новым
+   `migrate_to_chat_id`. Его и вписать в `STONE_TG_CHAT_ID`.
+
+Проверка в проде (периметр режет `curl` по User-Agent, поэтому `-A`):
+
+```bash
+curl -A 'Mozilla/5.0' -X POST https://gtrevent.com/api/stone-order \
+  -H 'content-type: application/json' -d '{"type":"call","table":"тест"}'
+```
+
+- `{"ok":true,"delivered":true}` — в чате бара «🙋 ЗОВУТ БАРМЕНА».
+- `{"ok":true,"delivered":false,"reason":"not-configured"}` — переменные
+  не видны серверу (или чат совпал с чатом GTR). Гость в этом случае видит
+  на чеке «Покажите номер на баре» — заказ принимается по номеру.
+- `{"ok":false,"reason":"telegram","detail":"…"}` (HTTP 502) — Telegram
+  отказал: бот не в группе, неверный id, бота удалили.
+- `{"ok":false,"delivered":false,"reason":"rate-limited","scope":"…"}`
+  (HTTP 429) — сработал лимит. `scope:"table"` — этот столик с этого адреса
+  только что звал, клиент пишет гостю «бармен уже в курсе»; `scope:"ip"` —
+  с этого адреса слишком много запросов, клиент пишет «сервис занят».
+- HTTP 413 `detail:"body"` — тело больше 32 000 байт UTF-8 (не символов:
+  кириллица весит вдвое больше).
+
+Что ещё нужно знать:
+- **Журнал.** KV `stone:orders:<YYYY-MM-DD>` — последние 200 заказов дня
+  (дата по Бангкоку), хранится 60 дней. Вызовы бармена в журнал не пишутся.
+- **Без дублей.** У заказа есть id от клиента; доставленный id помнится
+  сутки (`stone:sent:…`), повтор из очереди второй раз в чат не пишет.
+- **Лимиты по IP** щедрые — гости бара сидят за одним Wi‑Fi: 40 заказов и
+  20 вызовов за 10 минут. Сверх того один столик с одного адреса зовёт
+  бармена не чаще 6 раз за 5 минут: счётчик — адрес + столик в нормальной
+  форме («VIP-3», «vip 3» и «Vip3» — один столик). Только по названию его
+  считать нельзя: название пишет сам гость, и кто угодно откуда угодно выбрал
+  бы вызовы чужого столика. Ответ 429 несёт `scope` (см. выше).
+- **Без сети.** Клиент кладёт неотправленный заказ в `localStorage`
+  (`stone.outbox`) и досылает сам: по событию `online`, при возврате во
+  вкладку и по таймеру (3 с → 5 мин). Заказ старше трёх часов выбрасывается.
+- **Итог считает сервер** из позиций. Если сумма в меню у гостя другая,
+  в сообщении появится строка «сверьте чек».
+
+## Stone Shop на stone.bangtaostyle.com — отдельный воркер
+
+**https://stone.bangtaostyle.com** — меню магазина отдельно от GTR. Это
+воркер `stone-shop` в **другом** аккаунте Cloudflare — Bangtao
+(`067ec9d09cce203c99767bf9a252fa62`), где живёт зона `bangtaostyle.com`.
+К воркеру `gtr-event-hub` и домену gtrevent.com он отношения не имеет.
+Соседний `phangan.bangtaostyle.com` — чужой воркер `stone-phangan`, не трогать.
+
+- Код: `infra/stone-shop/worker.ts`, конфиг: `infra/stone-shop/wrangler.jsonc`,
+  проверка типов: `infra/stone-shop/tsconfig.json` (корневой tsconfig смотрит
+  только в `src`).
+- Статика — та же `public/stone/`. `scripts/build-stone-site.mjs` кладёт её в
+  `.output/stone-site/stone/`, поэтому пути `/stone/…` работают без правок,
+  а корень `/` отдаёт `/stone/index.html`. Файлы, на которые меню ссылается
+  от корня (шрифты `/fonts/g/…`), сборка находит сама и берёт из `public/`;
+  ссылка в никуда роняет сборку — первая выкатка 10.12.2026 уехала без
+  шрифтов именно так.
+- По умолчанию сборка берёт **коммит HEAD**, а не рабочую копию: выкатывается
+  закоммиченное. `node scripts/build-stone-site.mjs <ref>` — другой коммит,
+  `--worktree` — рабочая копия для локальной проверки.
+- Через воркер идут только HTML-входы (`/`, `/stone/`) и `/api/*`
+  (`run_worker_first`): там переадресация http→https (308) и корень сайта.
+  Картинки, скрипты и шрифты Cloudflare отдаёт сам, с заголовками из
+  `_headers`, который пишет сборка: HSTS (без `includeSubDomains` — зона
+  общая), `noindex`, запрет встраивания чужими сайтами, кэш фото на сутки.
+- `/api/stone-order` — та же `handleStoneOrder` из `src/gtr/stone-order.ts`.
+  Она же отбивает чужой `Origin` (403), не-JSON (415) и тело больше
+  32 000 байт (413): по `Content-Length`, а без него — при чтении потоком,
+  не дочитывая лишнего. KV `stone-shop`
+  (`6760cd795a934499a7ef0d80a2346b7b`, биндинг `STONE_KV`): лимиты, журнал
+  дня, защита от дублей.
+- `workers_dev: false` — адреса `*.workers.dev` у воркера нет, только домен.
+
+Выкатка. Токен — именно Bangtao. `account_id` вписан в конфиг и у wrangler
+главнее переменной `CLOUDFLARE_ACCOUNT_ID`, так что чужой аккаунт из
+окружения деплой не уведёт:
+
+```bash
+CLOUDFLARE_API_TOKEN=$CF_BANGTAO_TOKEN NODE_USE_ENV_PROXY=1 npm run deploy:stone
+```
+
+`deploy:stone` = проверка типов воркера + сборка статики из HEAD +
+`wrangler deploy`.
+
+Telegram бара для этого воркера задаётся его собственными секретами —
+секреты gtr-event-hub сюда не попадают:
+
+```bash
+npx wrangler secret put STONE_TG_BOT_TOKEN --config infra/stone-shop/wrangler.jsonc
+npx wrangler secret put STONE_TG_CHAT_ID   --config infra/stone-shop/wrangler.jsonc
+```
+
+или в панели: Workers & Pages → stone-shop → Settings → Variables and
+Secrets. Пока они не заданы, заказ проходит, но гость видит «Покажите номер
+на баре», а в журнал KV пишется `not-configured`. Секреты переживают
+`wrangler deploy`, повторно задавать их после выкатки не нужно.
+
+Найти chat id без токена в руках помогает служебная ручка
+`/api/stone-tg/setup`. Она есть, только пока у воркера задан секрет
+`STONE_SETUP_KEY` (ключ идёт в заголовке `x-setup-key`), иначе 404:
+
+- `GET` — бот (`getMe`), вебхук и чаты из `getUpdates` с id, названием,
+  статусом бота и `migratedTo`. Бот попадает в список, как только его
+  добавили в группу (`my_chat_member`), писать в группу не обязательно.
+- `POST` — проверочное сообщение в настроенный чат тем же путём, что заказы.
+
+После настройки ключ удаляют, и ручка пропадает:
+`npx wrangler secret delete STONE_SETUP_KEY --config infra/stone-shop/wrangler.jsonc`.
+
+Если группу потом сделают супергруппой (включат темы), Telegram сменит её
+id. Заказ всё равно дойдёт: `sendStoneTelegram` повторит отправку на новый
+id. В лог воркера при этом пишется «обновите STONE_TG_CHAT_ID на …», и
+новый id стоит вписать, чтобы не тратить лишний запрос на каждый заказ.

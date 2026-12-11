@@ -44,6 +44,7 @@ import { Route as ApiSmokeRouteImport } from './routes/api.smoke'
 import { Route as ApiSpotifyCallbackRouteImport } from './routes/api.spotify-callback'
 import { Route as ApiSpotifyLoginRouteImport } from './routes/api.spotify-login'
 import { Route as ApiSprintReportRouteImport } from './routes/api.sprint-report'
+import { Route as ApiStoneOrderRouteImport } from './routes/api.stone-order'
 import { Route as ApiTgRouteImport } from './routes/api.tg'
 import { Route as ApiTicketsRouteImport } from './routes/api.tickets'
 import { Route as ApiVersionRouteImport } from './routes/api.version'
@@ -236,6 +237,11 @@ const ApiSprintReportRoute = ApiSprintReportRouteImport.update({
   path: '/api/sprint-report',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiStoneOrderRoute = ApiStoneOrderRouteImport.update({
+  id: '/api/stone-order',
+  path: '/api/stone-order',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTgRoute = ApiTgRouteImport.update({
   id: '/api/tg',
   path: '/api/tg',
@@ -353,6 +359,7 @@ export interface FileRoutesByFullPath {
   '/api/spotify-callback': typeof ApiSpotifyCallbackRoute
   '/api/spotify-login': typeof ApiSpotifyLoginRoute
   '/api/sprint-report': typeof ApiSprintReportRoute
+  '/api/stone-order': typeof ApiStoneOrderRoute
   '/api/tg': typeof ApiTgRoute
   '/api/tickets': typeof ApiTicketsRoute
   '/api/version': typeof ApiVersionRoute
@@ -405,6 +412,7 @@ export interface FileRoutesByTo {
   '/api/spotify-callback': typeof ApiSpotifyCallbackRoute
   '/api/spotify-login': typeof ApiSpotifyLoginRoute
   '/api/sprint-report': typeof ApiSprintReportRoute
+  '/api/stone-order': typeof ApiStoneOrderRoute
   '/api/tg': typeof ApiTgRoute
   '/api/tickets': typeof ApiTicketsRoute
   '/api/version': typeof ApiVersionRoute
@@ -459,6 +467,7 @@ export interface FileRoutesById {
   '/api/spotify-callback': typeof ApiSpotifyCallbackRoute
   '/api/spotify-login': typeof ApiSpotifyLoginRoute
   '/api/sprint-report': typeof ApiSprintReportRoute
+  '/api/stone-order': typeof ApiStoneOrderRoute
   '/api/tg': typeof ApiTgRoute
   '/api/tickets': typeof ApiTicketsRoute
   '/api/version': typeof ApiVersionRoute
@@ -514,6 +523,7 @@ export interface FileRouteTypes {
     | '/api/spotify-callback'
     | '/api/spotify-login'
     | '/api/sprint-report'
+    | '/api/stone-order'
     | '/api/tg'
     | '/api/tickets'
     | '/api/version'
@@ -566,6 +576,7 @@ export interface FileRouteTypes {
     | '/api/spotify-callback'
     | '/api/spotify-login'
     | '/api/sprint-report'
+    | '/api/stone-order'
     | '/api/tg'
     | '/api/tickets'
     | '/api/version'
@@ -619,6 +630,7 @@ export interface FileRouteTypes {
     | '/api/spotify-callback'
     | '/api/spotify-login'
     | '/api/sprint-report'
+    | '/api/stone-order'
     | '/api/tg'
     | '/api/tickets'
     | '/api/version'
@@ -673,6 +685,7 @@ export interface RootRouteChildren {
   ApiSpotifyCallbackRoute: typeof ApiSpotifyCallbackRoute
   ApiSpotifyLoginRoute: typeof ApiSpotifyLoginRoute
   ApiSprintReportRoute: typeof ApiSprintReportRoute
+  ApiStoneOrderRoute: typeof ApiStoneOrderRoute
   ApiTgRoute: typeof ApiTgRoute
   ApiTicketsRoute: typeof ApiTicketsRoute
   ApiVersionRoute: typeof ApiVersionRoute
@@ -929,6 +942,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSprintReportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/stone-order': {
+      id: '/api/stone-order'
+      path: '/api/stone-order'
+      fullPath: '/api/stone-order'
+      preLoaderRoute: typeof ApiStoneOrderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/tg': {
       id: '/api/tg'
       path: '/api/tg'
@@ -1108,6 +1128,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSpotifyCallbackRoute: ApiSpotifyCallbackRoute,
   ApiSpotifyLoginRoute: ApiSpotifyLoginRoute,
   ApiSprintReportRoute: ApiSprintReportRoute,
+  ApiStoneOrderRoute: ApiStoneOrderRoute,
   ApiTgRoute: ApiTgRoute,
   ApiTicketsRoute: ApiTicketsRoute,
   ApiVersionRoute: ApiVersionRoute,

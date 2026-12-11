@@ -1,0 +1,782 @@
+/* =====================================================================
+   GTR BUTTON SYSTEM · icon-only, chamfered            (Stone menu, RU/EN)
+   ---------------------------------------------------------------------
+   Needs: gtr-icons.svg (inline sprite) + gtr-icons.css (.ic contract).
+
+   MARKUP — every icon-only control:
+     <button class="b b-ic" type="button"
+             aria-label="Закрыть" title="Закрыть">
+       <svg class="ic" aria-hidden="true" focusable="false"><use href="#ic-close"/></svg>
+     </button>
+
+   RULES
+   1. No words inside buttons. The app is RU/EN, so the name of the action
+      lives ONLY in aria-label (screen readers) and title (desktop hover).
+      Both are localized and rewritten on language switch, exactly like the
+      old visible labels (e.g. data-t-aria="close" data-t-title="close").
+      Touch has no hover: a long-press (≥450 ms) shows the same title in a
+      .b-tip bubble (see mock.html, ~20 lines of JS). Never use title as the
+      only name: aria-label is mandatory.
+   2. Only language-neutral glyphs may sit next to an icon: digits, % ฿ × ≈
+      + −. Units with letters (г/g, мг/mg) stay outside the button.
+   3. State is ARIA, not a class:
+        toggle ............ aria-pressed="true|false"   (.b-toggle, .b-chip)
+        single choice ..... role="radio" aria-checked   (.b-seg items, .b-tile)
+        tabs .............. role="tab" aria-selected
+        builder step ...... aria-current="step"  (+ .is-done / .is-skip)
+        busy .............. aria-busy="true"  (+ disabled if re-press is harmful)
+        unavailable ....... disabled, or aria-disabled="true" when the button
+                            must stay focusable (sold out -> tap shows a toast)
+   4. Touch target ≥ 44×44 everywhere. Nothing is round: no border-radius.
+   5. The chamfer = GTR --bts-cut: top-right and bottom-left corners are cut
+      at 45°. Outline, focus ring and selection marks all follow the cut.
+
+   STATE HOOKS  .is-hover .is-active .is-focus force a state for docs / QA
+   screenshots; .is-tip shows the long-press bubble; .is-bump re-plays the
+   cart badge bump. Real states use :hover (pointer devices only), :active,
+   :focus-visible, :disabled, ARIA attributes.
+
+   HOW THE CHAMFER IS DRAWN
+     button ......... unclipped box: carries the glow (filter: drop-shadow
+                      follows the clipped shape) and the focus ring
+     ::before ....... fill + 1px border, clipped to the chamfer polygon.
+                      Straight edges = CSS border; the two cut edges = 1px
+                      diagonal gradients sized to the cut. Fill may be
+                      translucent (glass) — the border is not under it.
+     ::after ........ focus ring: an even-odd polygon ring 2px wide, 3px
+                      outside the button, with its own (bigger) cut so the
+                      gap stays even along the diagonal.
+   STONE SHOP ADAPTATION (public/stone/buttons.css)
+     Copied from the approved mock (scratchpad gtr-icons/buttons/buttons.css).
+     Tokens now read the app's own variables from stone.css :root
+     (--gtr-*, --display/--body/--mono), with the brand values as fallback.
+     The JS is ui.js: ib()/ibEl() build these buttons, relabel() rewrites
+     aria-label + title on language switch, and ONE global long-press tip
+     (.b-tip.is-fixed, appended to <body>, position: fixed, clamped to the
+     viewport) replaces the per-button .b-tip of the mock. The per-button
+     .b-tip rules below are kept for the mock/QA screenshots only.
+   ===================================================================== */
+
+@property --b-scan {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: -45%;
+}
+
+:root {
+  /* GTR tokens (fall back to the brand values when --gtr-* is absent) */
+  --gb-bg: var(--gtr-bg, #0a0b0d);
+  --gb-card: var(--gtr-card, #0f1013);
+  --gb-raised: var(--gtr-raised, #1e1e22);
+  --gb-t1: var(--gtr-t1, #ffffff);
+  --gb-t2: var(--gtr-t2, #c9cbd0);
+  --gb-t3: var(--gtr-t3, #8a8d93);
+  --gb-t4: var(--gtr-t4, #55585e);
+  --gb-line: var(--gtr-line, #ffffff17);
+  --gb-line-2: var(--gtr-line-2, #ffffff2b);
+  --gb-red: var(--gtr-red, #e5231b);
+  --gb-red-hot: var(--gtr-red-hot, #ff3427);
+  --gb-red-dim: var(--gtr-red-dim, #e5231b24);
+  --gb-red-dim-solid: #2d1314;        /* red-dim over #0f1013, for opaque fills */
+  --gb-amber: var(--gtr-amber, #f5a623);
+  --gb-cut: var(--gtr-cut, 10px);     /* = --bts-cut */
+  --gb-cut-s: var(--gtr-cut-s, 8px);  /* chips, segments, small parts */
+  --gb-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --gb-focus: #ffffff;
+  --gb-font-display: var(--display, "Unbounded", "Golos Text", system-ui, sans-serif);
+  --gb-font-body: var(--body, "Golos Text", system-ui, sans-serif);
+  --gb-font-mono: var(--mono, "JetBrains Mono", ui-monospace, monospace);
+
+  /* glows (filter values, applied on the unclipped host) */
+  --gb-neon:
+    drop-shadow(0 0 1px rgb(255 52 39 / 0.9))
+    drop-shadow(0 0 8px rgb(255 52 39 / 0.55))
+    drop-shadow(0 6px 22px rgb(229 35 27 / 0.4));
+  --gb-neon-soft:
+    drop-shadow(0 0 1px rgb(255 52 39 / 0.6))
+    drop-shadow(0 0 10px rgb(255 52 39 / 0.3));
+  --gb-ic-neon:
+    drop-shadow(0 0 1px rgb(255 255 255 / 0.5))
+    drop-shadow(0 0 4px rgb(255 52 39 / 0.65));
+
+  /* background layers reused by states */
+  --gb-press: linear-gradient(180deg, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.12) 70%) padding-box;
+  --gb-shine: linear-gradient(180deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0) 52%) padding-box;
+  --gb-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M1.8 6.2 4.8 9.2 10.4 3.2' fill='none' stroke='%23ff3427' stroke-width='2'/%3E%3C/svg%3E");
+}
+
+/* ---------------------------------------------------------------------
+   1. Chamfered surface (shared by buttons, segment groups, fields, frames)
+   --------------------------------------------------------------------- */
+.b,
+.b-seg,
+.b-field,
+.b-frame {
+  --b-ctr: var(--gb-cut);             /* top-right cut    */
+  --b-cbl: var(--gb-cut);             /* bottom-left cut  */
+  --b-bg: rgb(255 255 255 / 0.035);
+  --b-line: var(--gb-line-2);
+  --b-hi: linear-gradient(#0000 0 0);   /* highlight / press shade layer */
+  --b-mark: linear-gradient(#0000 0 0); /* selection mark layer          */
+  --b-scan-c: #0000;                    /* loading scanline colour       */
+  position: relative;
+  isolation: isolate;
+}
+
+.b::before,
+.b-seg::before,
+.b-field::before,
+.b-frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 1px solid var(--b-line);
+  background:
+    /* loading scanline: thin red line with a short trail, sweeps L -> R */
+    linear-gradient(90deg, #0000 30%, color-mix(in srgb, var(--b-scan-c) 22%, #0000) calc(100% - 2px), var(--b-scan-c) calc(100% - 2px))
+      var(--b-scan) 0 / 36% 100% no-repeat padding-box,
+    var(--b-mark),
+    var(--b-hi),
+    /* 1px border along the two cut edges */
+    linear-gradient(45deg, #0000 calc(50% - 1px), var(--b-line) calc(50% - 1px) 50%, #0000 50%)
+      100% 0 / var(--b-ctr) var(--b-ctr) no-repeat border-box,
+    linear-gradient(225deg, #0000 calc(50% - 1px), var(--b-line) calc(50% - 1px) 50%, #0000 50%)
+      0 100% / var(--b-cbl) var(--b-cbl) no-repeat border-box,
+    padding-box var(--b-bg);
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--b-ctr)) 0,
+    100% var(--b-ctr),
+    100% 100%,
+    var(--b-cbl) 100%,
+    0 calc(100% - var(--b-cbl))
+  );
+  transition: background-color 0.18s var(--gb-ease);
+}
+
+/* Focus ring: 2px ring, 3px gap, follows the chamfer. */
+.b::after,
+.b-field::after {
+  --o: 5px;                                   /* gap 3 + ring 2 */
+  --w: 2px;
+  --rt: calc(var(--b-ctr) + var(--o) * 0.586);  /* outset cut = cut + o(2-√2) */
+  --rb: calc(var(--b-cbl) + var(--o) * 0.586);
+  --it: calc(var(--rt) + var(--w) * 0.414);     /* inset cut  = cut + w(√2-1) */
+  --ib: calc(var(--rb) + var(--w) * 0.414);
+  content: "";
+  position: absolute;
+  inset: calc(var(--o) * -1);
+  pointer-events: none;
+  background: var(--gb-focus);
+  clip-path: polygon(evenodd,
+    0 0, calc(100% - var(--rt)) 0, 100% var(--rt), 100% 100%, var(--rb) 100%, 0 calc(100% - var(--rb)), 0 0,
+    var(--w) var(--w),
+    var(--w) calc(100% - var(--ib)),
+    var(--ib) calc(100% - var(--w)),
+    calc(100% - var(--w)) calc(100% - var(--w)),
+    calc(100% - var(--w)) var(--it),
+    calc(100% - var(--it)) var(--w),
+    var(--w) var(--w));
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+/* ---------------------------------------------------------------------
+   2. Base button
+   --------------------------------------------------------------------- */
+.b {
+  /* size + icon */
+  --b-size: 44px;
+  --b-ic: 24px;
+  /* rest */
+  --b-fg: var(--gb-t1);
+  --b-glow: none;
+  /* hover (explicit values, never var(--b-bg): avoids cycles) */
+  --b-bg-h: rgb(255 255 255 / 0.08);
+  --b-line-h: rgb(255 255 255 / 0.46);
+  --b-fg-h: var(--gb-t1);
+  --b-glow-h: none;
+  /* pressed */
+  --b-bg-a: rgb(0 0 0 / 0.3);
+  /* focus */
+  --b-glow-f: none;
+  /* disabled */
+  --b-bg-d: rgb(255 255 255 / 0.02);
+  --b-line-d: var(--gb-line);
+  --b-fg-d: var(--gb-t4);
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: var(--b-size);
+  height: var(--b-size);
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--b-fg);
+  font: 700 14px/1 var(--gb-font-mono);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;              /* long-press = our tip, not the iOS menu */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  filter: var(--b-glow);
+  transition:
+    transform 0.14s var(--gb-ease),
+    filter 0.22s var(--gb-ease),
+    color 0.15s;
+}
+
+.b > .ic {
+  width: var(--b-ic);
+  height: var(--b-ic);
+  pointer-events: none;
+  transition: filter 0.2s var(--gb-ease), opacity 0.2s;
+}
+
+/* square icon button */
+.b-ic { width: var(--b-size); padding: 0; }
+.b-ic.wide { width: 100%; }                 /* stretch in a grid, icon stays centred */
+.b.lg  { --b-size: 56px; --b-ic: 28px; }
+.b.xl  { --b-size: 64px; --b-ic: 32px; --ic-sw: 1.75; }
+
+/* ---------------------------------------------------------------------
+   3. Variants
+   --------------------------------------------------------------------- */
+
+/* Ghost: the default look; explicit class for readability. */
+.b-ghost { --b-bg: rgb(255 255 255 / 0.035); --b-line: var(--gb-line-2); }
+
+/* Glass: ghost over photos / 3D (sheet photo, macro HUD, TV). */
+.b-glass {
+  --b-bg: rgb(10 11 13 / 0.6);
+  --b-line: rgb(255 255 255 / 0.18);
+  --b-bg-h: rgb(10 11 13 / 0.78);
+  --b-line-h: rgb(255 255 255 / 0.5);
+}
+.b-glass::before {
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(12px) saturate(1.3);
+}
+
+/* Primary: signature red, white icon, neon on hover/focus. */
+.b-primary,
+.b-fab {
+  --b-bg: var(--gb-red);
+  --b-line: #ff5145;
+  --b-hi: var(--gb-shine);
+  --b-fg: #fff;
+  --b-bg-h: var(--gb-red-hot);
+  --b-line-h: #ff8a80;
+  --b-fg-h: #fff;
+  --b-glow-h: var(--gb-neon);
+  --b-glow-f: var(--gb-neon);
+  --b-bg-a: #b8170f;
+  --b-bg-d: #2a1311;
+  --b-line-d: #45201c;
+  --b-fg-d: rgb(255 255 255 / 0.3);
+  --b-scan-c: #0000;
+  --ic-accent: currentColor;                /* icon is all white on red */
+}
+
+/* Danger: destructive staff actions (reset all, delete). */
+.b-danger {
+  --b-line: rgb(229 35 27 / 0.55);
+  --b-fg: var(--gb-red-hot);
+  --b-bg-h: var(--gb-red-dim);
+  --b-line-h: var(--gb-red-hot);
+  --b-fg-h: #ff6b61;
+  --ic-accent: currentColor;
+}
+
+/* Toggle: off = quiet ghost, on = red outline + red-dim fill + neon icon
+   + 2px red bar on the bottom edge (state is not colour-only). */
+.b-toggle { --b-fg: var(--gb-t2); }
+.b-toggle[aria-pressed="true"],
+.b-chip:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]),
+.b-seg > .b:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]),
+.b-step[aria-current="step"] {
+  --b-bg: var(--gb-red-dim);
+  --b-line: var(--gb-red-hot);
+  --b-fg: #fff;
+  --b-mark: linear-gradient(var(--gb-red-hot) 0 0) 100% 100% / calc(100% - var(--b-cbl)) 2px no-repeat padding-box;
+  --b-bg-h: rgb(229 35 27 / 0.28);
+  --b-line-h: #ff7268;
+  --b-fg-h: #fff;
+  --b-glow-h: var(--gb-neon-soft);
+  --b-bg-a: rgb(229 35 27 / 0.1);
+}
+.b-toggle[aria-pressed="true"] > .ic,
+.b-chip:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) > .ic,
+.b-seg > .b:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) > .ic,
+.b-step[aria-current="step"] > .ic,
+.b-tile[aria-checked="true"] > .ic {
+  filter: var(--gb-ic-neon);
+}
+/* icon swap for two-shape toggles (sound on/off, heart, play/pause) */
+.b-toggle > .ic-on,
+.b-toggle[aria-pressed="true"] > .ic-off { display: none; }
+.b-toggle[aria-pressed="true"] > .ic-on { display: block; }
+
+/* Icon + number (price, total, table no.): digits only, never words. */
+.b-ic-num { padding: 0 16px 0 13px; gap: 9px; }
+.b-ic-num.lg { padding: 0 20px 0 16px; gap: 11px; }
+.b-num {
+  font: 700 15px/1 var(--gb-font-display);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lg > .b-num { font-size: 17px; }
+.b-cur { margin-left: 2px; font-size: 0.82em; opacity: 0.78; }
+
+/* Count badge on a button corner (cart items, active filters).
+   Sits over the cut top-right corner, so it never covers the icon. */
+.b-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  background: var(--gb-red-hot);
+  color: #fff;
+  font: 700 11px/1 var(--gb-font-mono);
+  font-variant-numeric: tabular-nums;
+  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 5px 100%, 0 calc(100% - 5px));
+  pointer-events: none;
+}
+.b-primary > .b-badge,
+.b-fab > .b-badge { background: #fff; color: var(--gb-red); }
+.b-badge:empty,
+.b-badge[data-n="0"] { display: none; }
+.b.is-bump > .b-badge { animation: b-bump 0.5s var(--gb-ease); }
+@keyframes b-bump {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.45); }
+  100% { transform: scale(1); }
+}
+
+/* FAB: the main "roll" action. Bigger, red, breathing neon + chamfer ping. */
+.b-fab {
+  --b-size: 64px;
+  --b-ic: 32px;
+  --ic-sw: 1.75;
+  width: var(--b-size);
+  padding: 0;
+  animation: b-breathe 2.8s ease-in-out infinite;
+}
+.b-fab::after { --o: 6px; }
+.b-fab:not(:focus-visible, .is-focus)::after {
+  background: var(--gb-red-hot);
+  animation: b-ping 2.8s var(--gb-ease) infinite;
+}
+.b-fab:is(:hover, :active, :focus-visible, .is-hover, .is-active, .is-focus, :disabled) { animation: none; }
+@keyframes b-breathe {
+  0%, 100% {
+    filter: drop-shadow(0 0 0 rgb(255 52 39 / 0)) drop-shadow(0 8px 18px rgb(0 0 0 / 0.55));
+  }
+  50% {
+    filter: drop-shadow(0 0 7px rgb(255 52 39 / 0.7)) drop-shadow(0 8px 26px rgb(229 35 27 / 0.45));
+  }
+}
+@keyframes b-ping {
+  0%, 18% { opacity: 0; transform: scale(0.94); }
+  28% { opacity: 0.6; }
+  75%, 100% { opacity: 0; transform: scale(1.24); }
+}
+
+/* Chip: icon-only filter / category pill (now a chamfered tab). */
+.b-chip {
+  --b-ctr: var(--gb-cut-s);
+  --b-cbl: var(--gb-cut-s);
+  --b-ic: 22px;
+  --b-fg: var(--gb-t2);
+  --b-bg: rgb(255 255 255 / 0.03);
+  min-width: 52px;
+  padding: 0 13px;
+  gap: 7px;
+}
+.b-chip > .b-n {                              /* count: "13" */
+  min-width: 2ch;
+  font: 600 11px/1 var(--gb-font-mono);
+  color: var(--gb-t3);
+}
+.b-chip:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) > .b-n { color: #ff8a80; }
+.b-chip.is-empty { --b-fg: var(--gb-t4); }   /* 0 results: dim, still tappable */
+.b-chip.is-empty > .b-n { color: var(--gb-t4); }
+/* number-only chip (weight 1 · 2 · 3.5): same shape, digits in display font */
+.b-chip.num { font: 700 14px/1 var(--gb-font-display); min-width: 52px; }
+
+/* Segmented icon switcher: one chamfered group, items share the edge. */
+.b-seg {
+  --seg-cut: var(--gb-cut);
+  --b-ctr: var(--seg-cut);
+  --b-cbl: var(--seg-cut);
+  --b-bg: rgb(255 255 255 / 0.03);
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+}
+.b-seg.b-glass-group { --b-bg: rgb(10 11 13 / 0.6); --b-line: rgb(255 255 255 / 0.18); }
+.b-seg.b-glass-group::before {
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(12px) saturate(1.3);
+}
+.b-seg > .b {
+  --b-ctr: 0px;
+  --b-cbl: 0px;
+  --b-bg: #0000;
+  --b-line: #0000;
+  --b-fg: var(--gb-t3);
+  --b-bg-h: rgb(255 255 255 / 0.07);
+  --b-line-h: #0000;
+  --b-fg-h: #fff;
+  width: var(--b-size);
+  padding: 0;
+}
+.b-seg > .b:first-child { --b-cbl: var(--seg-cut); }
+.b-seg > .b:last-child { --b-ctr: var(--seg-cut); }
+.b-seg > .b + .b {                           /* short divider between items */
+  background: linear-gradient(var(--gb-line-2) 0 0) 0 50% / 1px 40% no-repeat;
+}
+.b-seg > .b:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]),
+.b-seg > .b:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) + .b { background: none; }
+/* stepper: [−] 2 [+] */
+.b-seg > output,
+.b-seg > .b-val {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  color: #fff;
+  font: 700 15px/1 var(--gb-font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Builder step tabs: icon per step, rail behind shows progress. */
+.b-steps {
+  --done: 0%;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+.b-steps::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 22px;
+  right: 22px;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: linear-gradient(90deg, var(--gb-red-hot) var(--done), var(--gb-line-2) var(--done));
+}
+.b-step {
+  --b-bg: var(--gb-card);                   /* opaque: hides the rail */
+  --b-fg: var(--gb-t3);
+  --b-ic: 22px;
+}
+.b-step[aria-current="step"] {
+  --b-bg: var(--gb-red-dim-solid);
+  --b-glow: var(--gb-neon-soft);
+  --b-glow-f: var(--gb-neon-soft);
+}
+.b-step.is-done {
+  --b-fg: #fff;
+  --b-line: rgb(255 255 255 / 0.32);
+  --b-mark: var(--gb-check) calc(100% - 3px) calc(100% - 3px) / 11px 11px no-repeat padding-box;
+}
+.b-step.is-skip {
+  --b-fg: var(--gb-t4);
+  --b-line: var(--gb-line);
+  --b-mark: linear-gradient(135deg, #0000 calc(50% - 0.75px), var(--gb-t4) calc(50% - 0.75px) calc(50% + 0.75px), #0000 calc(50% + 0.75px))
+    50% 50% / 26px 26px no-repeat padding-box;
+}
+
+/* Option tile (builder steps): big icon + price. Single choice. */
+.b-tile {
+  --b-ic: 36px;
+  --ic-sw: 1.75;
+  --b-bg: rgb(255 255 255 / 0.03);
+  --b-line: var(--gb-line-2);
+  --b-fg: var(--gb-t2);
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  min-height: 96px;
+  padding: 14px 8px 12px;
+}
+.b-tile > .b-num {
+  font: 600 12px/1 var(--gb-font-mono);
+  color: var(--gb-t3);
+}
+.b-tile > .b-num .ic { width: 14px; height: 14px; vertical-align: -3px; }
+.b-tile[aria-checked="true"] {
+  --b-bg: var(--gb-red-dim);
+  --b-line: var(--gb-red-hot);
+  --b-fg: #fff;
+  --b-mark: var(--gb-check) 8px 8px / 12px 12px no-repeat padding-box;
+  --b-bg-h: rgb(229 35 27 / 0.28);
+  --b-line-h: #ff7268;
+  --b-fg-h: #fff;
+}
+.b-tile[aria-checked="true"] > .b-num { color: #ff8a80; }
+/* multi-select tiles (toppings) use aria-pressed + the bottom bar */
+.b-tile.b-toggle[aria-pressed="true"] > .b-num { color: #ff8a80; }
+
+/* Switch (staff: in stock). role="switch" aria-checked. */
+.b-switch {
+  --b-fg: var(--gb-t3);
+  width: 56px;
+  padding: 0;
+  --b-ctr: 6px;
+  --b-cbl: 6px;
+  --knob: 4px;
+  --b-mark: linear-gradient(var(--gb-t3) 0 0) var(--knob) 50% / 18px 18px no-repeat padding-box;
+}
+.b-switch::before { inset: 8px 0; }
+.b-switch[aria-checked="true"] {
+  --b-bg: var(--gb-red);
+  --b-line: #ff5145;
+  --b-bg-h: var(--gb-red-hot);
+  --b-line-h: #ff8a80;
+  --knob: calc(100% - 4px);
+  --b-mark: linear-gradient(#fff 0 0) var(--knob) 50% / 18px 18px no-repeat padding-box;
+}
+
+/* Field with leading icon (table number, staff search, price). */
+.b-field {
+  --b-bg: rgb(255 255 255 / 0.03);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  color: var(--gb-t1);
+}
+.b-field > .ic { width: 22px; height: 22px; flex: none; color: var(--gb-t3); }
+.b-field > input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: #fff;
+  font: 700 17px/1 var(--gb-font-display);
+  font-variant-numeric: tabular-nums;
+}
+.b-field > input::placeholder { color: var(--gb-t4); }
+.b-field.is-text > input { font: 500 15px/1 var(--gb-font-body); }   /* search, names */
+.b-field:focus-within,
+.b-field.is-focus { --b-line: var(--gb-red-hot); }
+.b-field:focus-within > .ic,
+.b-field.is-focus > .ic { color: #fff; }
+.b-field:has(input:focus-visible)::after,
+.b-field.is-focus::after { opacity: 1; }
+.b-field.is-error { --b-line: var(--gb-red-hot); animation: b-shake 0.36s; }
+.b-field > .b-unit { font: 600 13px/1 var(--gb-font-mono); color: var(--gb-t3); }
+@keyframes b-shake {
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+
+/* Chamfered surface for cards / panels / bars (no interaction). */
+.b-frame { --b-bg: var(--gb-card); --b-line: var(--gb-line); }
+
+/* Range: angular bar thumb, red fill to --v (set inline: style="--v:40%"). */
+.b-range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+.b-range::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(90deg, var(--gb-red-hot) var(--v, 50%), rgb(255 255 255 / 0.16) var(--v, 50%));
+}
+.b-range::-moz-range-track { height: 4px; background: rgb(255 255 255 / 0.16); }
+.b-range::-moz-range-progress { height: 4px; background: var(--gb-red-hot); }
+.b-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 26px;
+  margin-top: -11px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4), 0 0 12px rgb(255 52 39 / 0.75);
+}
+.b-range::-moz-range-thumb {
+  width: 10px;
+  height: 26px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: 0 0 12px rgb(255 52 39 / 0.75);
+}
+.b-range:focus-visible { outline: 2px solid var(--gb-focus); outline-offset: 2px; }
+
+/* Long-press / hover tip: the localized title, shown on touch after 450 ms. */
+.b-tip {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 50%;
+  z-index: 5;
+  padding: 8px 11px 7px;
+  background: var(--gb-raised);
+  color: #fff;
+  font: 600 12px/1.1 var(--gb-font-body);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: inset 0 2px 0 var(--gb-red-hot);
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+  transform: translate(-50%, 4px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s, transform 0.15s var(--gb-ease);
+}
+.b.is-tip > .b-tip { opacity: 1; transform: translate(-50%, 0); }
+/* near a screen edge the script adds .is-start / .is-end so the tip stays on screen */
+.b-tip.is-start { left: 0; transform: translate(0, 4px); }
+.b-tip.is-end { left: auto; right: 0; transform: translate(0, 4px); }
+.b.is-tip > .b-tip:is(.is-start, .is-end) { transform: none; }
+
+/* The app's single long-press tip (ui.js): fixed to the viewport, placed by
+   script above the pressed control (below it when there is no room), its
+   left edge clamped so the whole bubble stays 8px inside the screen. */
+.b-tip.is-fixed {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: auto;
+  right: auto;
+  z-index: 2147483000;
+  max-width: calc(100vw - 16px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transform: translateY(4px);
+}
+.b-tip.is-fixed.is-below { box-shadow: inset 0 -2px 0 var(--gb-red-hot); transform: translateY(-4px); }
+.b-tip.is-fixed.on { opacity: 1; transform: none; }
+
+/* ---------------------------------------------------------------------
+   4. Interaction states (generic: variants only swap tokens)
+   Doubled .b.b raises specificity above every variant / ARIA rule, so a
+   pressed toggle or a selected segment still reacts to hover and press.
+   --------------------------------------------------------------------- */
+@media (hover: hover) {
+  .b.b:hover:not(:disabled, [aria-disabled="true"]) {
+    --b-bg: var(--b-bg-h);
+    --b-line: var(--b-line-h);
+    --b-fg: var(--b-fg-h);
+    --b-glow: var(--b-glow-h);
+  }
+}
+.b.b.is-hover {
+  --b-bg: var(--b-bg-h);
+  --b-line: var(--b-line-h);
+  --b-fg: var(--b-fg-h);
+  --b-glow: var(--b-glow-h);
+}
+
+.b.b:active:not(:disabled, [aria-disabled="true"]),
+.b.b.is-active {
+  --b-bg: var(--b-bg-a);
+  --b-hi: var(--gb-press);                  /* pressed-in: shade from the top edge */
+  --b-glow: none;
+  transform: translateY(1px) scale(0.965);
+  transition-duration: 0.06s;
+}
+
+.b.b:focus-visible,
+.b.b.is-focus { --b-glow: var(--b-glow-f); }
+.b:focus-visible::after,
+.b.is-focus::after { opacity: 1; }
+
+/* ---------------------------------------------------------------------
+   5. Unavailable + busy (last: they win over every variant)
+   --------------------------------------------------------------------- */
+.b.b:disabled,
+.b.b[aria-disabled="true"] {
+  --b-bg: var(--b-bg-d);
+  --b-line: var(--b-line-d);
+  --b-fg: var(--b-fg-d);
+  --b-hi: linear-gradient(#0000 0 0);
+  --b-mark: linear-gradient(#0000 0 0);
+  --b-glow: none;
+  --ic-accent: currentColor;
+  cursor: not-allowed;
+}
+.b.b:disabled > .ic,
+.b.b[aria-disabled="true"] > .ic { filter: none; }
+
+.b[aria-busy="true"] {
+  --b-scan-c: var(--gb-red-hot);
+  cursor: progress;
+}
+.b.b-primary[aria-busy="true"],
+.b.b-fab[aria-busy="true"] {
+  --b-scan-c: #fff;
+  --b-bg: #9c1a13;
+  --b-glow: none;
+}
+.b[aria-busy="true"]::before { animation: b-scan 1.15s linear infinite; }
+.b[aria-busy="true"] > :is(.ic, .b-num) { opacity: 0.45; }
+@keyframes b-scan {
+  from { --b-scan: -45%; }
+  to { --b-scan: 145%; }
+}
+
+/* ---------------------------------------------------------------------
+   6. Motion + forced colours
+   --------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .b,
+  .b > .ic { transition: none; }
+  .b-fab,
+  .b-fab::after { animation: none; }
+  .b-fab { filter: drop-shadow(0 0 6px rgb(255 52 39 / 0.55)); }
+  .b:active:not(:disabled),
+  .b.is-active { transform: none; }
+  .b[aria-busy="true"]::before { animation-duration: 3s; }
+}
+
+@media (forced-colors: active) {
+  .b,
+  .b-field { border: 1px solid ButtonText; }
+  .b:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], [aria-current="step"]) {
+    background: Highlight;
+    color: HighlightText;
+  }
+  .b:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
+  .b::after { display: none; }
+}

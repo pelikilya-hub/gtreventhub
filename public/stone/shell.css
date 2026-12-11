@@ -1,0 +1,55 @@
+/* Оболочка: фокус, скринридеры, заглушки ленивых миниатюр, офлайн-значок */
+
+/* видимое кольцо фокуса — только при работе с клавиатуры.
+   Кнопки и поля GTR (.b, .b-field, .b-range) рисуют своё срезанное кольцо (buttons.css) — прямоугольное сюда не добавляем. */
+:where(button, a, input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [role="button"]):not(.b, .b-range, .b-field > input):focus-visible {
+  outline: 2px solid var(--lime); outline-offset: 3px;
+  box-shadow: 0 0 0 6px rgba(255,52,39,0.16), 0 0 22px rgba(255,52,39,0.35);
+}
+input[type=range]:not(.b-range):focus-visible { outline: 2px solid var(--lime); outline-offset: 7px; border-radius: 8px; }
+.card:focus-visible, .opt:focus-visible, .srow .tg:focus-visible { outline-offset: 2px; }
+.pill:focus-visible, .btn:focus-visible, .chip:focus-visible, .cat:focus-visible, .stp:focus-visible { outline-offset: 3px; }
+/* контейнер слоя получает фокус программно — без рамки */
+[tabindex="-1"]:focus { outline: none; }
+
+.sh-sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* «к меню»: срезанная красная кнопка-значок, выезжает сверху при первом Tab */
+.sh-skip.b { position: fixed; left: 12px; top: calc(10px + env(safe-area-inset-top, 0px)); z-index: 300; translate: 0 -200%; transition: translate .2s var(--gtr-ease); }
+.sh-skip.b:focus, .sh-skip.b:focus-visible { translate: 0 0; }
+
+/* ленивая миниатюра: неоновое «дыхание» + блик, пока шишка рисуется */
+canvas.lz {
+  border-radius: 50%;
+  background:
+    linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.07) 50%, transparent 62%) 0 0 / 260% 100% no-repeat,
+    radial-gradient(closest-side, rgba(255,52,39,0.13), rgba(229,35,27,0.042) 55%, transparent 74%);
+  animation: lzSheen 1.5s ease-in-out infinite, lzBreath 1.5s ease-in-out infinite;
+}
+@keyframes lzSheen { from { background-position: 130% 0, 0 0; } to { background-position: -30% 0, 0 0; } }
+@keyframes lzBreath { 50% { opacity: 0.55; } }
+canvas.lz-in { animation: lzIn .45s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes lzIn { from { opacity: 0; transform: scale(0.94); filter: blur(6px); } }
+
+/* офлайн-значок: срезанная янтарная плашка слева внизу (справа — кнопка «Скрутить») — статус, не кнопка */
+.sh-net { position: fixed; left: 12px; bottom: calc(18px + var(--safe-b)); z-index: 45; display: inline-flex; align-items: center; gap: 8px; height: 36px; box-sizing: border-box; padding: 0 13px 0 10px;
+  background: linear-gradient(225deg, #0000 calc(50% - 1px), rgba(245,166,35,0.55) calc(50% - 1px) 50%, #0000 50%) 0 100% / 8px 8px no-repeat,
+    linear-gradient(45deg, #0000 calc(50% - 1px), rgba(245,166,35,0.55) calc(50% - 1px) 50%, #0000 50%) 100% 0 / 8px 8px no-repeat, rgba(20, 12, 4, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(245,166,35,0.55); clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #ffd28a;
+  font: 700 10px/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap;
+  opacity: 0; transform: translateY(14px); pointer-events: none; transition: opacity .3s, transform .3s; }
+.sh-net.on { opacity: 1; transform: none; }
+.sh-net .ic { width: 18px; height: 18px; color: var(--gtr-amber); --ic-accent: var(--gtr-amber); }
+.sh-net small { font: inherit; color: rgba(255, 210, 138, 0.6); }
+body.lock .sh-net { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  canvas.lz { animation: none; }
+  canvas.lz-in { animation: none; }
+  .sh-skip.b { transition: none; }
+}
+.s2 canvas.hero-bud.lz-in { animation: lzIn .7s cubic-bezier(.2, .8, .2, 1) both, budspin 14s ease-in-out .7s infinite; }
+@media (prefers-reduced-motion: reduce) { .s2 canvas.hero-bud.lz-in { animation: none; } }
+
+/* контраст AA: мелкий белый текст на неоново-розовом давал 3.2:1 — ставим тёмные чернила, как у лаймовых кнопок (≈6:1) */
+.btn.pink, .fab, .pill .n { color: #ffffff; }

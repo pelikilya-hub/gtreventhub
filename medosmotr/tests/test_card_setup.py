@@ -501,6 +501,32 @@ def test_card_folder_without_pip_still_builds(tmp_path: Path) -> None:
     assert (folder / "medosmotr.tar.gz").exists()
 
 
+def test_screen_waits_for_devices_and_restarts_when_card_reappears() -> None:
+    """Экран стартует после опознания устройств, а запоздавшая видеокарта его перезапускает.
+
+    На модели приставки экран оставался чёрным: сообщение «появилась видеокарта» приходило уже
+    работающему композитору, он второй раз просил её у службы сеансов, и та отзывала выданную.
+    """
+    device = ROOT / "deploy" / "device"
+    unit = (device / "medosmotr-kiosk.service").read_text(encoding="utf-8").splitlines()
+    settle = unit.index("ExecStartPre=+-/usr/bin/udevadm settle --timeout=60")
+    assert settle < unit.index("ExecStart=/usr/bin/cage -s -- /opt/medosmotr/kiosk-browser http://127.0.0.1:8090/")
+
+    lines = (device / "medosmotr-kiosk.rules").read_text(encoding="utf-8").splitlines()
+    rules = " ".join(line.rstrip("\\").strip() for line in lines if not line.startswith("#")).split(", ")
+    # Только сама видеокарта: у разъёмов (card0-HDMI-A-1) другой DEVTYPE, у renderD128 — другое имя.
+    assert rules == [
+        'ACTION=="add"',
+        'SUBSYSTEM=="drm"',
+        'KERNEL=="card[0-9]*"',
+        'ENV{DEVTYPE}=="drm_minor"',
+        'RUN+="/usr/bin/systemctl --no-block try-restart medosmotr-kiosk.service"',
+    ]
+    install = (device / "install.sh").read_text(encoding="utf-8")
+    assert 'install -m 0644 "$HERE/medosmotr-kiosk.rules" /etc/udev/rules.d/99-medosmotr-kiosk.rules' in install
+    assert "udevadm control --reload" in install
+
+
 def test_screen_service_browser_is_installed_and_falls_back(tmp_path: Path) -> None:
     """Служба экрана запускает /opt/medosmotr/kiosk-browser; его и запасное окно ставит install.sh.
 

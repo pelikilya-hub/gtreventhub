@@ -91,6 +91,9 @@ fi
 echo "== Службы"
 install -m 0644 "$HERE/medosmotr-device.service" /etc/systemd/system/medosmotr-device.service
 install -m 0644 "$HERE/medosmotr-kiosk.service" /etc/systemd/system/medosmotr-kiosk.service
+# Правило перезапускает экран, если видеокарта «появилась» уже после его запуска.
+install -m 0644 "$HERE/medosmotr-kiosk.rules" /etc/udev/rules.d/99-medosmotr-kiosk.rules
+udevadm control --reload || true
 install -m 0755 "$HERE/medosmotr-maint" /usr/local/sbin/medosmotr-maint
 install -m 0644 "$HERE/medosmotr-maint.path" /etc/systemd/system/medosmotr-maint.path
 install -m 0644 "$HERE/medosmotr-maint.service" /etc/systemd/system/medosmotr-maint.service

@@ -2306,6 +2306,7 @@ def sheet_boxsim() -> None:
     r = json.loads(BOXSIM.read_text(encoding="utf-8"))
     box, ins, boot, facts = r["meta"]["box"], r["install"], r["cold_boot"], r["facts"]
     exams, kill, reboot, bench = r["exams"], r["kill"], r["reboot"], r.get("benchmark") or {}
+    readd = r["card_readd"]
     day = ".".join(reversed(r["meta"]["date"][:10].split("-")))
 
     def short(dtb: str) -> str:
@@ -2355,16 +2356,20 @@ def sheet_boxsim() -> None:
     )
     software = exams["software_s"]["median"]
     results = [
-        ("От включения до QR-кода", f"{ru(boot['qr_s'])} с", "встроенная память, карта вынута"),
         (
-            "Из них — до службы терминала",
-            f"{ru(boot['guest'].get('medosmotr-device.service', 0))} с",
-            "от запуска ядра, по отметке systemd",
+            "От включения до QR-кода на экране",
+            f"{ru(boot['screen_s'])} с",
+            "встроенная память, карта вынута; по снимкам экрана раз в 3 с",
+        ),
+        (
+            "Из них — до ссылки от сервера",
+            f"{ru(boot['qr_s'])} с",
+            f"служба терминала запущена на {ru(boot['guest'].get('medosmotr-device.service', 0))} с от старта ядра",
         ),
         (
             f"После {reboot.get('off_hours', 0)} часов простоя",
-            f"{ru(reboot['qr_s'])} с",
-            "до QR-кода; часы отстали и выставлены по серверу",
+            f"{ru(reboot['screen_s'])} с",
+            "до QR-кода на экране; часы отстали и выставлены по серверу",
         ),
         (
             "Осмотры на эмуляторах приборов",
@@ -2375,6 +2380,11 @@ def sheet_boxsim() -> None:
             "Гибель программы терминала",
             f"{ru(max(kill['to_qr_s']))} с",
             f"до QR-кода, худший из {len(kill['to_qr_s'])} раз",
+        ),
+        (
+            "Видеокарта «появилась» при работающем экране",
+            f"{ru(readd['to_qr_s'])} с",
+            "экран перезапустился сам, QR-код снова виден",
         ),
         (
             "Память",

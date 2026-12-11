@@ -98,8 +98,13 @@ def _make_handler(screen: Screen) -> type[BaseHTTPRequestHandler]:
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                # Браузер закрыл соединение, не дождавшись ответа: экран перезапускают. Это не
+                # ошибка программы, и страницы текста о ней в журнале не нужно.
+                self.close_connection = True
 
         def do_GET(self) -> None:  # noqa: N802 — имя задаёт http.server
             url = urlparse(self.path)

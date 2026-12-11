@@ -842,6 +842,9 @@ async def cold_boot(args: argparse.Namespace, stand: rel.Stand, vm: Vm, shots: P
     """Включение без карты: когда открылся вход, когда на экране появился QR-код."""
     before = device_row(stand)["pair_hash"]
     vm.start()
+    # За экраном стенд следит с самого включения: «сервер выдал ссылку» ещё не значит, что человек
+    # видит QR-код, — браузеру нужно время нарисовать страницу, а экран мог и остаться тёмным.
+    screen = ScreenWatch(vm, shots / f"{name}.png")
     result: dict[str, Any] = {"dtb": vm.fdt}
     # Момент, когда QR-код готов, берётся из базы сервера: когда он выдал терминалу новую ссылку.
     result["qr_s"] = round(await wait_pairing(stand, vm, before, args.boot_timeout), 1)
@@ -856,16 +859,104 @@ async def cold_boot(args: argparse.Namespace, stand: rel.Stand, vm: Vm, shots: P
     result["clock"] = clock_state(vm)
     await asyncio.sleep(max(0.0, first_report + 40 - time.monotonic()))
     result["clock_seen_by_server_s"] = device_row(stand)["conditions"].get("clock_skew_s")
-    # Экран: браузер должен успеть нарисовать страницу — ждём, пока на снимке появится белый квадрат QR-кода.
-    result["screen_s"] = None
-    for _ in range(60):
-        white = vm.screenshot(shots / f"{name}.png")
-        if white is not None and white > 0.03:
-            result["screen_s"] = round(vm.uptime(), 1)
-            break
-        await asyncio.sleep(5)
+    result["screen_s"] = await screen.result(300)
     result["screenshot"] = f"{name}.png"
+    if result["screen_s"] is None:
+        raise SimError("QR-код готов, но экран приставки остался тёмным. Журнал экрана:\n" + kiosk_journal(vm))
     return result
+
+
+# Доля белых точек на снимке экрана. Чёрный экран — 0, консоль с текстом — до 0,04,
+# страница с QR-кодом — около 0,16.
+QR_WHITE = 0.08
+
+
+class ScreenWatch:
+    """Снимает экран приставки раз в три секунды, пока на нём не появится страница с QR-кодом.
+
+    Работает отдельным потоком с момента включения: вход по ssh под эмуляцией занимает десятки
+    секунд, и снимок, сделанный после него, показал бы только, что QR-код «уже есть».
+    """
+
+    def __init__(self, vm: Vm, shot: Path) -> None:
+        self.vm, self.shot = vm, shot
+        self.seen_s: float | None = None
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def _run(self) -> None:
+        while not self.stop.is_set() and self.vm.proc is not None and self.vm.proc.poll() is None:
+            try:
+                white = self.vm.screenshot(self.shot)
+            except (OSError, SimError, subprocess.SubprocessError):
+                return
+            if white is not None and white > QR_WHITE:
+                self.seen_s = round(self.vm.uptime(), 1)
+                return
+            self.stop.wait(3)
+
+    async def result(self, timeout: float) -> float | None:
+        """Секунды от включения до QR-кода на экране; None — за timeout секунд он не появился."""
+        deadline = time.monotonic() + timeout
+        while self.thread.is_alive() and time.monotonic() < deadline:
+            await asyncio.sleep(1)
+        self.stop.set()
+        self.thread.join(40)
+        return self.seen_s
+
+
+async def wait_screen(vm: Vm, shot: Path, timeout: float) -> float | None:
+    """Ждёт светлую страницу с QR-кодом на снимке экрана. Возвращает время от включения или None."""
+    deadline = time.monotonic() + timeout
+    while True:
+        white = vm.screenshot(shot)
+        if white is not None and white > QR_WHITE:
+            return round(vm.uptime(), 1)
+        if time.monotonic() > deadline:
+            return None
+        await asyncio.sleep(5)
+
+
+def kiosk_journal(vm: Vm) -> str:
+    """Что systemd писал о службе экрана и что писали сами композитор и браузер.
+
+    Это два разных запроса: сеанс экрана система ведёт отдельно от службы, и строки композитора
+    по имени службы не находятся.
+    """
+    return vm.ssh(
+        "journalctl -b -u medosmotr-kiosk.service --no-pager -o cat -n 15; "
+        "journalctl -b -t cage --no-pager -o cat -n 40",
+        check=False,
+    ).strip()
+
+
+async def phase_card_readd(vm: Vm, shots: Path) -> dict[str, Any]:
+    """Видеокарта «появилась» при уже работающем экране: экран должен перезапуститься и показать QR-код.
+
+    Так воспроизводится чёрный экран, найденный на этой модели: система опознала видеокарту позже
+    запуска экрана, композитор второй раз попросил её у службы сеансов, и та отозвала уже выданную.
+    Здесь то же сообщение посылается нарочно; экран перезапускает правило medosmotr-kiosk.rules.
+    """
+    pid = "systemctl show medosmotr-kiosk.service -p ExecMainPID --value"
+    before = vm.ssh(pid).strip()
+    began = time.monotonic()
+    vm.ssh("udevadm trigger --action=add --subsystem-match=drm --sysname-match='card[0-9]'")
+    while True:
+        after = vm.ssh(pid, check=False).strip()
+        if after not in ("", "0", before):
+            break
+        if time.monotonic() - began > 120:
+            raise SimError("видеокарта «появилась» заново, а экран за 120 с не перезапустился:\n" + kiosk_journal(vm))
+        await asyncio.sleep(2)
+    restarted = round(time.monotonic() - began, 1)
+    if await wait_screen(vm, shots / "screen-after-card-readd.png", 300) is None:
+        raise SimError("после перезапуска экрана QR-код на нём не появился:\n" + kiosk_journal(vm))
+    return {
+        "restart_s": restarted,
+        "to_qr_s": round(time.monotonic() - began, 1),
+        "screenshot": "screen-after-card-readd.png",
+    }
 
 
 def device_row(stand: rel.Stand) -> dict[str, Any]:
@@ -1075,7 +1166,8 @@ def write_summary(report: dict[str, Any]) -> str:
         )
     if boot:
         lines.append(
-            f"Холодный запуск без карты: QR-код готов через {boot['qr_s']} с после включения "
+            f"Холодный запуск без карты: QR-код готов через {boot['qr_s']} с после включения, "
+            f"виден на экране через {boot['screen_s']} с "
             f"(служба терминала — на {boot['guest'].get('medosmotr-device.service')} с от запуска ядра)."
         )
     if report.get("exams"):
@@ -1086,6 +1178,11 @@ def write_summary(report: dict[str, Any]) -> str:
         )
     if report.get("kill"):
         lines.append(f"Гибель программы: QR-код снова на экране через {report['kill']['to_qr_s']} с.")
+    if report.get("card_readd"):
+        lines.append(
+            "Видеокарта «появилась» заново при работающем экране: экран перезапустился, QR-код снова виден "
+            f"через {report['card_readd']['to_qr_s']} с."
+        )
     if report.get("reboot"):
         lines.append(
             f"Включение после {report['reboot'].get('off_hours', 0)} ч простоя: QR-код готов через "
@@ -1152,7 +1249,10 @@ async def run(args: argparse.Namespace, work: Path, report: dict[str, Any]) -> N
             vm.wait(300)
             vm = Vm(work, None, emmc, args.ssh_port, nic=True, name="emmc1")
         report["cold_boot"] = await cold_boot(args, stand, vm, shots, "screen-after-boot")
-        log(f"  QR-код готов через {report['cold_boot']['qr_s']} с")
+        log(
+            f"  QR-код готов через {report['cold_boot']['qr_s']} с, "
+            f"на экране виден через {report['cold_boot']['screen_s']} с"
+        )
         report["password_login_refused"] = vm.password_login_refused()
         report["facts"] = guest_facts(vm)
 
@@ -1164,6 +1264,9 @@ async def run(args: argparse.Namespace, work: Path, report: dict[str, Any]) -> N
 
         log("Гибель программы терминала")
         report["kill"] = await phase_kill(stand, vm, 3)
+
+        log("Видеокарта «появилась» заново при работающем экране")
+        report["card_readd"] = await phase_card_readd(vm, shots)
 
         log(f"Выключение на ночь: запись о времени на диске состарена на {OFF_HOURS} ч, включение заново")
         vm.kill_tunnel()

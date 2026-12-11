@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import shutil
+import socket
+import struct
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -311,6 +313,26 @@ async def test_spool_resends_after_connection_loss(server, ahttp, tmp_path):  # 
     assert len(online.pending()) == 1
     assert await online.flush() is True and online.pending() == []
     await alive.close()
+
+
+def test_kiosk_page_survives_browser_closing_mid_request(capsys):  # noqa: ANN001
+    """Браузер экрана перезапустили, пока он ждал ответа: в журнале нет страницы текста об ошибке."""
+    screen = Screen("T-1")
+    kiosk = KioskServer(screen, "127.0.0.1", 0)
+    kiosk.start()
+    try:
+        version = screen.snapshot()["version"]
+        with socket.create_connection(("127.0.0.1", kiosk.port)) as browser:
+            browser.sendall(f"GET /state?v={version}&wait=0.5 HTTP/1.1\r\nHost: kiosk\r\n\r\n".encode())
+            time.sleep(0.1)
+            # Закрытие со сбросом: так выглядит для сервера убитый браузер.
+            browser.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        time.sleep(1.0)  # ответ на прерванный запрос сервер пишет через полсекунды — уже в никуда
+        answer = httpx.get(f"http://127.0.0.1:{kiosk.port}/state", timeout=5)
+        assert answer.status_code == 200 and answer.json()["serial"] == "T-1"
+    finally:
+        kiosk.stop()
+    assert "Traceback" not in capsys.readouterr().err
 
 
 async def test_kiosk_page_serves_state(server, tmp_path):  # noqa: ANN001

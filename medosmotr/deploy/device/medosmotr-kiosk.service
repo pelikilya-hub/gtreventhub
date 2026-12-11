@@ -1,8 +1,11 @@
 # Экран терминала: браузер во весь экран без рабочего стола (композитор cage).
 # Кладётся в /etc/systemd/system/medosmotr-kiosk.service
 #
-# НА РЕАЛЬНОМ ЖЕЛЕЗЕ НЕ ПРОВЕРЯЛОСЬ: на конкретной плате может понадобиться другой
-# браузер (chromium --kiosk вместо cog) или настройка видеодрайвера.
+# Браузер выбирает /opt/medosmotr/kiosk-browser: cog, а где его нет (Ubuntu 24.04) —
+# запасное окно на WebKitGTK.
+#
+# НА РЕАЛЬНОМ ЖЕЛЕЗЕ НЕ ПРОВЕРЯЛОСЬ: на конкретной плате может понадобиться настройка
+# видеодрайвера.
 [Unit]
 Description=Терминал медосмотров — экран
 After=systemd-user-sessions.service medosmotr-device.service
@@ -24,7 +27,7 @@ UtmpIdentifier=tty1
 UtmpMode=user
 Environment=XDG_SESSION_TYPE=wayland
 # -s разрешает переключение консолей (Ctrl+Alt+F2) — для обслуживания.
-ExecStart=/usr/bin/cage -s -- /usr/bin/cog http://127.0.0.1:8090/
+ExecStart=/usr/bin/cage -s -- /opt/medosmotr/kiosk-browser http://127.0.0.1:8090/
 Restart=always
 RestartSec=2
 

@@ -203,18 +203,33 @@ medosmotr-server serve --host 127.0.0.1 --port 8000 --workers 2
 
 ## Терминал
 
-Порядок сборки и подключения приборов — в [hardware.md](hardware.md). Коротко:
+Терминал — приставка X96 Max+ (Amlogic S905X3, 4/32 ГБ). Система и программа ставятся
+на неё одной картой памяти: карта сама подбирает файл описания платы, ставит программу,
+вписывает адрес сервера и ключ терминала, закрывает вход с паролем по умолчанию, переносит
+систему во встроенную память на место Android и выключает приставку. Порядок — в
+[hardware.md](hardware.md), раздел «Установка с одной карты»; сценарии —
+`deploy/device/card`.
 
 ```bash
-sudo deploy/device/install.sh                 # пакеты, пользователь, службы, заготовка настроек
-sudoedit /etc/medosmotr/device.toml           # адрес сервера, номер и ключ терминала, приборы
+# на компьютере, один раз: карта-установщик из образа Armbian и файла настроек
+sudo deploy/device/card/make-card.sh --image Armbian_….img.gz --conf card.conf --out medosmotr-card.img
+
+# на терминале после установки
+sudoedit /etc/medosmotr/device.toml           # приборы; сервер и ключ уже вписала карта
 sudo -u medosmotr medosmotr-device check      # приборы, условия, часы, контрольная сумма
-sudo systemctl start medosmotr-device medosmotr-kiosk
+sudo systemctl restart medosmotr-device medosmotr-kiosk
 journalctl -u medosmotr-device -f
+cat /var/log/medosmotr-card-setup.log         # журнал установки с карты
 ```
 
-Образец настроек с пояснениями — `deploy/device/device.example.toml`. Сценарий установки
-и службы на настоящей плате не запускались.
+Без карты-установщика то же самое делает `sudo deploy/device/install.sh` на уже
+запущенной системе: пакеты, пользователь, службы, заготовка настроек. Образец настроек с
+пояснениями — `deploy/device/device.example.toml`.
+
+Установка с карты проверяется на симуляторе платы (`tools/boxsim`): виртуальная машина с
+показателями приставки, настоящие `systemd`, пакеты Ubuntu для ARM и сценарии установки.
+На настоящей приставке сценарии и службы не запускались; что именно симулятор заменяет —
+в [tools/boxsim/README.md](../tools/boxsim/README.md).
 
 Терминалу нужен только исходящий доступ к серверу по HTTPS и точное время (служба
 синхронизации времени ставится сценарием установки). Если часы терминала расходятся с

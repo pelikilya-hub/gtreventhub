@@ -28,9 +28,19 @@ apt-get install -y --no-install-recommends \
     python3 python3-venv ffmpeg v4l-utils \
     bluez i2c-tools gpiod \
     systemd-timesyncd
-# Экран: композитор cage и лёгкий браузер cog. Не найдутся — терминал будет работать
-# без экрана, страницу http://127.0.0.1:8090 можно открыть любым браузером.
-apt-get install -y --no-install-recommends cage cog || echo "!! cage/cog не установлены — экран настройте вручную"
+# Экран: композитор cage и браузер во весь экран. Браузер — cog; в Ubuntu 24.04 такого
+# пакета нет, тогда ставится WebKitGTK, а окно открывает наш kiosk-view.py. Не найдётся
+# ни то ни другое — терминал будет работать без экрана: страницу http://127.0.0.1:8090
+# можно открыть любым браузером.
+KIOSK=no
+if apt-get install -y --no-install-recommends cage; then
+    if apt-get install -y --no-install-recommends cog; then
+        KIOSK=cog
+    elif apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1; then
+        KIOSK=webkitgtk
+    fi
+fi
+[[ $KIOSK != no ]] || echo "!! cage и браузер для экрана не установлены — экран настройте вручную"
 
 echo "== Пользователи"
 id medosmotr >/dev/null 2>&1 || useradd --system --home-dir /var/lib/medosmotr --shell /usr/sbin/nologin medosmotr
@@ -46,9 +56,22 @@ done
 
 echo "== Программа"
 python3 -m venv "$PREFIX/venv"
-"$PREFIX/venv/bin/pip" install --quiet --upgrade pip
-"$PREFIX/venv/bin/pip" install --quiet --upgrade "$SOURCE/device[ble,i2c,serial]"
+# Пакеты Python берутся из папки MEDOSMOTR_WHEELS, если она задана (при установке с карты
+# это папка wheels на карте): тогда доступ к pypi.org не нужен. Иначе — из интернета.
+WHEELS="${MEDOSMOTR_WHEELS:-}"
+OWN=""
+[[ -n "$WHEELS" ]] && OWN="$(find "$WHEELS" -maxdepth 1 -name 'medosmotr_device-*.whl' | head -n1)"
+if [[ -n "$OWN" ]] && "$PREFIX/venv/bin/pip" install --quiet --disable-pip-version-check \
+    --no-index --find-links "$WHEELS" --force-reinstall "${OWN}[ble,i2c,serial]"; then
+    echo "   пакеты Python взяты из $WHEELS, интернет для них не понадобился"
+else
+    [[ -z "$WHEELS" ]] || echo "!! пакеты Python из $WHEELS не подошли — качаем из интернета"
+    "$PREFIX/venv/bin/pip" install --quiet --upgrade pip
+    "$PREFIX/venv/bin/pip" install --quiet --upgrade "$SOURCE/device[ble,i2c,serial]"
+fi
 ln -sf "$PREFIX/venv/bin/medosmotr-device" /usr/local/bin/medosmotr-device
+install -m 0755 "$HERE/kiosk-browser" "$PREFIX/kiosk-browser"
+install -m 0644 "$HERE/kiosk-view.py" "$PREFIX/kiosk-view.py"
 
 echo "== Настройки"
 install -d -m 0750 -o root -g medosmotr /etc/medosmotr
@@ -79,7 +102,8 @@ install -m 0644 "$HERE/watchdog.conf" /etc/systemd/system.conf.d/medosmotr-watch
 systemctl daemon-reload
 systemctl enable systemd-timesyncd.service medosmotr-device.service medosmotr-maint.path
 systemctl start medosmotr-maint.path
-if command -v cage >/dev/null && command -v cog >/dev/null; then
+if [[ $KIOSK != no ]]; then
+    echo "   экран: cage и браузер $KIOSK"
     systemctl enable medosmotr-kiosk.service
     systemctl set-default graphical.target
 fi

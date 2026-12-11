@@ -1,0 +1,8 @@
+#!/bin/sh
+# Браузер экрана терминала. Запускается службой medosmotr-kiosk внутри композитора cage.
+# Берёт cog, а где такого пакета нет — запасное окно на WebKitGTK (kiosk-view.py).
+url="${1:-http://127.0.0.1:8090/}"
+if command -v cog >/dev/null 2>&1; then
+    exec cog "$url"
+fi
+exec /usr/bin/python3 /opt/medosmotr/kiosk-view.py "$url"

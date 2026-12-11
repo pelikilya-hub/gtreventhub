@@ -41,7 +41,7 @@ ITEMS = [
         "pos": 1,
         "key": "tvbox",
         "name": "Плата ТВ-приставки",
-        "model": "X96 Max+ или аналог: Amlogic S905X3, 4/32 ГБ",
+        "model": "X96 Max+: Amlogic S905X3, 4/32 ГБ",
         "link": "HDMI — экран; USB — камера и хаб",
         "price": "38–52 $",
         "soft": "Armbian есть, на плате не запускался",
@@ -66,7 +66,7 @@ ITEMS = [
             "Даёт плате шину I2C, четыре вывода GPIO и питание 3,3 и 5 В",
             "Разъёмы USB-C и STEMMA QT; перемычка Vlogic — на 3 В",
             "Драйвер hid-mcp2221 входит в ядро Linux; программа находит мост по названию",
-            "Вывод G0 один раз переводят в режим GPIO — лист §start§",
+            "Вывод G0 один раз переводят в режим GPIO — лист §assembly§",
         ],
     },
     {
@@ -667,7 +667,7 @@ def sheet_platform(photos: dict[str, str], manifest: dict) -> None:
     if "tvbox" in photos:
         photo = (
             f'<figure class="plat-ph"><img src="{esc(photos["tvbox"])}" alt="">'
-            f"<figcaption>X96 Max+ — одна из подходящих приставок. "
+            f"<figcaption>Приставка X96 Max+ (S905X3, 4/32 ГБ). "
             f"Фото: {esc(manifest['tvbox']['credit'])}</figcaption></figure>"
         )
     sheet(
@@ -698,12 +698,12 @@ def sheet_platform(photos: dict[str, str], manifest: dict) -> None:
   </div>
 </div>
 <div class="three notes">
-  <div class="note"><b>Какую приставку брать.</b> Чип Amlogic S905X3: X96 Max+, HK1 Box, H96 Max X3,
-  Vontar X3 — они есть в списке сборки Armbian проекта ophub. Запасной выбор — Rockchip RK3528:
-  H96 Max M2, X88 Pro 13. Память 4/32 ГБ; хватит ли 2 ГБ — не проверено. Модель не из списка
-  сборки не брать. Покупать с возвратом: под одним названием продают разные платы.</div>
+  <div class="note"><b>Приставка — X96 Max+.</b> Чип Amlogic S905X3 (4 ядра Cortex-A55), память
+  4/32 ГБ; модель есть в списке сборки Armbian проекта ophub. Под этим названием выпускалось восемь
+  разных плат, каждой нужен свой файл описания платы — его подбирает сама установка с карты:
+  лист §start§. Версии 2/16 ГБ не брать. Покупать с возвратом.</div>
   <div class="note"><b>Чем рискуем.</b> Купленный экземпляр может не запуститься или остаться без
-  сети — тогда возврат и другая модель. Встроенные Wi-Fi и Bluetooth под Linux могут не
+  сети — тогда возврат и другой экземпляр. Встроенные Wi-Fi и Bluetooth под Linux могут не
   заработать — тогда тонометр идёт через адаптер поз. 3, сеть — кабелем или модемом. В серию
   розничная приставка не годится: там нужна плата с неизменной ревизией.</div>
   <div class="note"><b>Что проверено и что нет.</b> По файлам настроек ядер сборки (6.1–6.18)
@@ -925,7 +925,7 @@ def sheet_wiring(photos: dict[str, str]) -> None:
             "Концевик: между G0 и 3V —",
             "резистор 10 кОм. Вывод G0",
             "один раз переводят в режим",
-            "GPIO — см. лист §start§.",
+            "GPIO — см. лист §assembly§.",
         ],
         size=2.2,
         lead=1.5,
@@ -1104,7 +1104,7 @@ def sheet_bridge(photos: dict[str, str]) -> None:
         [
             "• Подключать при выключенном питании. На сигнальные выводы — не больше 3,3 В.",
             "• Провода I2C — короткие, до 20–30 см на датчик.",
-            "• Вывод G0 с завода занят светодиодом: один раз перевести в режим входа — лист §start§.",
+            "• Вывод G0 с завода занят светодиодом: один раз перевести в режим входа — лист §assembly§.",
             "• Номера контактов разъёма модуля ZE29A — по руководству производителя; здесь — сигналы.",
             "• Цвета проводов готового кабеля датчика сверять с подписями на его плате.",
             "• Мост на CP2112 (замена с Ozon и Wildberries) подключается иначе — лист §swap§.",
@@ -1436,24 +1436,32 @@ def sheet_case(photos: dict[str, str]) -> None:
     )
 
 
-# Что было на приставке с завода и что становится после замены системы.
-SWITCH_ROWS = [
-    ("Система", "Android производителя приставки", "Armbian: ядро Linux, остальное — из Ubuntu"),
-    ("На экране", "оболочка телевизионной приставки", "только экран терминала: QR-код и подсказки"),
+# Что карта-установщик делает сама: шаг и что происходит.
+CARD_ROWS = [
+    (
+        "Файл описания платы",
+        "нет сети по кабелю или не видна встроенная память — вписывает следующий файл из списка X96 Max+ "
+        "и перезагружается",
+    ),
+    ("Часы", "служба времени не ответила — берёт время из ответа своего сервера"),
     (
         "Программа",
-        "приложения Android",
-        "службы medosmotr-device и medosmotr-kiosk; запуск и перезапуск — systemd",
+        "deploy/device/install.sh: системные пакеты — из хранилища Ubuntu, пакеты Python — с карты; "
+        "службы, сторож, экран",
     ),
-    ("Память платы", "Android и его приложения", "система и очередь неотправленных записей осмотров"),
-    ("Обновление", "прошивка не обновляется", "пакеты Ubuntu; обслуживание — из кабинета администратора"),
+    ("Настройки", "адрес сервера, номер и ключ терминала; ключ стирается с карты"),
+    ("Доступ", "пароль root образа отключён, вход по сети — только по ключу специалиста"),
+    ("Проверка", "medosmotr-device check — до того, как Android стёрт"),
+    ("Перенос", "armbian-install: Android стирается, система копируется во встроенную память"),
+    ("Сверка", "контрольные суммы программы на карте и во встроенной памяти совпадают"),
+    ("Выключение", "«ГОТОВО» на экране, приставка выключается — можно вынимать карту"),
 ]
 
 
 def sheet_start() -> None:
     checks = [
         ("Система", "cat /etc/os-release", "Armbian; основа — Ubuntu (jammy или noble)"),
-        ("Память", "lsblk", "после переноса система — на встроенной памяти платы, карта вынута"),
+        ("Память", "lsblk", "система — на встроенной памяти платы, карта вынута"),
         ("Сеть по кабелю", "ip -br addr", "у сетевой карты есть адрес"),
         ("Bluetooth", "bluetoothctl show", "контроллер виден, Powered: yes; нет — адаптер поз. 3"),
         ("Часы", "timedatectl", "System clock synchronized: yes"),
@@ -1463,49 +1471,41 @@ def sheet_start() -> None:
     rows = "".join(
         f"<tr><td><b>{esc(a)}</b></td><td><code>{esc(c)}</code></td><td>{esc(r)}</td></tr>" for a, c, r in checks
     )
-    switch = "".join(f"<tr><td><b>{esc(a)}</b></td><td>{esc(b)}</td><td>{esc(c)}</td></tr>" for a, b, c in SWITCH_ROWS)
+    card = "".join(f"<tr><td><b>{esc(a)}</b></td><td>{esc(b)}</td></tr>" for a, b in CARD_ROWS)
     sheet(
-        "Запуск: Ubuntu вместо Android",
+        "Запуск: одна карта вместо Android",
         f"""
-<h2>Запуск: Ubuntu вместо Android на плате приставки</h2>
+<h2>Запуск: Android на приставке X96 Max+ заменяется одной картой памяти</h2>
 <div class="two steps">
 <ol>
-  <li><b>Образ.</b> Скачать из выпусков проекта ophub (amlogic-s9xxx-armbian) образ Armbian для
-  своей модели приставки. Нужен образ на основе Ubuntu: в названии — jammy (22.04) или
-  noble (24.04). Записать его на карту microSD.</li>
-  <li><b>Первый запуск — с карты.</b> Способ для каждой модели описан в документации проекта.
-  Android во встроенной памяти пока цел: не получилось — карту вынули, приставка работает как
-  раньше, её можно вернуть продавцу.</li>
-  <li><b>Изображение и сеть.</b> Подключить экран и кабель сети. Если чего-то нет — подобрать другой
-  файл <code>dtb</code> из списка для своей модели. Рабочий файл сохранить: обновление системы
-  может его затереть.</li>
-  <li><b>Встроенные Bluetooth и Wi-Fi.</b> <code>bluetoothctl show</code> и
-  <code>nmcli device</code>. Bluetooth не виден — вставить адаптер поз. 3 и проверить снова.</li>
+  <li><b>Карта — один раз, на компьютере.</b> Скачать из выпусков проекта ophub образ Armbian для
+  чипа S905X3 на основе Ubuntu. В <code>card.conf</code> вписать адрес сервера, номер и ключ
+  терминала. Выполнить <code>deploy/device/card/make-card.sh</code> и записать получившийся файл
+  на карту microSD.</li>
+  <li><b>Подключить</b> к приставке экран и кабель сети с выходом в интернет, вставить карту.</li>
+  <li><b>Первый раз разрешить загрузку с карты.</b> Из Android: <code>adb shell reboot update</code>
+  (способ из документации проекта) — или кнопка в гнезде AV, нажатая при подаче питания.</li>
 </ol>
-<ol start="5">
-  <li><b>Перенос во встроенную память.</b> Сохранить копию Android: <code>armbian-ddbr</code>.
-  Затем <code>armbian-install</code>: Android стирается, система дальше загружается из памяти
-  платы, карта больше не нужна.</li>
-  <li><b>Программа терминала.</b> Скопировать каталог <code>medosmotr</code> на плату и выполнить
-  <code>sudo deploy/device/install.sh</code>: ставятся пакеты, пользователь, службы (автозапуск,
-  сторож зависаний, обслуживание) и заготовка настроек <code>/etc/medosmotr/device.toml</code>.</li>
-  <li><b>Часы и сторож.</b> У платы нет батарейки часов: время она берёт по сети. Сверить по
-  таблице ниже — без верных часов сервер не даст начинать осмотры.</li>
-  <li><b>Мост.</b> Шина I2C работает сразу. Вывод G0 с завода занят светодиодом, а драйвер сам его
-  не переключает: один раз перевести G0 в режим «вход GPIO» и сохранить в памяти моста — программой
-  MCP2221 Utility или библиотекой EasyMCP2221, с любого компьютера.</li>
+<ol start="4">
+  <li><b>Ждать, пока приставка выключится.</b> Клавиатура не нужна, ход установки печатается на
+  экране. Android цел до шага «Перенос»: не получилось раньше — карту вынули, приставка работает
+  как с завода.</li>
+  <li><b>Вынуть карту, включить питание.</b> Терминал загружается из встроенной памяти, на экране —
+  QR-код.</li>
+  <li><b>Следующая приставка</b> — той же картой: вписать в <code>card.conf</code> на карте её номер
+  и ключ, повторить шаги 2–5.</li>
 </ol>
 </div>
 <div class="start2">
   <div>
-    <h3>Что меняется на плате</h3>
+    <h3>Что карта делает сама</h3>
     <table class="bom checks">
-      <thead><tr><th style="width:25mm"></th><th style="width:42mm">С завода</th><th>После замены системы</th></tr></thead>
-      <tbody>{switch}</tbody>
+      <thead><tr><th style="width:34mm">Шаг</th><th>Что происходит</th></tr></thead>
+      <tbody>{card}</tbody>
     </table>
   </div>
   <div>
-    <h3>Проверка системы</h3>
+    <h3>Проверка системы после установки</h3>
     <table class="bom checks">
       <thead><tr><th>Что проверяем</th><th>Команда</th><th>Что должно получиться</th></tr></thead>
       <tbody>{rows}</tbody>
@@ -1513,14 +1513,14 @@ def sheet_start() -> None:
   </div>
 </div>
 <div class="two foot">
-  <div class="note"><b>Программу переписывать не нужно.</b> Она написана под Ubuntu и на плате
-  работает так же, как на стенде разработки: те же службы, те же настройки. Отличие одно — всё
-  подключено по USB, поэтому мост и камера записаны в настройках по названию: лист §config§.
-  Дальше — сборка и проверка приборов: лист §assembly§.</div>
-  <div class="note"><b>Что проверено и что нет.</b> Порядок составлен по документации проекта
-  ophub и по файлам настроек его ядер: драйверы сторожа, встроенных Wi-Fi и Bluetooth, моста,
-  камеры и модема в них включены. На самой приставке ничего не запускалось: работает ли
-  конкретный экземпляр, покажут шаги 2–4.</div>
+  <div class="note"><b>Восемь плат под одним названием.</b> X96 Max+ выпускалась с разными сетевыми
+  микросхемами и модулями Wi-Fi/Bluetooth; каждой плате нужен свой файл описания (<code>dtb</code>).
+  Какая лежит в коробке, заранее не узнать — поэтому карта перебирает файлы сама, пока не
+  заработает сеть. Список плат — в docs/hardware.md. Дальше — сборка и приборы: лист §assembly§.</div>
+  <div class="note"><b>Что проверено и что нет.</b> Вся цепочка проверяется на симуляторе платы с
+  показателями приставки — лист §boxsim§. На настоящей приставке не запускалось: загрузчик
+  приставки, ядро Armbian и программа переноса в симуляторе заменены. Драйверы сторожа, Wi-Fi,
+  Bluetooth, моста, камеры и модема в ядрах сборки включены — проверено по файлам их настроек.</div>
 </div>""",
         key="start",
     )
@@ -1564,12 +1564,14 @@ def sheet_assembly() -> None:
 <ol>
   <li><b>Сначала — на столе, без корпуса.</b> Собрать всё «на проводах» по листам
   §wiring§–§power§. В корпус (лист §case§) переносить, когда стенд заработал.</li>
-  <li><b>Система и программа</b> — по листу §start§: Armbian во встроенной памяти платы, программа
-  терминала установлена.</li>
+  <li><b>Система и программа</b> — по листу §start§: карта-установщик ставит Armbian во встроенную
+  память платы и программу терминала.</li>
   <li><b>USB.</b> Камера — в порт платы, хаб — во второй. В хаб: мост, модем 4G, переходник
   алкотестера и питание экрана.</li>
   <li><b>Датчики.</b> Три датчика — на шину I2C моста по листу §bridge§.</li>
-  <li><b>Концевик</b> — на выводы G0 и GND моста; между G0 и 3V — резистор 10 кОм.</li>
+  <li><b>Концевик</b> — на выводы G0 и GND моста; между G0 и 3V — резистор 10 кОм. Вывод G0 с
+  завода занят светодиодом: один раз перевести его в режим «вход GPIO» и сохранить в памяти моста —
+  программой MCP2221 Utility или библиотекой EasyMCP2221, с любого компьютера.</li>
   <li><b>Тонометр.</b> Вставить батарейки. Удерживать START, пока на экране прибора не появится
   «Pr»: около минуты он виден для сопряжения. На плате: <code>bluetoothctl</code>, затем
   <code>scan on</code>, <code>pair &lt;адрес&gt;</code>, <code>trust &lt;адрес&gt;</code>.</li>
@@ -1577,11 +1579,11 @@ def sheet_assembly() -> None:
 <ol start="7">
   <li><b>Алкотестер.</b> Подключить модуль по листу §bridge§, переходник — в хаб. Драйвера модуля
   пока нет: в настройках канал алкоголя остаётся эмулятором.</li>
-  <li><b>Настройки.</b> Заполнить <code>/etc/medosmotr/device.toml</code> (лист §config§): адрес
-  сервера, номер и ключ терминала из кабинета администратора, адрес тонометра, имя камеры.
-  Мост программа находит сама — по названию.</li>
+  <li><b>Настройки.</b> В <code>/etc/medosmotr/device.toml</code> (лист §config§) вписать адрес
+  тонометра и имя камеры. Адрес сервера, номер и ключ терминала туда уже вписала карта. Мост
+  программа находит сама — по названию.</li>
   <li><b>Проверка</b> по таблице ниже — без сервера, от имени пользователя службы.</li>
-  <li><b>Запуск.</b> <code>sudo systemctl start medosmotr-device medosmotr-kiosk</code> — на экране
+  <li><b>Запуск.</b> <code>sudo systemctl restart medosmotr-device medosmotr-kiosk</code> — на экране
   появляется QR-код. Журнал: <code>journalctl -u medosmotr-device -f</code>.</li>
   <li><b>Корпус.</b> Перенести стенд в корпус и подобрать поправку термометра
   <code>offset_c</code> сравнением с медицинским термометром на нескольких людях.</li>
@@ -1592,11 +1594,9 @@ def sheet_assembly() -> None:
   <tbody>{rows}</tbody>
 </table>
 <div class="two foot">
-  <div class="note"><b>На что смотреть в первую очередь:</b> успевает ли процессор кодировать видео
-  (<code>top</code> во время осмотра; не успевает — упростить кодирование, лист §config§);
-  приходит ли результат тонометра после START и не подхватывается ли старое измерение из его
-  памяти; разброс термометра от расстояния; поведение алкотестера при прерванном выдохе; работа
-  экрана-киоска.</div>
+  <div class="note"><b>В первую очередь:</b> успевает ли процессор кодировать видео (нет — упростить,
+  лист §config§); не подхватывает ли тонометр старое измерение из памяти; разброс термометра от
+  расстояния; алкотестер при прерванном выдохе.</div>
   <div class="note"><b>Эмуляторы.</b> Пока в настройках хотя бы один прибор — эмулятор, сервер
   допускает терминал к осмотрам только в режиме разработки или с настройкой
   <code>MEDOSMOTR_ALLOW_SIMULATORS=1</code>.</div>
@@ -1714,7 +1714,7 @@ SHOP_ROWS = [
     (
         "1",
         "Плата ТВ-приставки",
-        "X96 Max Plus, S905X3, 4/32 ГБ; на Wildberries ещё Vontar X3",
+        "X96 Max Plus, S905X3, 4/32 ГБ",
         "5 990 ₽",
         "3 600–4 100 ₽",
         "Wildberries",
@@ -2267,8 +2267,183 @@ figure.viz figcaption { font-size: 7.5pt; line-height: 1.3; color: #222; margin-
 .vizl { font-size: 7.4pt; }
 .vizl td { padding: 0.55mm 1.2mm; }
 .vizl td.pos span { width: 4.3mm; height: 4.3mm; font-size: 6.8pt; }
+.bx-lead { font-size: 8.6pt; color: #333; margin: -1.4mm 0 2.6mm; max-width: 250mm; }
+.bx3 { display: grid; grid-template-columns: 92mm 78mm 1fr; gap: 0 5mm; align-items: start; }
+.bx-t { font-size: 7.7pt; }
+.bx-t td { padding: 0.95mm 1.3mm; }
+.bx-h { margin-top: 3mm; }
+.bx-p { font-size: 7.7pt; line-height: 1.34; margin-top: 1.6mm; color: #222; }
+.bx-n { font-weight: 700; white-space: nowrap; }
+.bx-f { margin: 0 0 2.4mm; }
+.bx-f img { display: block; width: 100%; border: 0.8mm solid #101b20; border-radius: 1.2mm; background: #000; }
+.bx-f figcaption { font-size: 7.3pt; line-height: 1.28; margin-top: 0.9mm; color: #222; }
+.bx-note { font-size: 7.7pt; margin-top: 2.6mm; }
 svg { display: block; }
 """
+
+
+BOXSIM = HERE / "soft" / "boxsim.json"  # отчёт tools/boxsim/boxsim.py
+BOXSIM_SHOTS = HERE / "soft" / "boxsim"  # снимки экрана симулятора
+
+
+def ru(value: float, digits: int = 1) -> str:
+    """Число с запятой: 12,3."""
+    text = f"{value:.{digits}f}"
+    if digits and text.endswith("0" * digits):
+        text = text[: -digits - 1]
+    return text.replace(".", ",")
+
+
+def minutes(seconds: float) -> str:
+    return f"{ru(seconds / 60, 0)} мин" if seconds >= 120 else f"{ru(seconds, 0)} с"
+
+
+def sheet_boxsim() -> None:
+    """Лист с замерами симулятора платы. Все числа — из отчёта прогона, руками не вписываются."""
+    if not BOXSIM.exists():
+        print("лист симулятора пропущен: нет soft/boxsim.json (см. tools/boxsim/README.md)", file=sys.stderr)
+        return
+    r = json.loads(BOXSIM.read_text(encoding="utf-8"))
+    box, ins, boot, facts = r["meta"]["box"], r["install"], r["cold_boot"], r["facts"]
+    exams, kill, reboot, bench = r["exams"], r["kill"], r["reboot"], r.get("benchmark") or {}
+    day = ".".join(reversed(r["meta"]["date"][:10].split("-")))
+
+    def short(dtb: str) -> str:
+        return dtb.removeprefix("meson-sm1-x96-max-plus").removesuffix(".dtb").lstrip("-") or "основной"
+
+    given = [
+        (
+            "Процессор",
+            "Amlogic S905X3: 4 ядра Cortex-A55",
+            f"{box['cores']} ядра, модель Cortex-A55 (эмуляция команд ARM)",
+        ),
+        ("Оперативная память", "4 ГБ", f"{box['ram_mb']} МБ; системе видно {facts['mem_total_mb']} МБ"),
+        (
+            "Встроенная память",
+            "32 ГБ",
+            f"{ru(box['emmc_bytes'] / 1e9)} ГБ; чтение до {box['emmc']['read_mb_s']}, запись до "
+            f"{box['emmc']['write_mb_s']} МБ/с",
+        ),
+        (
+            "Карта памяти",
+            "microSD",
+            f"чтение до {box['card']['read_mb_s']}, запись до {box['card']['write_mb_s']} МБ/с",
+        ),
+        ("Часы", "батарейки нет", "при установке отставали — выставлены по серверу"),
+    ]
+    given_rows = "".join(f"<tr><td><b>{esc(a)}</b></td><td>{esc(b)}</td><td>{esc(c)}</td></tr>" for a, b, c in given)
+    boots = "".join(
+        f"<tr><td>{b['boot']}</td><td>{esc(short(b['dtb']))}</td><td>{'есть' if b['network'] else 'нет'}</td>"
+        f"<td>{minutes(b['seconds'])}</td><td>"
+        + ("перезагрузка: следующий файл" if b["ended"] == "guest-reset" else "установка, перенос, выключение")
+        + "</td></tr>"
+        for b in ins["boots"]
+    )
+    software = exams["software_s"]["median"]
+    results = [
+        ("От включения до QR-кода", f"{ru(boot['qr_s'])} с", "встроенная память, карта вынута"),
+        (
+            "Из них — до службы терминала",
+            f"{ru(boot['guest'].get('medosmotr-device.service', 0))} с",
+            "от запуска ядра, по отметке systemd",
+        ),
+        ("После перезагрузки командой", f"{ru(reboot['qr_s'])} с", "до QR-кода"),
+        (
+            "Осмотры на эмуляторах приборов",
+            f"{exams['completed']} из {exams['exams']}",
+            f"сама программа забирает {ru(software)} с на осмотр",
+        ),
+        (
+            "Гибель программы терминала",
+            f"{ru(max(kill['to_qr_s']))} с",
+            f"до QR-кода, худший из {len(kill['to_qr_s'])} раз",
+        ),
+        (
+            "Память",
+            f"{ru(facts['agent_rss_mb'], 0)} + {ru(facts['kiosk_rss_mb'], 0)} МБ",
+            f"программа терминала и экран; свободно {facts['mem_available_mb']} из {facts['mem_total_mb']} МБ",
+        ),
+        (
+            "Место во встроенной памяти",
+            f"{ru(facts['root_used_mb'] / 1024)} ГБ",
+            f"занято из {ru(facts['root_size_mb'] / 1024)} ГБ",
+        ),
+        (
+            "Вход с паролем по умолчанию",
+            "закрыт" if r.get("password_login_refused") and facts.get("root_password_locked") else "ОТКРЫТ",
+            "пароль root отключён, по сети — только ключ",
+        ),
+    ]
+    if bench.get("7zip_mips_4_threads"):
+        video = bench.get("x264_720p15_default", {}).get("fps")
+        results.append(
+            (
+                "Процессор симулятора",
+                f"{bench['7zip_mips_4_threads']} 7-Zip",
+                (f"запись видео 1280×720 — {ru(video)} кадров/с при нужных 15" if video else "4 потока"),
+            )
+        )
+    result_rows = "".join(
+        f'<tr><td>{esc(a)}</td><td class="bx-n">{esc(b)}</td><td>{esc(c)}</td></tr>' for a, b, c in results
+    )
+    before = ", ".join(r.get("emmc_labels_before", []))
+    after = ", ".join(ins["emmc_labels_after"])
+    browser = {"cog": "cog", "webkitgtk": "запасное окно на WebKitGTK (пакета cog в Ubuntu 24.04 нет)"}.get(
+        ins.get("kiosk_browser") or "", "не поставлен"
+    )
+    packages = (
+        f"Из интернета приставка взяла только системные пакеты Ubuntu — {ru(ins['system_packages_downloaded_mb'], 0)} МБ; "
+        if ins.get("system_packages_downloaded_mb")
+        else ""
+    ) + (
+        "пакеты Python лежали на карте. "
+        if ins.get("python_packages_from_card")
+        else "пакеты Python скачаны с pypi.org. "
+    )
+    sheet(
+        "Проверка на симуляторе платы",
+        f"""
+<h2>Проверка на симуляторе платы: установка с одной карты и запуск без неё</h2>
+<p class="bx-lead">Виртуальная машина с показателями X96 Max+ прошла путь настоящей приставки: загрузка с карты,
+подбор файла описания платы, установка программы, перенос во встроенную память на место «Android», запуск без
+карты, осмотры. Сценарии — те же, что лежат на карте. Прогон {day}, все числа — из его отчёта.</p>
+<div class="bx3">
+  <div>
+    <h3>Что задано как у приставки</h3>
+    <table class="bom bx-t">
+      <thead><tr><th style="width:27mm"></th><th style="width:25mm">X96 Max+</th><th>Симулятор</th></tr></thead>
+      <tbody>{given_rows}</tbody>
+    </table>
+    <h3 class="bx-h">Установка с карты: {len(ins["boots"])} загрузки, {minutes(ins["wall_s"])}</h3>
+    <table class="bom bx-t">
+      <thead><tr><th>№</th><th>Файл платы</th><th>Сеть</th><th>Длилась</th><th>Чем кончилась</th></tr></thead>
+      <tbody>{boots}</tbody>
+    </table>
+    <p class="bx-p">«Родной» файл платы симулятора — {esc(short(r["meta"]["board_dtb"]))}: с остальными у него нет
+    сети, как у настоящей платы с чужим файлом. Программа ставилась {minutes(ins["program_install_s"] or 0)},
+    перенос во встроенную память — {minutes(ins["transfer_s"] or 0)}; под эмуляцией это дольше, чем на приставке.
+    Во встроенной памяти было: {esc(before)}; стало: {esc(after)}. {esc(packages)}Браузер экрана — {esc(browser)}.</p>
+  </div>
+  <div>
+    <figure class="bx-f"><img src="../soft/boxsim/install.png" alt="">
+    <figcaption><b>Экран при установке.</b> Строки «МЕДОСМОТР» — то, что видит человек без клавиатуры.</figcaption></figure>
+    <figure class="bx-f"><img src="../soft/boxsim/qr.png" alt="">
+    <figcaption><b>Экран после включения без карты.</b> QR-код ведёт на стенд, не на настоящий сервер.</figcaption></figure>
+  </div>
+  <div>
+    <h3>Запуск и работа без карты</h3>
+    <table class="bom bx-t">
+      <tbody>{result_rows}</tbody>
+    </table>
+    <div class="note bx-note"><b>Чего симулятор не доказывает.</b> Это не чип Amlogic. Загрузчик приставки, ядро
+    Armbian и программа переноса <code>armbian-install</code> заменены: их роль играют стенд, ядро Ubuntu и
+    заглушка. Файлы описания платы — пустышки. Поэтому на приставке первым делом проверяются: старт с карты,
+    какой файл платы подойдёт, перенос, Bluetooth и скорость чипа — теми же командами, что на этом листе.
+    Как повторить прогон — <code>tools/boxsim/README.md</code>.</div>
+  </div>
+</div>""",
+        key="boxsim",
+    )
 
 
 def build_html() -> str:
@@ -2290,7 +2465,7 @@ def build_html() -> str:
   <div class="stamp">
     <div><b>Прототип терминала медосмотра</b><span>стенд для отладки, не медицинское изделие</span></div>
     <div><b>{esc(title)}</b><span>эскизный проект · на железе не проверено</span></div>
-    <div><span>редакция 8 от {DATE}</span><span>источник: medosmotr/docs/prototype</span></div>
+    <div><span>редакция 9 от {DATE}</span><span>источник: medosmotr/docs/prototype</span></div>
     <div class="n"><span>лист</span><b>{n} / {total}</b></div>
   </div>
 </div></section>""")
@@ -2347,6 +2522,7 @@ def main() -> int:
     OUT.mkdir(exist_ok=True)
     for title, body in soft.sheets(OUT):
         sheet(title, body)
+    sheet_boxsim()
 
     src = OUT / "prototype.html"
     src.write_text(build_html(), encoding="utf-8")

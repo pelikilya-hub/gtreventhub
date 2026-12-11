@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# ЗАГЛУШКА ДЛЯ СИМУЛЯТОРА ПЛАТЫ (tools/boxsim). Это не программа проекта ophub.
+#
+# Настоящая armbian-install стирает Android во встроенной памяти приставки и переносит
+# туда систему с карты. Здесь повторён её порядок действий, насколько он виден снаружи:
+# два ответа со стандартного ввода (номер модели и тип файловой системы), разделы
+# BOOT_EMMC и ROOTFS_EMMC на втором диске, копия файлов, новые метки в uEnv.txt и fstab.
+# Загрузчик приставки заглушка не пишет: в симуляторе его роль играет сам стенд.
+set -euo pipefail
+
+echo "[STEPS] Welcome to the simulator stand-in of armbian-install."
+[[ "$(findmnt -no LABEL /)" == *_EMMC ]] && { echo "[ERROR] System is already installed to eMMC!" && exit 1; }
+
+DB=/etc/model_database.conf
+read -r boxid
+read -r fstype
+[[ "$fstype" == "1" || "$fstype" == "ext4" ]] || { echo "[ERROR] The simulator supports ext4 only." && exit 1; }
+row="$(sed 's/[[:space:]]//g' "$DB" | grep -E "^${boxid}:" || true)"
+[[ -n "$row" ]] || { echo "[ERROR] Input error, exit!" && exit 1; }
+FDTFILE="$(awk -F: '{print $4}' <<<"$row")"
+MODEL="$(awk -F: '{print $2}' <<<"$row")"
+[[ -f "/boot/dtb/amlogic/$FDTFILE" ]] || { echo "[ERROR] DTB file [ $FDTFILE ] not found. Installation aborted!" && exit 1; }
+echo "[INFO] Input Box ID: [ $boxid ]"
+echo "[INFO] Model Name: [ $MODEL ]"
+echo "[INFO] FDTFILE: [ $FDTFILE ]"
+
+root_part="$(findmnt -no SOURCE /)"
+root_disk="/dev/$(lsblk -no PKNAME "$root_part")"
+EMMC=""
+for name in $(lsblk -dn -o NAME,TYPE | awk '$2 == "disk" {print $1}'); do
+    [[ "/dev/$name" != "$root_disk" ]] && EMMC="/dev/$name"
+done
+[[ -n "$EMMC" ]] || { echo "[ERROR] No internal eMMC storage found on this device!" && exit 1; }
+echo "[INFO] Detected eMMC device: [ $EMMC ]"
+
+# Как у настоящей программы: 117 МиБ в начале не трогаются, дальше 512 МиБ BOOT и остальное ROOTFS.
+uuid="$(cat /proc/sys/kernel/random/uuid)"
+wipefs -aq "$EMMC"
+parted -s "$EMMC" mklabel msdos
+parted -s "$EMMC" mkpart primary fat32 117MiB 628MiB
+parted -s "$EMMC" mkpart primary ext4 629MiB 100%
+partprobe "$EMMC" 2>/dev/null || true
+sleep 1
+mkfs.vfat -F 32 -n BOOT_EMMC "${EMMC}1" >/dev/null
+mkfs.ext4 -F -q -U "$uuid" -L ROOTFS_EMMC -b 4k -m 0 "${EMMC}2"
+
+work="$(mktemp -d)"
+mkdir -p "$work/boot" "$work/root"
+mount "${EMMC}1" "$work/boot"
+mount "${EMMC}2" "$work/root"
+
+echo "[STEPS] Copying BOOTFS..."
+cp -r /boot/. "$work/boot/"
+sed -i -E "s|^FDT=.*|FDT=/dtb/amlogic/$FDTFILE|; s|root=[^ ]+|root=UUID=$uuid|" "$work/boot/uEnv.txt"
+
+echo "[STEPS] Copying ROOTFS..."
+rm -f /etc/machine-id
+systemd-machine-id-setup >/dev/null 2>&1 || true
+tar -C / --one-file-system --xattrs --acls --numeric-owner -cf - . | tar -C "$work/root" --xattrs --acls --numeric-owner -xf -
+mkdir -p "$work/root"/{boot,dev,proc,sys,run,tmp,mnt,media}
+chmod 1777 "$work/root/tmp"
+cat >"$work/root/etc/fstab" <<FSTAB
+UUID=$uuid  /      ext4  defaults,noatime,nodiratime,commit=600,errors=remount-ro  0 1
+LABEL=BOOT_EMMC  /boot  vfat  defaults  0 2
+FSTAB
+sed -i "s|^FDTFILE=.*|FDTFILE='$FDTFILE'|" "$work/root/etc/ophub-release"
+
+sync
+umount "$work/boot" "$work/root"
+rmdir "$work/boot" "$work/root" "$work"
+echo "[SUCCESS] Installation completed successfully. Run [ poweroff ], remove the installation media, then re-insert the power supply to boot the new system."

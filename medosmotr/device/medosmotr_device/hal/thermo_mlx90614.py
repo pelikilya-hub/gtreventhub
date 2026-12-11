@@ -1,7 +1,7 @@
 """Бесконтактный ИК-термометр на датчике Melexis MLX90614 (шина I2C/SMBus).
 
-Датчик подключается к гребёнке одноплатника (3,3 В, GND, SDA, SCL) либо через
-USB-I2C-переходник. Медицинскую точность (±0,2 °C в диапазоне 36–38 °C) дают
+Датчик подключается четырьмя проводами (3,3 В, GND, SDA, SCL) к мосту USB – I2C:
+у платы ТВ-приставки своих выводов I2C нет. Медицинскую точность (±0,2 °C в диапазоне 36–38 °C) дают
 только исполнения с буквой D в обозначении, например MLX90614ESF-DCI.
 
 ВАЖНО. Датчик измеряет температуру кожи лба, а она на 1–3 °C ниже температуры
@@ -11,7 +11,7 @@ USB-I2C-переходник. Медицинскую точность (±0,2 °C
 
     [instruments.temperature]
     driver = "mlx90614"
-    bus = 1            # /dev/i2c-1
+    bus = "MCP2221"    # название шины из i2cdetect -l (мост USB) или её номер
     address = 0x5A
     offset_c = 0.0
 
@@ -26,6 +26,7 @@ import time
 from typing import Any
 
 from .base import Instrument, MeasureError, Progress
+from .lookup import i2c_bus_number
 
 RAM_AMBIENT = 0x06
 RAM_OBJECT = 0x07
@@ -59,7 +60,7 @@ class Mlx90614(Instrument):
 
     def __init__(self, cfg: dict[str, Any]) -> None:
         super().__init__(cfg)
-        self.bus_no = int(cfg.get("bus", 1))
+        self.bus = cfg.get("bus", 1)
         self.address = int(cfg.get("address", 0x5A))
         self.offset_c = float(cfg.get("offset_c", 0.0))
         self.timeout_s = float(cfg.get("timeout_s", 20))
@@ -69,7 +70,7 @@ class Mlx90614(Instrument):
         if self._bus is None:
             from smbus2 import SMBus
 
-            self._bus = SMBus(self.bus_no)
+            self._bus = SMBus(i2c_bus_number(self.bus))
         return self._bus
 
     def _read(self, register: int) -> float:

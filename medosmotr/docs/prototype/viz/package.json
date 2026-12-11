@@ -1,7 +1,7 @@
 {
   "name": "medosmotr-viz",
   "private": true,
-  "description": "Трёхмерная модель компактного корпуса терминала (лист 16 альбома)",
+  "description": "Трёхмерная модель корпуса терминала на плате ТВ-приставки",
   "scripts": {
     "build": "node build.mjs",
     "render": "node build.mjs && node render.mjs"

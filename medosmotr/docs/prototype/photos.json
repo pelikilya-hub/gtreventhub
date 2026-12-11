@@ -1,28 +1,4 @@
 {
-  "board": {
-    "page": "https://radxa.com/products/rock5/5c/",
-    "image": "https://radxa.com/rock5/rock_5c/banner_rock_5c.webp",
-    "credit": "Radxa",
-    "crop": [0.05, 0.1, 0.95, 1.0]
-  },
-  "emmc": {
-    "page": "https://radxa.com/products/accessories/emmc-module/",
-    "image": "https://radxa.com/storage-expansion/va001/thumb_emmc_module.webp",
-    "credit": "Radxa",
-    "crop": [0.12, 0.06, 0.88, 0.88]
-  },
-  "psu": {
-    "page": "https://radxa.com/products/accessories/power-pd-30w/",
-    "image": "https://radxa.com/power-adapter/ap002/thumb_power_pd30w.webp",
-    "credit": "Radxa",
-    "crop": [0.18, 0.04, 0.84, 0.96]
-  },
-  "screen": {
-    "page": "https://www.waveshare.com/7inch-hdmi-lcd-c.htm",
-    "image": "https://www.waveshare.com/media/catalog/product/cache/1/image/800x800/9df78eab33525d08d6e5fb8d27136e95/7/c/7cp-m_1.jpg",
-    "credit": "Waveshare",
-    "crop": [0.06, 0.18, 0.94, 0.82]
-  },
   "camera": {
     "page": "https://www.elpcctv.com/elp-uvc-1080p-h264-sony-imx323-sensor-low-light-camera-module-usb-with-28mm-lens-for-autonomous-p-300.html",
     "image": "https://www.elpcctv.com/bmz_cache/0/0096183edfc71a59421c163e997329df.image.600x600.jpg",

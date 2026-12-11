@@ -1,5 +1,5 @@
 {
- "when": "2026-12-11 05:18 UTC",
+ "when": "2026-12-11 06:07 UTC",
  "python": "3.13.18",
  "system": "Linux x86_64",
  "lint": {
@@ -8,7 +8,7 @@
  },
  "unit": {
   "ok": true,
-  "passed": 111,
+  "passed": 115,
   "failed": 0,
   "skipped": 3,
   "skip_reasons": [
@@ -17,7 +17,7 @@
     "count": 3
    }
   ],
-  "seconds": 108.8,
+  "seconds": 112.8,
   "files": [
    {
     "file": "tests/test_bp_repeat.py",
@@ -36,7 +36,7 @@
    },
    {
     "file": "tests/test_device_drivers.py",
-    "passed": 19,
+    "passed": 23,
     "skipped": 0
    },
    {
@@ -73,7 +73,7 @@
  },
  "e2e": {
   "ok": true,
-  "seconds": 64.8,
+  "seconds": 66.5,
   "shots": 35,
   "stages": [
    "администратор готовит справочники",

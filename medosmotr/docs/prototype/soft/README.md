@@ -31,7 +31,7 @@
 
 ```bash
 python docs/prototype/soft/assemble.py   # страница → docs/prototype/out/soft/
-python3 docs/prototype/build.py --no-fetch   # альбом с листами 20–32
+python3 docs/prototype/build.py --no-fetch   # альбом с листами 18–30
 ```
 
 Обе команды работают без сети и без запуска программы: снимки и итоги проверок лежат

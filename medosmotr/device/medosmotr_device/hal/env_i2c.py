@@ -9,12 +9,13 @@
 
     [environment]
     driver = "i2c"
-    bus = 1                    # /dev/i2c-1
+    bus = "MCP2221"            # название шины из i2cdetect -l (мост USB) или её номер
     sht31 = 0x44               # адрес датчика; 0 — датчика нет
     bh1750 = 0x23
-    # Команда печатает 0 или 1. Пример для утилит libgpiod 1.x (пакет gpiod),
-    # концевик между входом 17 и «землёй», подтяжка к питанию включена:
-    case_switch_cmd = ["gpioget", "-B", "pull-up", "gpiochip0", "17"]
+    # Команда печатает 0 или 1. Пример для утилит libgpiod 1.x (пакет gpiod): концевик
+    # между выводом G0 моста и «землёй». «{gpiochip:название}» программа сама заменяет
+    # на имя устройства — у моста USB его номер от запуска к запуску может меняться.
+    case_switch_cmd = ["gpioget", "{gpiochip:mcp2221_gpio}", "0"]
     case_closed_value = "0"    # что печатает команда, когда корпус закрыт
 
 Нужна библиотека smbus2: pip install "medosmotr-device[i2c]".
@@ -27,6 +28,7 @@ import time
 from typing import Any
 
 from .base import Environment
+from .lookup import expand_command, i2c_bus_number
 
 SHT31_SINGLE_SHOT = (0x24, 0x00)  # одно измерение, высокая повторяемость, без удержания SCL
 BH1750_POWER_ON = 0x01
@@ -72,7 +74,7 @@ def parse_switch(output: str, closed_value: str) -> bool | None:
 class I2cEnvironment(Environment):
     def __init__(self, cfg: dict[str, Any]) -> None:
         super().__init__(cfg)
-        self.bus_no = int(cfg.get("bus", 1))
+        self.bus = cfg.get("bus", 1)
         self.sht31 = int(cfg.get("sht31", 0x44))
         self.bh1750 = int(cfg.get("bh1750", 0x23))
         self.switch_cmd = [str(a) for a in cfg.get("case_switch_cmd", [])]
@@ -84,7 +86,7 @@ class I2cEnvironment(Environment):
         if self._bus is None:
             from smbus2 import SMBus
 
-            self._bus = SMBus(self.bus_no)
+            self._bus = SMBus(i2c_bus_number(self.bus))
         return self._bus
 
     def _read_block(self, address: int, length: int) -> bytes:
@@ -111,7 +113,7 @@ class I2cEnvironment(Environment):
             return None
         try:
             proc = await asyncio.create_subprocess_exec(
-                *self.switch_cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+                *expand_command(self.switch_cmd), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
             )
         except OSError:
             return None

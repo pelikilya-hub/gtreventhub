@@ -1,4 +1,4 @@
-// Трёхмерная модель компактного корпуса терминала (вариант Б, лист 16 альбома).
+// Трёхмерная модель корпуса терминала на плате ТВ-приставки (лист «Корпус» альбома).
 // Все размеры — миллиметры. Координаты корпуса: x вправо, y вниз, z вглубь,
 // начало — левый верхний угол лицевой панели, как на чертеже.
 
@@ -524,7 +524,7 @@ addPart({
 
 addPart({
   id: 'box',
-  n: 15,
+  n: 1,
   name: 'Приставка',
   spec: 'X96 Max+ или аналог, около 105×105×28 мм',
   off: [0, 0, L2],
@@ -567,9 +567,9 @@ addPart({
 
 addPart({
   id: 'bt',
-  n: 17,
+  n: 3,
   name: 'Адаптер Bluetooth',
-  spec: 'связь с тонометром',
+  spec: 'запасной: если встроенный Bluetooth приставки не заработал',
   off: [-20, 0, L2],
   anchors: [{ p: V(130, 8, 27.5) }, { p: V(130, 15, 31.5) }, { p: V(130, 15, 24) }],
   build(g) {
@@ -594,7 +594,7 @@ addPart({
 
 addPart({
   id: 'bridge',
-  n: 16,
+  n: 2,
   name: 'Мост USB – I2C',
   spec: 'термометр, датчики воздуха, света и вскрытия',
   off: [0, 0, L2],
@@ -765,7 +765,8 @@ const phone = new THREE.Group();
   scene.add(phone);
 }
 
-// габариты для сравнения: зарегистрированный терминал и прежний эскиз
+// габариты для сравнения: зарегистрированный терминал
+const MEDIKON_X = -210; // где стоит габарит «Медикон» М5 в сравнении
 const ghosts = new THREE.Group();
 function ghost(w, h, d, x) {
   const geo = new THREE.BoxGeometry(w, h, d);
@@ -776,14 +777,12 @@ function ghost(w, h, d, x) {
   e.position.copy(m.position);
   ghosts.add(m, e);
 }
-ghost(444, 501, 239, -470);
-ghost(240, 300, 110, -70);
+ghost(444, 501, 239, MEDIKON_X);
 scene.add(ghosts);
 const SIZE_X = 190; // где стоит компактный корпус в сравнении
 const tags = [
-  { view: 'size', p: new THREE.Vector3(-470, 501, -40), title: '«Медикон» М5', text: '444×501×239 мм, 13 кг' },
-  { view: 'size', p: new THREE.Vector3(-70, 300, -20), title: 'Эскиз с листа 8', text: '240×300×110 мм' },
-  { view: 'size', p: new THREE.Vector3(SIZE_X, H + 6, -10), title: 'Компактный корпус', text: '180×135×60 мм' },
+  { view: 'size', p: new THREE.Vector3(MEDIKON_X, 501, -40), title: '«Медикон» М5', text: '444×501×239 мм, 13 кг' },
+  { view: 'size', p: new THREE.Vector3(SIZE_X, H + 6, -10), title: 'Наш корпус', text: '180×135×60 мм' },
   { view: 'size', below: true, p: new THREE.Vector3(SIZE_X + 215, 0, 0), title: 'Телефон', text: '150×72 мм' },
   { view: 'set', p: new THREE.Vector3(0, TERM_Y + H / 2 + 4, -30), title: 'Терминал', text: '180×135×60 мм, на стойке' },
   { view: 'set', below: true, p: new THREE.Vector3(-188, 0, 140), title: 'Тонометр', text: 'отдельно, связь по Bluetooth' },
@@ -864,7 +863,7 @@ const VIEWS = {
   set: { target: [-40, 186, 40], az: 21, el: 12, dist: 1420, t: 0, xray: false, pins: false, show: 'desk' },
   inside: { target: [0, TERM_Y - 2, -30], az: 148, el: 27, dist: 520, t: 0, xray: true, pins: true, show: 'none' },
   parts: { target: [0, TERM_Y - 2, -196], az: 64, el: 17, dist: 960, t: 1, xray: false, pins: true, show: 'none' },
-  size: { target: [-128, 228, -80], az: 15, el: 8, dist: 2280, t: 0, xray: false, pins: false, show: 'size' },
+  size: { target: [20, 228, -80], az: 15, el: 8, dist: 2000, t: 0, xray: false, pins: false, show: 'size' },
 };
 
 const state = { view: 'hero', t: 0, xray: false, pins: false, selected: null, hover: null };

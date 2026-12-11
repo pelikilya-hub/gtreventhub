@@ -11,7 +11,7 @@ import pytest
 
 from medosmotr_device import hal, selfcheck
 from medosmotr_device.config import from_dict
-from medosmotr_device.hal import bp_ble, env_i2c, thermo_mlx90614
+from medosmotr_device.hal import bp_ble, env_i2c, lookup, thermo_mlx90614
 from medosmotr_device.hal.base import MeasureError
 
 
@@ -209,6 +209,91 @@ async def test_case_switch_is_read_through_a_command():
     assert await missing.read() == {}
     ok, detail = await missing.check()
     assert not ok and "вскрытия корпуса" in detail
+
+
+def test_i2c_bus_is_found_by_adapter_name(tmp_path):
+    """Номер шины моста USB меняется от запуска к запуску — в настройках пишут её название."""
+    for folder, name in (
+        ("i2c-0", "DesignWare HDMI"),
+        ("i2c-3", "MCP2221 usb-i2c bridge"),
+        ("i2c-5", "CP2112 SMBus Bridge on hidraw1"),
+    ):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "name").write_text(name + "\n")
+    (tmp_path / "3-0044").mkdir()  # так выглядит в том же каталоге датчик на шине — это не шина
+
+    assert lookup.i2c_bus_number("MCP2221", tmp_path) == 3
+    assert lookup.i2c_bus_number("cp2112", tmp_path) == 5, "регистр букв не важен"
+    assert lookup.i2c_bus_number(8, tmp_path) == 8, "число — это номер, искать нечего"
+    assert lookup.i2c_bus_number("8", tmp_path) == 8
+    with pytest.raises(FileNotFoundError, match="не найдена"):
+        lookup.i2c_bus_number("FT260", tmp_path)
+    with pytest.raises(OSError, match="нескольким"):
+        lookup.i2c_bus_number("bridge", tmp_path)
+
+    # После перестановки моста в другой порт ядро дало шине другой номер — название то же.
+    (tmp_path / "i2c-3" / "name").write_text("Synopsys DesignWare I2C adapter\n")
+    (tmp_path / "i2c-7").mkdir()
+    (tmp_path / "i2c-7" / "name").write_text("MCP2221 usb-i2c bridge\n")
+    assert lookup.i2c_bus_number("MCP2221", tmp_path) == 7
+
+
+def test_gpio_chip_is_found_by_label(tmp_path):
+    """В команде концевика «{gpiochip:название}» заменяется на имя устройства этой микросхемы."""
+    labels = {"gpiochip0": "periphs-banks", "gpiochip1": "aobus-banks", "gpiochip2": "mcp2221_gpio"}
+    for name in labels:
+        (tmp_path / name).touch()
+    (tmp_path / "gpiochip9").touch()  # устройство пропало, пока его опрашивали
+
+    def read_label(path):
+        if path.name not in labels:
+            raise OSError("нет такого устройства")
+        return labels[path.name]
+
+    def chip(label):
+        return lookup.gpio_chip_name(label, tmp_path, read_label)
+
+    assert chip("mcp2221_gpio") == "gpiochip2"
+    assert lookup.expand_command(["gpioget", "{gpiochip:mcp2221_gpio}", "0"], chip) == ["gpioget", "gpiochip2", "0"]
+    assert lookup.expand_command(["gpioget", "-B", "pull-up", "gpiochip4", "11"], chip) == [
+        "gpioget",
+        "-B",
+        "pull-up",
+        "gpiochip4",
+        "11",
+    ], "команда без подстановки не меняется"
+    with pytest.raises(FileNotFoundError, match="не найдена"):
+        chip("cp2112_gpio")
+    labels["gpiochip1"] = "mcp2221_gpio"
+    with pytest.raises(OSError, match="несколько"):
+        chip("mcp2221_gpio")
+
+
+def test_gpio_chip_request_matches_kernel_header():
+    """Номер запроса к ядру: _IOR(0xB4, 0x01, struct gpiochip_info), структура — 68 байт."""
+    read, size, group, number = 2, lookup.CHIPINFO_SIZE, 0xB4, 0x01
+    assert size == 32 + 32 + 4
+    assert lookup.GPIO_GET_CHIPINFO_IOCTL == (read << 30) | (size << 16) | (group << 8) | number
+
+
+async def test_missing_bridge_means_unknown_state_not_a_crash():
+    """Мост отключён: шины и микросхемы с таким названием нет — датчики «не отвечают», программа жива."""
+    sensor = env_i2c.I2cEnvironment(
+        {
+            "driver": "i2c",
+            "bus": "такого-моста-нет",
+            "bh1750": 0,
+            "case_switch_cmd": ["gpioget", "{gpiochip:такой-микросхемы-нет}", "0"],
+        }
+    )
+    assert await sensor.read() == {}
+    ok, detail = await sensor.check()
+    assert not ok
+    assert "температуры и влажности" in detail and "вскрытия корпуса" in detail
+
+    thermometer = thermo_mlx90614.Mlx90614({"driver": "mlx90614", "bus": "такого-моста-нет"})
+    ok, detail = await thermometer.check()
+    assert not ok and ("не найдена" in detail or "smbus2" in detail)
 
 
 async def test_environment_is_built_from_settings():

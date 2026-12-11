@@ -13,7 +13,7 @@
     size = "1280x720"
     fps = 15
     input_format = "mjpeg"     # камера отдаёт MJPEG, плата его перекодирует
-    encoder = "libx264"        # на Rockchip: "h264_rkmpp", на Raspberry Pi 4: "h264_v4l2m2m"
+    encoder = "libx264"        # программное; аппаратного под Linux у приставок на Amlogic нет
 """
 
 from __future__ import annotations

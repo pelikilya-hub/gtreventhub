@@ -2332,12 +2332,26 @@ def sheet_boxsim() -> None:
         ("Часы", "батарейки нет", "при установке отставали — выставлены по серверу"),
     ]
     given_rows = "".join(f"<tr><td><b>{esc(a)}</b></td><td>{esc(b)}</td><td>{esc(c)}</td></tr>" for a, b, c in given)
+
+    def ending(b: dict) -> str:
+        if b["ended"] == "guest-reset":
+            return "перезагрузка: следующий файл"
+        if str(b["ended"]).startswith("setup-error"):
+            return "программа поставлена; перенос оборвался"
+        if ins.get("resumed_after") and b is ins["boots"][-1]:
+            return "повторное включение: перенос, сверка, выключение"
+        return "установка, перенос, выключение"
+
     boots = "".join(
         f"<tr><td>{b['boot']}</td><td>{esc(short(b['dtb']))}</td><td>{'есть' if b['network'] else 'нет'}</td>"
-        f"<td>{minutes(b['seconds'])}</td><td>"
-        + ("перезагрузка: следующий файл" if b["ended"] == "guest-reset" else "установка, перенос, выключение")
-        + "</td></tr>"
+        f"<td>{minutes(b['seconds'])}</td><td>{ending(b)}</td></tr>"
         for b in ins["boots"]
+    )
+    resumed = (
+        "Перенос в третьей загрузке оборвался из-за ошибки в заглушке программы переноса (в самом симуляторе); "
+        "приставку включили с той же картой ещё раз — сделанные шаги пропущены, перенос закончен. "
+        if ins.get("resumed_after")
+        else ""
     )
     software = exams["software_s"]["median"]
     results = [
@@ -2420,7 +2434,7 @@ def sheet_boxsim() -> None:
       <tbody>{boots}</tbody>
     </table>
     <p class="bx-p">«Родной» файл платы симулятора — {esc(short(r["meta"]["board_dtb"]))}: с остальными у него нет
-    сети, как у настоящей платы с чужим файлом. Программа ставилась {minutes(ins["program_install_s"] or 0)},
+    сети, как у настоящей платы с чужим файлом. {esc(resumed)}Программа ставилась {minutes(ins["program_install_s"] or 0)},
     перенос во встроенную память — {minutes(ins["transfer_s"] or 0)}; под эмуляцией это дольше, чем на приставке.
     Во встроенной памяти было: {esc(before)}; стало: {esc(after)}. {esc(packages)}Браузер экрана — {esc(browser)}.</p>
   </div>

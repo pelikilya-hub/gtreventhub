@@ -56,9 +56,24 @@ sed -i -E "s|^FDT=.*|FDT=/dtb/amlogic/$FDTFILE|; s|root=[^ ]+|root=UUID=$uuid|" 
 echo "[STEPS] Copying ROOTFS..."
 rm -f /etc/machine-id
 systemd-machine-id-setup >/dev/null 2>&1 || true
-tar -C / --one-file-system --xattrs --acls --numeric-owner -cf - . | tar -C "$work/root" --xattrs --acls --numeric-owner -xf -
-mkdir -p "$work/root"/{boot,dev,proc,sys,run,tmp,mnt,media}
+# Как у настоящей программы: служебные папки создаются пустыми, остальное копируется по
+# папкам из её списка. Код 1 у архиватора — «файл менялся во время чтения» (журналы
+# работающей системы) — не ошибка; настоящая программа коды tar не проверяет вовсе.
+mkdir -p "$work/root"/{boot,dev,media,mnt,proc,run,sys,tmp}
 chmod 1777 "$work/root/tmp"
+cd /
+for src in etc home opt root selinux srv usr var; do
+    [[ -d "$src" ]] || continue
+    echo "[INFO] Copying [ $src ] ..."
+    set +e
+    tar --warning=no-file-changed -cf - "$src" | (cd "$work/root" && tar -xpf -)
+    codes=("${PIPESTATUS[@]}")
+    set -e
+    [[ ${codes[0]} -le 1 && ${codes[1]} -eq 0 ]] || { echo "[ERROR] Failed to copy [ $src ]." && exit 1; }
+done
+ln -sf usr/bin "$work/root/bin"
+ln -sf usr/lib "$work/root/lib"
+ln -sf usr/sbin "$work/root/sbin"
 cat >"$work/root/etc/fstab" <<FSTAB
 UUID=$uuid  /      ext4  defaults,noatime,nodiratime,commit=600,errors=remount-ro  0 1
 LABEL=BOOT_EMMC  /boot  vfat  defaults  0 2

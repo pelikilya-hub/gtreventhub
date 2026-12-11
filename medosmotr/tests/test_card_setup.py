@@ -152,6 +152,19 @@ def test_conf_set_replaces_and_appends(box: Box) -> None:
     assert (box.card / "card.conf").read_text() == "DEVICE_KEY=\nTO_INTERNAL=no\nREINSTALL=yes\n"
 
 
+def test_interrupted_transfer_is_repeated_and_finished_one_is_not(box: Box) -> None:
+    """Раздел системы во встроенной памяти без отметки о сверке — перенос оборвался: его повторяют.
+
+    С отметкой там готовая система терминала: повторное включение с картой её не трогает,
+    пока в card.conf не задано REINSTALL=yes.
+    """
+    (box.card / "card.conf").write_text("TO_INTERNAL=yes\n")
+    assert box.run('internal_verdict ""').stdout.strip() == "redo"
+    assert box.run('internal_verdict "60cee51c6a22dad0 2026-12-11T08:48:00Z"').stdout.strip() == "skip"
+    (box.card / "card.conf").write_text("TO_INTERNAL=yes\nREINSTALL=yes\n")
+    assert box.run('internal_verdict "60cee51c6a22dad0 2026-12-11T08:48:00Z"').stdout.strip() == "redo"
+
+
 def test_values_with_quotes_are_refused_for_settings(box: Box) -> None:
     done = box.run("toml_safe \"https://a.example\"; echo $?; toml_safe 'a\"b'; echo $?; toml_safe 'a\\b'; echo $?")
     assert done.stdout.split() == ["0", "1", "1"]

@@ -51,6 +51,7 @@ import reliability as rel  # noqa: E402 — стенд надёжности: с�
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 MAKE_CARD = ROOT / "deploy" / "device" / "card" / "make-card.sh"
+SETUP_SH = ROOT / "deploy" / "device" / "card" / "setup.sh"
 MIB = 1024 * 1024
 
 # Показатели приставки. Скорости накопителей — осторожные оценки для недорогой карты
@@ -401,6 +402,27 @@ def make_card(base: Path, work: Path, conf: str) -> Path:
     return card
 
 
+def refresh_card(card: Path, work: Path, server_url: str) -> None:
+    """Та же карта перед повторным включением — как если бы её поправили на компьютере.
+
+    На карту кладутся текущие setup.sh и заглушка программы переноса (так проверяется
+    исправление после сбоя), в card.conf — адрес сервера стенда: он запущен заново на
+    другом порту. Программа, её пакеты и всё, что установка уже сделала, остаются как были.
+    """
+    target = f"{card}@@{partitions(card)[1]['start']}"
+    env = {**os.environ, "MTOOLS_SKIP_CHECK": "1"}
+    conf = fat_read(card, "medosmotr/card.conf").decode()
+    conf_file = work / "card.conf"
+    conf_file.write_text(re.sub(r"(?m)^SERVER_URL=.*$", f"SERVER_URL={server_url}", conf))
+    for source, name in ((SETUP_SH, "setup.sh"), (conf_file, "card.conf")):
+        subprocess.run(["mcopy", "-o", "-i", target, str(source), f"::medosmotr/{name}"], check=True, env=env)  # noqa: S603, S607
+    with Loop(card) as loop:
+        root = loop.mount(2, work / "mnt" / "card-root")
+        shutil.copyfile(HERE / "standin/armbian-install", root / "usr/sbin/armbian-install")
+        (root / "usr/sbin/armbian-install").chmod(0o755)
+        sh("sync")
+
+
 # --------------------------------------------------------------------------
 # Виртуальная машина
 # --------------------------------------------------------------------------
@@ -464,6 +486,7 @@ class Vm:
         self.qmp: Qmp | None = None
         self.tunnel_proc: subprocess.Popen[bytes] | None = None
         self.started = 0.0
+        self.errors_before = 0
         self.fdt = ""
 
     def start(self) -> None:
@@ -518,6 +541,7 @@ class Vm:
         else:
             cmd += ["-nic", "none"]
         self.started = time.monotonic()
+        self.errors_before = len(self.setup_errors())
         self.proc = subprocess.Popen(  # noqa: S603
             cmd,
             stdout=open(self.work / f"qemu-{self.name}.log", "ab"),
@@ -540,8 +564,8 @@ class Vm:
             except subprocess.TimeoutExpired:
                 pass
             if self.card is not None:
-                text = fat_read(self.card, "medosmotr/setup.log").decode(errors="replace")
-                failed = [line for line in text.splitlines() if " ОШИБКА: " in line]
+                # Строки об ошибках прошлых включений остаются в журнале карты — они не в счёт.
+                failed = self.setup_errors()[self.errors_before :]
                 if failed:
                     time.sleep(20)  # сообщение об ошибке успевает попасть на снимок экрана
                     self.kill()
@@ -549,6 +573,12 @@ class Vm:
             if time.monotonic() > deadline:
                 self.kill()
                 raise SimError(f"машина «{self.name}» не завершилась за {timeout:.0f} с, см. serial-{self.name}.log")
+
+    def setup_errors(self) -> list[str]:
+        if self.card is None:
+            return []
+        text = fat_read(self.card, "medosmotr/setup.log").decode(errors="replace")
+        return [line for line in text.splitlines() if " ОШИБКА: " in line]
 
     def uptime(self) -> float:
         return time.monotonic() - self.started
@@ -694,21 +724,31 @@ def setup_stages(log_text: str) -> list[dict[str, str]]:
 
 
 def seconds_between(stages: list[dict[str, str]], start: str, end: str) -> float | None:
-    def moment(part: str) -> datetime | None:
-        for stage in stages:
-            if part in stage["text"]:
-                return datetime.strptime(stage["at"], "%Y-%m-%d %H:%M:%S")
+    """Секунды от строки start до строки end. Если шаг начинался несколько раз, берётся
+    последнее начало перед концом: повторённый после сбоя шаг считается по удачной попытке."""
+
+    def at(stage: dict[str, str]) -> datetime:
+        return datetime.strptime(stage["at"], "%Y-%m-%d %H:%M:%S")
+
+    finish = next((i for i, stage in enumerate(stages) if end in stage["text"]), None)
+    if finish is None:
         return None
+    begin = next((i for i in range(finish, -1, -1) if start in stages[i]["text"]), None)
+    return (at(stages[finish]) - at(stages[begin])).total_seconds() if begin is not None else None
 
-    first, last = moment(start), moment(end)
-    return (last - first).total_seconds() if first and last else None
 
+def phase_install(
+    args: argparse.Namespace, work: Path, card: Path, emmc: Path, shots: Path, previous: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Загрузки с карты до тех пор, пока установка не выключит приставку сама.
 
-def phase_install(args: argparse.Namespace, work: Path, card: Path, emmc: Path, shots: Path) -> dict[str, Any]:
-    """Загрузки с карты до тех пор, пока установка не выключит приставку сама."""
-    boots: list[dict[str, Any]] = []
-    began = time.monotonic()
-    for number in range(1, 12):
+    previous — итог прошлого запуска, если установка в нём оборвалась: приставка включается
+    с той же картой ещё раз, загрузки нумеруются дальше, время складывается.
+    """
+    boots: list[dict[str, Any]] = list(previous["boots"]) if previous else []
+    began = time.monotonic() - (previous["wall_s"] if previous else 0)
+    first = len(boots) + 1
+    for number in range(first, first + 11):
         vm = Vm(work, card, emmc, args.ssh_port, nic=True, name=f"card{number}")
         # Плата «понимает» только свой файл описания: с чужим у неё нет сети по кабелю.
         fdt = dict(line.split("=", 1) for line in fat_read(card, "uEnv.txt").decode().splitlines() if "=" in line)[
@@ -717,7 +757,7 @@ def phase_install(args: argparse.Namespace, work: Path, card: Path, emmc: Path, 
         vm.nic = fdt == args.board_dtb
         log(f"Загрузка с карты №{number}: файл описания платы {fdt}, сеть по кабелю — {'есть' if vm.nic else 'нет'}")
         vm.start()
-        if number == 1 or vm.nic:
+        if number == first or vm.nic:
             threading.Thread(target=progress_shots, args=(vm, shots, number), daemon=True).start()
         reason = vm.wait(args.install_timeout)
         boots.append({"boot": number, "dtb": fdt, "network": vm.nic, "seconds": round(vm.uptime(), 1), "ended": reason})
@@ -730,8 +770,11 @@ def phase_install(args: argparse.Namespace, work: Path, card: Path, emmc: Path, 
     browser = re.search(r"экран: cage и браузер (\S+)", text)
     downloaded = re.findall(r"Need to get ([\d.,]+) ([kM]B)", text)
     ok = any("ГОТОВО. Когда приставка выключится" in s["text"] for s in stages)
+    interrupted = [b for b in boots[:-1] if str(b["ended"]).startswith("setup-error")]
     return {
         "ok": ok and boots[-1]["ended"] == "guest-shutdown",
+        # Установка оборвалась и была продолжена повторным включением с той же картой.
+        "resumed_after": interrupted[-1]["ended"].split(": ", 1)[1] if interrupted else None,
         "boots": boots,
         "wall_s": round(time.monotonic() - began, 1),
         "dtb_state": fat_read(card, "medosmotr/dtb.state").decode(errors="replace").splitlines(),
@@ -943,7 +986,17 @@ async def run(args: argparse.Namespace, work: Path, report: dict[str, Any]) -> N
     emmc = work / "emmc.img"
     vm: Vm | None = None
     try:
-        if not args.skip_install:
+        if args.resume_install:
+            # Повторное включение с той же картой после оборванной установки.
+            previous = json.loads(args.resume_install.read_text(encoding="utf-8"))
+            card = work / "card.img"
+            refresh_card(card, work, f"http://10.0.2.2:{stand.port}")
+            log("Повторное включение с той же картой: установка должна продолжиться с места остановки")
+            report["emmc_labels_before"] = previous.get("emmc_labels_before", [])
+            report["install"] = phase_install(args, work, card, emmc, shots, previous=previous["install"])
+            if not report["install"]["ok"]:
+                raise SimError("установка с карты не дошла до конца, см. setup.log и serial-card*.log")
+        elif not args.skip_install:
             base = build_base(args.cloud_image, work)
             card = make_card(base, work, card_conf(stand, public_key, args))
             emmc = build_emmc(work)
@@ -1017,6 +1070,12 @@ def main() -> int:
     parser.add_argument("--install-timeout", type=float, default=5400)
     parser.add_argument("--boot-timeout", type=float, default=900)
     parser.add_argument("--skip-install", action="store_true", help="взять встроенную память из прошлого прогона")
+    parser.add_argument(
+        "--resume-install",
+        type=Path,
+        metavar="ОТЧЁТ",
+        help="установка в прошлом прогоне оборвалась: включить приставку с той же картой ещё раз (отчёт того прогона)",
+    )
     parser.add_argument("--skip-benchmark", action="store_true")
     args = parser.parse_args()
     if os.geteuid() != 0:
@@ -1026,7 +1085,8 @@ def main() -> int:
         if shutil.which(tool) is None:
             print(f"Не найдена программа {tool}", file=sys.stderr)
             return 2
-    if not args.skip_install and (args.cloud_image is None or not args.cloud_image.exists()):
+    fresh = not args.skip_install and not args.resume_install
+    if fresh and (args.cloud_image is None or not args.cloud_image.exists()):
         print("Нужен образ Ubuntu для ARM: --cloud-image noble-server-cloudimg-arm64.img", file=sys.stderr)
         return 2
     work = args.work.resolve()

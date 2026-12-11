@@ -525,6 +525,18 @@ tree_sum() {
     (cd "$1" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
 }
 
+# Что делать с системой, найденной во встроенной памяти (раздел ROOTFS_EMMC).
+# Отметку installed-from-card ставит сверка после переноса: есть отметка — там готовая
+# система терминала, перенос пропускается (skip). Нет отметки — перенос не закончился
+# (оборвалось питание, ошибка записи) или там чужая система: переносим заново (redo).
+internal_verdict() {
+    if [[ -n "$1" && "$(conf_get REINSTALL no)" != "yes" ]]; then
+        echo skip
+    else
+        echo redo
+    fi
+}
+
 stage_transfer() {
     local id dtb box part mount_dir src_sum dst_sum marker
     id="$(build_id)"
@@ -541,11 +553,12 @@ stage_transfer() {
     if [[ -n "$part" ]] && mount -o ro "$part" "$mount_dir" 2>/dev/null; then
         marker="$(head -n1 "$mount_dir/etc/medosmotr/installed-from-card" 2>/dev/null)"
         umount "$mount_dir"
-        if [[ "$(conf_get REINSTALL no)" != "yes" ]]; then
+        if [[ "$(internal_verdict "$marker")" == "skip" ]]; then
             rmdir "$mount_dir"
-            say "Во встроенной памяти уже стоит система терминала (сборка ${marker:-неизвестна}). Перенос пропущен: выньте карту и включите приставку заново. Чтобы поставить заново, задайте REINSTALL=yes."
+            say "Во встроенной памяти уже стоит система терминала (сборка ${marker%% *}). Перенос пропущен: выньте карту и включите приставку заново. Чтобы поставить заново, задайте REINSTALL=yes."
             return 0
         fi
+        [[ -n "$marker" ]] || say "Во встроенной памяти — незаконченный перенос (отметки о сверке нет). Перенос выполняется заново."
     fi
     dtb="$(dtb_current)"
     box="$(conf_get BOX_ID)"

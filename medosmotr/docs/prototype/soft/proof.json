@@ -1,5 +1,5 @@
 {
- "when": "2026-12-11 03:00 UTC",
+ "when": "2026-12-11 03:05 UTC",
  "python": "3.13.18",
  "system": "Linux x86_64",
  "lint": {
@@ -17,7 +17,7 @@
     "count": 3
    }
   ],
-  "seconds": 60.0,
+  "seconds": 60.5,
   "files": [
    {
     "file": "tests/test_bp_repeat.py",
@@ -68,7 +68,7 @@
  },
  "e2e": {
   "ok": true,
-  "seconds": 65.3,
+  "seconds": 65.4,
   "shots": 35,
   "stages": [
    "администратор готовит справочники",

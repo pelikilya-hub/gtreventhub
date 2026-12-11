@@ -115,7 +115,16 @@ install -m 0644 "$HERE/watchdog.conf" /etc/systemd/system.conf.d/medosmotr-watch
 systemctl daemon-reload
 systemctl enable systemd-timesyncd.service medosmotr-device.service medosmotr-maint.path \
     medosmotr-clock.service medosmotr-clock.timer
-systemctl start medosmotr-maint.path medosmotr-clock.timer
+systemctl start medosmotr-maint.path
+# Сверка часов по серверу запускается сразу только с уже заполненными настройками. Пока в них
+# образец, служба часов стучалась бы по адресу из образца: при установке с карты это давало
+# на экране красную строку «FAILED … часы по серверу», хотя установка шла как надо.
+# Таймер включён, поэтому заработает при следующем включении — или командой из подсказки ниже.
+if cmp -s "$HERE/device.example.toml" /etc/medosmotr/device.toml; then
+    echo "   сверка часов по серверу начнётся, когда в настройки впишут адрес сервера"
+else
+    systemctl start medosmotr-clock.timer
+fi
 if [[ $KIOSK != no ]]; then
     echo "   экран: cage и браузер $KIOSK"
     systemctl enable medosmotr-kiosk.service
@@ -127,6 +136,6 @@ echo "Готово. Версия и контрольная сумма прогр
 echo "Дальше:"
 echo "  1. отредактируйте /etc/medosmotr/device.toml"
 echo "  2. проверьте приборы:  sudo -u medosmotr medosmotr-device check"
-echo "  3. запустите:          systemctl start medosmotr-device medosmotr-kiosk"
+echo "  3. запустите:          systemctl start medosmotr-clock.timer medosmotr-device medosmotr-kiosk"
 echo "  4. журнал:             journalctl -u medosmotr-device -f"
 echo "  5. удалённый доступ:   заполните /etc/medosmotr/remote.env (образец рядом) — см. docs/operations.md"

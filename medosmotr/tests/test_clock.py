@@ -8,7 +8,10 @@
 
 from __future__ import annotations
 
+import os
+import shutil
 import ssl
+import subprocess
 import threading
 import time
 import urllib.error
@@ -233,3 +236,35 @@ def test_units_start_clock_before_agent_and_installer_enables_them():
     install = (DEVICE / "install.sh").read_text(encoding="utf-8")
     assert '"$HERE/medosmotr-clock" /usr/local/sbin/medosmotr-clock' in install
     assert "medosmotr-clock.service medosmotr-clock.timer" in install
+
+
+def test_installer_starts_clock_timer_only_with_filled_settings(tmp_path):
+    """Пока в настройках образец, сверка часов не запускается: служба стучалась бы по адресу из образца.
+
+    При установке с карты настройки вписываются уже после install.sh, и запуск таймера в нём
+    давал на экране установки красную строку «FAILED … часы по серверу».
+    """
+    install = (DEVICE / "install.sh").read_text(encoding="utf-8")
+    start = install.index('if cmp -s "$HERE/device.example.toml" /etc/medosmotr/device.toml; then')
+    block = install[start : install.index("\nfi\n", start) + 4]
+    commands = [line for line in install.replace(block, "").splitlines() if not line.lstrip().startswith(("echo", "#"))]
+    assert not any("medosmotr-clock.timer" in line and "systemctl start" in line for line in commands)
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    calls = tmp_path / "calls"
+    systemctl = fake_bin / "systemctl"
+    systemctl.write_text(f'#!/bin/sh\necho "$*" >> "{calls}"\n')
+    systemctl.chmod(0o755)
+    config = tmp_path / "device.toml"
+    script = block.replace("/etc/medosmotr/device.toml", str(config))
+    env = {**os.environ, "PATH": f"{fake_bin}:{os.environ['PATH']}", "HERE": str(DEVICE)}
+
+    shutil.copy(DEVICE / "device.example.toml", config)
+    done = subprocess.run(["bash", "-euc", script], env=env, capture_output=True, text=True, check=True)  # noqa: S603, S607
+    assert not calls.exists()
+    assert "сверка часов по серверу начнётся" in done.stdout
+
+    config.write_text(config.read_text(encoding="utf-8").replace("medosmotr.example.ru", "medosmotr.test"), "utf-8")
+    subprocess.run(["bash", "-euc", script], env=env, check=True)  # noqa: S603, S607
+    assert calls.read_text(encoding="utf-8").splitlines() == ["start medosmotr-clock.timer"]

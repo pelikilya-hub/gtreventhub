@@ -501,6 +501,8 @@ class Vm:
         fat_read(boot_disk, uenv["LINUX"].lstrip("/"), kernel)
         fat_read(boot_disk, uenv["INITRD"].lstrip("/"), initrd)
         append = re.sub(r"console=ttyAML0\S*", "console=ttyAMA0", uenv["APPEND"])
+        # У приставки нет часов с батарейкой — не должно быть их и у машины симулятора.
+        append += " modprobe.blacklist=rtc_pl031"
         qmp_path = self.work / f"qmp-{self.name}.sock"
         qmp_path.unlink(missing_ok=True)
         cmd = [
@@ -828,6 +830,7 @@ async def cold_boot(args: argparse.Namespace, stand: rel.Stand, vm: Vm, shots: P
     await rel.wait_qr(stand, timeout=args.boot_timeout)
     result["qr_s"] = round(vm.uptime(), 1)
     result["guest"] = guest_boot_times(vm)
+    result["clock"] = clock_state(vm)
     # Экран: браузер должен успеть нарисовать страницу — ждём, пока на снимке появится белый квадрат QR-кода.
     result["screen_s"] = None
     for _ in range(60):
@@ -840,6 +843,38 @@ async def cold_boot(args: argparse.Namespace, stand: rel.Stand, vm: Vm, shots: P
     return result
 
 
+def clock_state(vm: Vm) -> dict[str, Any]:
+    """Часы приставки после включения: батарейки нет, время берётся из последней записи на диске."""
+
+    def journal(unit: str, needle: str) -> str:
+        return vm.ssh(f"journalctl -b -u {unit} -o cat --no-pager | grep -m1 '{needle}'", check=False).strip()
+
+    guest = float(vm.ssh("date -u +%s.%N").strip())
+    return {
+        "battery_clock": bool(vm.ssh("ls /sys/class/rtc 2>/dev/null", check=False).strip()),
+        "ntp_synchronized": vm.ssh("timedatectl show -p NTPSynchronized --value", check=False).strip() == "yes",
+        "restored_from_disk": journal("systemd-timesyncd.service", "restored from recorded timestamp"),
+        "clock_service": journal("medosmotr-clock.service", "medosmotr-clock:"),
+        # Вместе с задержкой самого запроса по ssh — секунда-другая.
+        "difference_with_stand_s": round(guest - time.time(), 1),
+    }
+
+
+def age_saved_clock(emmc: Path, work: Path, hours: float) -> None:
+    """«Приставка пролежала выключенной»: запись о времени на её диске делается старше.
+
+    Часов с батарейкой нет, поэтому после включения система начинает с времени, которое
+    служба времени сохранила на диск перед выключением.
+    """
+    with Loop(emmc) as disk:
+        root = disk.mount(2, work / "mnt" / "emmc-root")
+        saved = root / "var/lib/systemd/timesync/clock"
+        if not saved.exists():
+            raise SimError("на диске приставки нет записи службы времени — состарить нечего")
+        moment = time.time() - hours * 3600
+        os.utime(saved, (moment, moment))
+
+
 def guest_boot_times(vm: Vm) -> dict[str, Any]:
     """Отметки самой системы: секунды от запуска ядра."""
     out: dict[str, Any] = {}
@@ -849,6 +884,16 @@ def guest_boot_times(vm: Vm) -> dict[str, Any]:
         raw = vm.ssh(f"systemctl show {unit} -p ActiveEnterTimestampMonotonic --value", check=False).strip()
         if raw.isdigit() and int(raw) > 0:
             out[unit] = round(int(raw) / 1e6, 1)
+    # Сколько сверка часов с сервером задержала запуск программы.
+    raw = vm.ssh(
+        "systemctl show medosmotr-clock.service -p ExecMainStartTimestampMonotonic -p ExecMainExitTimestampMonotonic --value",
+        check=False,
+    ).split()
+    if len(raw) == 2 and all(v.isdigit() and int(v) > 0 for v in raw):
+        out["medosmotr-clock.service"] = {
+            "start": round(int(raw[0]) / 1e6, 1),
+            "took": round((int(raw[1]) - int(raw[0])) / 1e6, 1),
+        }
     return out
 
 
@@ -959,7 +1004,10 @@ def write_summary(report: dict[str, Any]) -> str:
     if report.get("kill"):
         lines.append(f"Гибель программы: QR-код снова на экране через {report['kill']['to_qr_s']} с.")
     if report.get("reboot"):
-        lines.append(f"Перезагрузка приставки: QR-код готов через {report['reboot']['qr_s']} с после включения.")
+        lines.append(
+            f"Включение после {report['reboot'].get('off_hours', 0)} ч простоя: QR-код готов через "
+            f"{report['reboot']['qr_s']} с; часы: {report['reboot'].get('clock', {}).get('clock_service', '—')}"
+        )
     if bench:
         lines.append(
             f"Процессор симулятора: 7-Zip {bench.get('7zip_mips_4_threads')} MIPS на 4 потоках; "
@@ -967,6 +1015,9 @@ def write_summary(report: dict[str, Any]) -> str:
             f"настройками, {bench.get('x264_720p15_ultrafast', {}).get('fps')} — упрощёнными (нужно 15)."
         )
     return "\n".join(lines)
+
+
+OFF_HOURS = 12  # на сколько «выключают» приставку перед вторым включением
 
 
 async def run(args: argparse.Namespace, work: Path, report: dict[str, Any]) -> None:
@@ -1030,12 +1081,14 @@ async def run(args: argparse.Namespace, work: Path, report: dict[str, Any]) -> N
         log("Гибель программы терминала")
         report["kill"] = await phase_kill(stand, vm, 3)
 
-        log("Перезагрузка приставки командой и запуск заново")
+        log(f"Выключение на ночь: запись о времени на диске состарена на {OFF_HOURS} ч, включение заново")
         vm.kill_tunnel()
-        vm.ssh("systemctl reboot", check=False)
+        vm.ssh("systemctl poweroff", check=False)
         vm.wait(300)
+        age_saved_clock(emmc, work, OFF_HOURS)
         vm = Vm(work, None, emmc, args.ssh_port, nic=True, name="emmc2")
         report["reboot"] = await cold_boot(args, stand, vm, shots, "screen-after-reboot")
+        report["reboot"]["off_hours"] = OFF_HOURS
         report["after_reboot_exam"] = await phase_exams(stand, 1)
 
         if not args.skip_benchmark:

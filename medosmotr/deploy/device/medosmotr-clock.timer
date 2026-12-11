@@ -1,0 +1,13 @@
+# Повторная сверка часов с сервером: если при включении сеть ещё не поднялась (модем
+# соединяется дольше), часы поправятся при следующем запуске.
+# Кладётся в /etc/systemd/system/medosmotr-clock.timer
+[Unit]
+Description=Терминал медосмотров — сверка часов раз в 10 минут
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

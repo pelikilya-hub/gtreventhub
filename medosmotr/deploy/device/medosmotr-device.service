@@ -2,7 +2,7 @@
 # Кладётся в /etc/systemd/system/medosmotr-device.service
 [Unit]
 Description=Терминал медосмотров — агент
-After=network-online.target bluetooth.target time-sync.target
+After=network-online.target bluetooth.target time-sync.target medosmotr-clock.service
 Wants=network-online.target
 # Перезапускать программу — всегда, сколько бы раз подряд она ни завершилась:
 # терминал, который «сдался» и ждёт человека с клавиатурой, хуже любого другого исхода.

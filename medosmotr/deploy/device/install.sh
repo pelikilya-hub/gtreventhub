@@ -94,14 +94,19 @@ install -m 0644 "$HERE/medosmotr-kiosk.service" /etc/systemd/system/medosmotr-ki
 install -m 0755 "$HERE/medosmotr-maint" /usr/local/sbin/medosmotr-maint
 install -m 0644 "$HERE/medosmotr-maint.path" /etc/systemd/system/medosmotr-maint.path
 install -m 0644 "$HERE/medosmotr-maint.service" /etc/systemd/system/medosmotr-maint.service
+# Часы по серверу: у платы нет часов с батарейкой, а служба времени в сети может молчать.
+install -m 0755 "$HERE/medosmotr-clock" /usr/local/sbin/medosmotr-clock
+install -m 0644 "$HERE/medosmotr-clock.service" /etc/systemd/system/medosmotr-clock.service
+install -m 0644 "$HERE/medosmotr-clock.timer" /etc/systemd/system/medosmotr-clock.timer
 # Удалённый доступ: служба ставится, но не включается — её запускает администратор из кабинета.
 install -m 0644 "$HERE/medosmotr-remote.service" /etc/systemd/system/medosmotr-remote.service
 # Аппаратный сторожевой таймер: зависшая система перезагрузит себя сама.
 install -d -m 0755 /etc/systemd/system.conf.d
 install -m 0644 "$HERE/watchdog.conf" /etc/systemd/system.conf.d/medosmotr-watchdog.conf
 systemctl daemon-reload
-systemctl enable systemd-timesyncd.service medosmotr-device.service medosmotr-maint.path
-systemctl start medosmotr-maint.path
+systemctl enable systemd-timesyncd.service medosmotr-device.service medosmotr-maint.path \
+    medosmotr-clock.service medosmotr-clock.timer
+systemctl start medosmotr-maint.path medosmotr-clock.timer
 if [[ $KIOSK != no ]]; then
     echo "   экран: cage и браузер $KIOSK"
     systemctl enable medosmotr-kiosk.service

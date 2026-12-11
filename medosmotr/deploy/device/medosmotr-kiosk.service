@@ -23,6 +23,10 @@ TTYReset=yes
 TTYVHangup=yes
 TTYVTDisallocate=yes
 StandardInput=tty-fail
+# Без этих двух строк сообщения композитора и браузера уходят на ту же консоль, где их никто
+# не увидит. С ними причина чёрного экрана читается командой journalctl -u medosmotr-kiosk.
+StandardOutput=journal
+StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
 Environment=XDG_SESSION_TYPE=wayland

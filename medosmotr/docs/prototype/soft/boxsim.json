@@ -1,0 +1,406 @@
+{
+  "meta": {
+    "date": "2026-12-11T15:38:40+00:00",
+    "box": {
+      "model": "X96 Max+ (Amlogic S905X3, 4/32 ГБ)",
+      "cpu": "cortex-a55",
+      "cores": 4,
+      "ram_mb": 3800,
+      "emmc_bytes": 31268536320,
+      "card": {
+        "read_mb_s": 20,
+        "write_mb_s": 10,
+        "read_iops": 1500,
+        "write_iops": 500
+      },
+      "emmc": {
+        "read_mb_s": 100,
+        "write_mb_s": 30,
+        "read_iops": 3000,
+        "write_iops": 1000
+      }
+    },
+    "board_dtb": "meson-sm1-x96-max-plus-2101.dtb",
+    "host_cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "host_cores": 4,
+    "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+    "note": "Симулятор: показатели приставки, но не её чип. Загрузчик, ядро Armbian и armbian-install заменены стендом, ядром Ubuntu и заглушкой. Приборы — эмуляторы.",
+    "wall_s": 5330.1
+  },
+  "emmc_labels_before": [
+    "ANDROID"
+  ],
+  "install": {
+    "ok": true,
+    "resumed_after": null,
+    "boots": [
+      {
+        "boot": 1,
+        "dtb": "meson-sm1-x96-max-plus-100m.dtb",
+        "network": false,
+        "seconds": 198.9,
+        "ended": "guest-reset"
+      },
+      {
+        "boot": 2,
+        "dtb": "meson-sm1-x96-max-plus.dtb",
+        "network": false,
+        "seconds": 212.1,
+        "ended": "guest-reset"
+      },
+      {
+        "boot": 3,
+        "dtb": "meson-sm1-x96-max-plus-2101.dtb",
+        "network": true,
+        "seconds": 2313.3,
+        "ended": "guest-shutdown"
+      }
+    ],
+    "wall_s": 2724.6,
+    "dtb_state": [
+      "meson-sm1-x96-max-plus-100m.dtb net=0 bt=0 mem=1",
+      "meson-sm1-x96-max-plus.dtb net=0 bt=0 mem=1",
+      "meson-sm1-x96-max-plus-2101.dtb net=1 bt=0 mem=1",
+      "chosen meson-sm1-x96-max-plus-2101.dtb"
+    ],
+    "card_conf_key_erased": true,
+    "program_install_s": 1671.0,
+    "python_packages_from_card": true,
+    "kiosk_browser": "webkitgtk",
+    "system_packages_downloaded_mb": 178.2,
+    "transfer_s": 382.0,
+    "stages": [
+      {
+        "at": "2026-12-11 15:49:33",
+        "text": "Установка терминала с карты. Плата: linux,dummy-virt; память 3.5 ГБ; файл описания платы: meson-sm1-x96-max-plus-100m.dtb."
+      },
+      {
+        "at": "2026-12-11 15:50:19",
+        "text": "Файл описания платы meson-sm1-x96-max-plus-100m.dtb: сеть — нет, встроенная память — видна, Bluetooth — нет."
+      },
+      {
+        "at": "2026-12-11 15:50:19",
+        "text": "Пробуем следующий файл описания платы: meson-sm1-x96-max-plus.dtb. Перезагрузка."
+      },
+      {
+        "at": "2026-12-11 15:50:47",
+        "text": "Установка терминала с карты. Плата: linux,dummy-virt; память 3.5 ГБ; файл описания платы: meson-sm1-x96-max-plus.dtb."
+      },
+      {
+        "at": "2026-12-11 15:51:32",
+        "text": "Файл описания платы meson-sm1-x96-max-plus.dtb: сеть — нет, встроенная память — видна, Bluetooth — нет."
+      },
+      {
+        "at": "2026-12-11 15:51:33",
+        "text": "Пробуем следующий файл описания платы: meson-sm1-x96-max-plus-2101.dtb. Перезагрузка."
+      },
+      {
+        "at": "2026-12-11 15:51:58",
+        "text": "Установка терминала с карты. Плата: linux,dummy-virt; память 3.5 ГБ; файл описания платы: meson-sm1-x96-max-plus-2101.dtb."
+      },
+      {
+        "at": "2026-12-11 15:52:06",
+        "text": "Файл описания платы meson-sm1-x96-max-plus-2101.dtb: сеть — есть, встроенная память — видна, Bluetooth — нет."
+      },
+      {
+        "at": "2026-12-11 16:01:38",
+        "text": "Служба времени не ответила; часы выставлены по серверу: 2026-12-11 16:01:38 UTC."
+      },
+      {
+        "at": "2026-12-11 16:01:38",
+        "text": "Установка программы терминала (сборка 7e939eca9f5cba11): пакеты системы и окружение Python. Это несколько минут."
+      },
+      {
+        "at": "2026-12-11 16:29:29",
+        "text": "Программа установлена: 0.1.0 725869092dec631797222f3c2329c1640930139a611833c29e4eab32207ddccc"
+      },
+      {
+        "at": "2026-12-11 16:29:34",
+        "text": "Ключ терминала перенесён в настройки и стёрт с карты."
+      },
+      {
+        "at": "2026-12-11 19:29:36",
+        "text": "Настройки записаны: сервер http://10.0.2.2:41349, терминал T-0001, профиль stand."
+      },
+      {
+        "at": "2026-12-11 19:29:38",
+        "text": "Доступ: пароль root по умолчанию отключён; по сети — только по ключу из card.conf."
+      },
+      {
+        "at": "2026-12-11 19:29:43",
+        "text": "Проверка приборов и камеры: всё на месте."
+      },
+      {
+        "at": "2026-12-11 19:29:46",
+        "text": "Перенос системы во встроенную память (модель 506, meson-sm1-x96-max-plus-2101.dtb). Android будет стёрт. Не выключайте питание."
+      },
+      {
+        "at": "2026-12-11 19:36:08",
+        "text": "Перенос завершён, запись проверена: программа во встроенной памяти совпадает с картой."
+      },
+      {
+        "at": "2026-12-11 19:36:08",
+        "text": "ГОТОВО. Когда приставка выключится, выньте карту и включите питание заново."
+      }
+    ],
+    "emmc_labels_after": [
+      "BOOT_EMMC",
+      "ROOTFS_EMMC"
+    ],
+    "card_folder_left_on_internal": false,
+    "forced_video_mode_removed": true
+  },
+  "cold_boot": {
+    "dtb": "meson-sm1-x96-max-plus-2101.dtb",
+    "qr_s": 167.6,
+    "clock_first_report_s": -1.0,
+    "ssh_s": 189.6,
+    "guest": {
+      "systemd_analyze": "Startup finished in 37.451s (kernel) + 2min 24.685s (userspace) = 3min 2.137s",
+      "medosmotr-device.service": 156.0,
+      "medosmotr-kiosk.service": 180.8,
+      "multi-user.target": 167.5,
+      "network-online.target": 117.9,
+      "medosmotr-clock.service": {
+        "start": 124.9,
+        "took": 14.5
+      }
+    },
+    "clock": {
+      "battery_clock": false,
+      "ntp_synchronized": false,
+      "restored_from_disk": "System clock time unset or jumped backwards, restored from recorded timestamp: Fri 2026-12-11 19:34:33 MSK",
+      "clock_service": "medosmotr-clock: часы выставлены по серверу: было 2026-12-11 16:34:56 UTC, стало 2026-12-11 16:39:34 UTC (расхождение -279 с)"
+    },
+    "clock_seen_by_server_s": 1.0,
+    "screen_s": 283.8,
+    "screenshot": "screen-after-boot.png"
+  },
+  "password_login_refused": true,
+  "facts": {
+    "cpu": [
+      "Architecture: aarch64",
+      "CPU(s): 4",
+      "Model name: Cortex-A55"
+    ],
+    "mem_total_mb": 3614,
+    "mem_available_mb": 3031,
+    "root": "/dev/vda2 ROOTFS_EMMC ext4",
+    "boot": "/dev/vda1 BOOT_EMMC vfat",
+    "root_size_mb": 28561,
+    "root_used_mb": 2854,
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "6.8.0-147-generic",
+    "program": "0.1.0 725869092dec631797222f3c2329c1640930139a611833c29e4eab32207ddccc",
+    "agent_rss_mb": 27.2,
+    "kiosk_rss_mb": 656.1,
+    "units": [
+      "active",
+      "active",
+      "active",
+      "active",
+      "disabled"
+    ],
+    "root_password_locked": true,
+    "installed_from_card": "7e939eca9f5cba11 2026-12-11T16:36:06Z",
+    "config_mode": "640 root:medosmotr"
+  },
+  "exams": {
+    "exams": 5,
+    "sim_speed": 0.2,
+    "instrument_s": 2.82,
+    "cycle_s": {
+      "median": 18.06,
+      "p95": 19.28,
+      "max": 19.28,
+      "min": 16.71
+    },
+    "software_s": {
+      "median": 15.24,
+      "p95": 16.46,
+      "max": 16.46,
+      "min": 13.89
+    },
+    "parts_s": {
+      "scan_to_exam": {
+        "median": 0.027,
+        "p95": 0.058,
+        "max": 0.058,
+        "min": 0.017
+      },
+      "exam_to_terminal_ready": {
+        "median": 0.452,
+        "p95": 0.664,
+        "max": 0.664,
+        "min": 0.425
+      },
+      "step_overhead": {
+        "median": 0.699,
+        "p95": 0.936,
+        "max": 0.936,
+        "min": 0.438
+      },
+      "measured_to_terminal_free": {
+        "median": 12.438,
+        "p95": 13.646,
+        "max": 13.646,
+        "min": 11.302
+      },
+      "measured_to_medic_queue": {
+        "median": 12.013,
+        "p95": 12.82,
+        "max": 12.82,
+        "min": 11.473
+      },
+      "decision_to_phone": {
+        "median": 0.043,
+        "p95": 0.05,
+        "max": 0.05,
+        "min": 0.01
+      }
+    },
+    "completed": 5,
+    "decisions": [
+      "admitted",
+      "admitted",
+      "admitted",
+      "admitted",
+      "admitted"
+    ]
+  },
+  "verify": {
+    "ok": true,
+    "checked": {
+      "exams": 5,
+      "completed": 5,
+      "measurements": 15,
+      "files": 21,
+      "files_hashed": 21
+    },
+    "problems": [],
+    "stray_files": [],
+    "exit_code": 0
+  },
+  "kill": {
+    "to_qr_s": [
+      10.35,
+      9.58,
+      9.18
+    ],
+    "kill_command_s": [
+      0.63,
+      0.38,
+      0.41
+    ],
+    "restarts_counted_by_systemd": 3
+  },
+  "card_readd": {
+    "restart_s": 51.2,
+    "to_qr_s": 121.9,
+    "screenshot": "screen-after-card-readd.png"
+  },
+  "waiting_text": {
+    "text_s": 24.4,
+    "to_qr_s": 61.4,
+    "screenshot": "screen-waiting.png"
+  },
+  "reboot": {
+    "dtb": "meson-sm1-x96-max-plus-2101.dtb",
+    "qr_s": 112.2,
+    "clock_first_report_s": -1.0,
+    "ssh_s": 134.2,
+    "guest": {
+      "systemd_analyze": "Startup finished in 37.642s (kernel) + 1min 37.731s (userspace) = 2min 15.373s",
+      "medosmotr-device.service": 101.9,
+      "medosmotr-kiosk.service": 124.8,
+      "multi-user.target": 112.6,
+      "network-online.target": 74.3,
+      "medosmotr-clock.service": {
+        "start": 120.2,
+        "took": 7.8
+      }
+    },
+    "clock": {
+      "battery_clock": false,
+      "ntp_synchronized": false,
+      "restored_from_disk": "System clock time unset or jumped backwards, restored from recorded timestamp: Fri 2026-12-11 07:49:20 MSK",
+      "clock_service": "medosmotr-clock: часы выставлены по серверу: было 2026-12-11 04:49:36 UTC, стало 2026-12-11 16:50:53 UTC (расхождение -43277 с)"
+    },
+    "clock_seen_by_server_s": 0.2,
+    "screen_s": 219.6,
+    "screenshot": "screen-after-reboot.png",
+    "off_hours": 12
+  },
+  "after_reboot_exam": {
+    "exams": 1,
+    "sim_speed": 0.2,
+    "instrument_s": 2.82,
+    "cycle_s": {
+      "median": 18.88,
+      "p95": 18.88,
+      "max": 18.88,
+      "min": 18.88
+    },
+    "software_s": {
+      "median": 16.06,
+      "p95": 16.06,
+      "max": 16.06,
+      "min": 16.06
+    },
+    "parts_s": {
+      "scan_to_exam": {
+        "median": 0.03,
+        "p95": 0.03,
+        "max": 0.03,
+        "min": 0.03
+      },
+      "exam_to_terminal_ready": {
+        "median": 0.613,
+        "p95": 0.613,
+        "max": 0.613,
+        "min": 0.613
+      },
+      "step_overhead": {
+        "median": 0.661,
+        "p95": 0.827,
+        "max": 0.827,
+        "min": 0.589
+      },
+      "measured_to_terminal_free": {
+        "median": 13.339,
+        "p95": 13.339,
+        "max": 13.339,
+        "min": 13.339
+      },
+      "measured_to_medic_queue": {
+        "median": 11.599,
+        "p95": 11.599,
+        "max": 11.599,
+        "min": 11.599
+      },
+      "decision_to_phone": {
+        "median": 0.004,
+        "p95": 0.004,
+        "max": 0.004,
+        "min": 0.004
+      }
+    },
+    "completed": 1,
+    "decisions": [
+      "admitted"
+    ]
+  },
+  "benchmark": {
+    "7zip_mips_4_threads": 1946,
+    "7zip_mips_1_thread": 402,
+    "x264_720p15_default": {
+      "encode_s_for_20s_video": 91.0,
+      "fps": 3.3
+    },
+    "x264_720p15_ultrafast": {
+      "encode_s_for_20s_video": 8.0,
+      "fps": 37.5
+    }
+  },
+  "ok": true
+}

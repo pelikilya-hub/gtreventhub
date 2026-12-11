@@ -1517,7 +1517,7 @@ def sheet_start() -> None:
   микросхемами и модулями Wi-Fi/Bluetooth; каждой плате нужен свой файл описания (<code>dtb</code>).
   Какая лежит в коробке, заранее не узнать — поэтому карта перебирает файлы сама, пока не
   заработает сеть. Список плат — в docs/hardware.md. Дальше — сборка и приборы: лист §assembly§.</div>
-  <div class="note"><b>Что проверено и что нет.</b> Вся цепочка проверяется на симуляторе платы с
+  <div class="note"><b>Что проверено и что нет.</b> Вся цепочка пройдена на симуляторе платы с
   показателями приставки — лист §boxsim§. На настоящей приставке не запускалось: загрузчик
   приставки, ядро Armbian и программа переноса в симуляторе заменены. Драйверы сторожа, Wi-Fi,
   Bluetooth, моста, камеры и модема в ядрах сборки включены — проверено по файлам их настроек.</div>
@@ -2274,6 +2274,7 @@ figure.viz figcaption { font-size: 7.5pt; line-height: 1.3; color: #222; margin-
 .bx-h { margin-top: 3mm; }
 .bx-p { font-size: 7.7pt; line-height: 1.34; margin-top: 1.6mm; color: #222; }
 .bx-n { font-weight: 700; white-space: nowrap; }
+.bx-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2.4mm; }
 .bx-f { margin: 0 0 2.4mm; }
 .bx-f img { display: block; width: 100%; border: 0.8mm solid #101b20; border-radius: 1.2mm; background: #000; }
 .bx-f figcaption { font-size: 7.3pt; line-height: 1.28; margin-top: 0.9mm; color: #222; }
@@ -2359,47 +2360,47 @@ def sheet_boxsim() -> None:
         (
             "От включения до QR-кода на экране",
             f"{ru(boot['screen_s'])} с",
-            "встроенная память, карта вынута; по снимкам экрана раз в 3 с",
+            "карта вынута; экран снимался раз в 3 с",
         ),
         (
-            "Сервер выдал ссылку для QR-кода",
+            "Сервер выдал ссылку QR-кода",
             f"{ru(boot['qr_s'])} с",
-            f"служба терминала запущена на {ru(boot['guest'].get('medosmotr-device.service', 0))} с от старта ядра",
+            f"служба терминала — на {ru(boot['guest'].get('medosmotr-device.service', 0))} с от старта ядра",
         ),
         (
             f"После {reboot.get('off_hours', 0)} часов простоя",
             f"{ru(reboot['screen_s'])} с",
-            "до QR-кода на экране; часы отстали и выставлены по серверу",
+            "до QR-кода; часы выставлены по серверу",
         ),
         (
-            "Осмотры на эмуляторах приборов",
+            "Осмотры на эмуляторах",
             f"{exams['completed']} из {exams['exams']}",
             f"сама программа забирает {ru(software)} с на осмотр",
         ),
         (
-            "Гибель программы терминала",
+            "Гибель программы",
             f"{ru(max(kill['to_qr_s']))} с",
             f"до QR-кода, худший из {len(kill['to_qr_s'])} раз",
         ),
         (
-            "Видеокарта «появилась» при работающем экране",
+            "Видеокарта «появилась» заново",
             f"{ru(readd['to_qr_s'])} с",
             "экран перезапустился сам, QR-код снова виден",
         ),
         (
-            "Экран без программы терминала",
+            "Экран без программы",
             f"{ru(waiting['text_s'])} с",
-            f"до надписи «Терминал запускается»; программа запущена — QR-код через {ru(waiting['to_qr_s'])} с",
+            f"до надписи «Терминал запускается»; с программой QR-код — через {ru(waiting['to_qr_s'])} с",
         ),
         (
             "Память",
             f"{ru(facts['agent_rss_mb'], 0)} + {ru(facts['kiosk_rss_mb'], 0)} МБ",
-            f"программа терминала и экран; свободно {facts['mem_available_mb']} из {facts['mem_total_mb']} МБ",
+            f"программа и экран; свободно {facts['mem_available_mb']} из {facts['mem_total_mb']} МБ",
         ),
         (
-            "Место во встроенной памяти",
+            "Занято места",
             f"{ru(facts['root_used_mb'] / 1024)} ГБ",
-            f"занято из {ru(facts['root_size_mb'] / 1024)} ГБ",
+            f"из {ru(facts['root_size_mb'] / 1024)} ГБ встроенной памяти",
         ),
         (
             "Вход с паролем по умолчанию",
@@ -2413,7 +2414,7 @@ def sheet_boxsim() -> None:
             (
                 "Процессор симулятора",
                 f"{bench['7zip_mips_4_threads']} 7-Zip",
-                (f"запись видео 1280×720 — {ru(video)} кадров/с при нужных 15" if video else "4 потока"),
+                (f"видео 1280×720 — {ru(video)} кадров/с при нужных 15" if video else "4 потока"),
             )
         )
     result_rows = "".join(
@@ -2456,21 +2457,25 @@ def sheet_boxsim() -> None:
     Во встроенной памяти было: {esc(before)}; стало: {esc(after)}. {esc(packages)}Браузер экрана — {esc(browser)}.</p>
   </div>
   <div>
-    <figure class="bx-f"><img src="../soft/boxsim/install.png" alt="">
-    <figcaption><b>Экран при установке.</b> Строки «МЕДОСМОТР» — то, что видит человек без клавиатуры.</figcaption></figure>
+    <div class="bx-2">
+      <figure class="bx-f"><img src="../soft/boxsim/install.png" alt="">
+      <figcaption><b>Установка.</b> Строки «МЕДОСМОТР» — то, что видит человек без клавиатуры.</figcaption></figure>
+      <figure class="bx-f"><img src="../soft/boxsim/waiting.png" alt="">
+      <figcaption><b>Запуск.</b> Надпись на экране, пока программа терминала не ответила.</figcaption></figure>
+    </div>
     <figure class="bx-f"><img src="../soft/boxsim/qr.png" alt="">
     <figcaption><b>Экран после включения без карты.</b> QR-код ведёт на стенд, не на настоящий сервер.</figcaption></figure>
+    <div class="note bx-note"><b>Чего симулятор не доказывает.</b> Это не чип Amlogic. Загрузчик приставки, ядро
+    Armbian и программа переноса <code>armbian-install</code> заменены: их роль играют стенд, ядро Ubuntu и
+    заглушка. Файлы описания платы — пустышки. Поэтому на приставке первым делом проверяются: старт с карты,
+    какой файл платы подойдёт, перенос, Bluetooth и скорость чипа — теми же командами, что на этом листе.
+    Как повторить прогон — <code>tools/boxsim/README.md</code>.</div>
   </div>
   <div>
     <h3>Запуск и работа без карты</h3>
     <table class="bom bx-t">
       <tbody>{result_rows}</tbody>
     </table>
-    <div class="note bx-note"><b>Чего симулятор не доказывает.</b> Это не чип Amlogic. Загрузчик приставки, ядро
-    Armbian и программа переноса <code>armbian-install</code> заменены: их роль играют стенд, ядро Ubuntu и
-    заглушка. Файлы описания платы — пустышки. Поэтому на приставке первым делом проверяются: старт с карты,
-    какой файл платы подойдёт, перенос, Bluetooth и скорость чипа — теми же командами, что на этом листе.
-    Как повторить прогон — <code>tools/boxsim/README.md</code>.</div>
   </div>
 </div>""",
         key="boxsim",

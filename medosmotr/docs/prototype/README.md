@@ -106,5 +106,6 @@ npm run render     # страница в ../out/viz и картинки в rende
   `soft/shoot.py`.
 - Лист 31 целиком строится из `soft/boxsim.json` — отчёта `tools/boxsim/boxsim.py`
   (прогон идёт больше часа, см. [tools/boxsim/README.md](../../tools/boxsim/README.md)).
-  Нет файла — лист пропускается. Снимки экрана для него — `soft/boxsim/install.png` и
-  `soft/boxsim/qr.png` из папки `shots/` прогона.
+  Нет файла — лист пропускается. Снимки экрана для него — `install.png`, `waiting.png` и
+  `qr.png` в `soft/boxsim/`: это `install-boot…-done.png`, `screen-waiting.png` и
+  `screen-after-boot.png` из папки `shots/` прогона.

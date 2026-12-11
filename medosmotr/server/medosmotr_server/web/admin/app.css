@@ -50,3 +50,16 @@
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; align-items: end; }
 .form-grid .wide { grid-column: 1 / -1; }
 .secret { font: 600 15px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; background: #0d1417; color: #d7f5ec; padding: 12px 14px; border-radius: 10px; user-select: all; }
+
+/* Обслуживание терминала: действия и отчёт о состоянии. */
+.maint-actions { display: grid; gap: 10px; }
+.maint-action { display: grid; grid-template-columns: 250px 1fr; gap: 14px; align-items: center; }
+.maint-action .btn { justify-self: stretch; }
+.report { margin-top: 10px; }
+.report dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 14px; }
+.report dt { color: var(--muted); }
+.report dd { margin: 0; }
+.report details { margin-top: 10px; }
+.report summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 14px; }
+.report pre { margin: 8px 0 0; padding: 12px 14px; max-height: 320px; overflow: auto; background: #0d1417; color: #d7f5ec; border-radius: 10px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+@media (max-width: 700px) { .maint-action { grid-template-columns: 1fr; } }

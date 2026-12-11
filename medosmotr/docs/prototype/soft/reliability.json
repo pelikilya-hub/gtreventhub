@@ -1,0 +1,572 @@
+{
+  "meta": {
+    "date": "2026-12-11T04:54:34+00:00",
+    "database": "postgresql",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "python": "3.13.18",
+    "unit": {
+      "Restart": "always",
+      "RestartSec": 1.0,
+      "WatchdogSec": 30.0,
+      "WatchdogSignal": "SIGKILL",
+      "RestartPreventExitStatus": [
+        2
+      ]
+    },
+    "note": "Программа терминала работает под эмуляцией systemd по файлу службы; приборы — эмуляторы.",
+    "wall_s": 526.9
+  },
+  "speed": {
+    "exams": 20,
+    "sim_speed": 0.02,
+    "instrument_s": 0.28,
+    "cycle_s": {
+      "median": 1.46,
+      "p95": 1.55,
+      "max": 1.55,
+      "min": 1.43
+    },
+    "software_s": {
+      "median": 1.18,
+      "p95": 1.26,
+      "max": 1.26,
+      "min": 1.15
+    },
+    "parts_s": {
+      "scan_to_exam": {
+        "median": 0.022,
+        "p95": 0.079,
+        "max": 0.079,
+        "min": 0.018
+      },
+      "exam_to_terminal_ready": {
+        "median": 0.318,
+        "p95": 0.323,
+        "max": 0.323,
+        "min": 0.315
+      },
+      "step_overhead": {
+        "median": 0.062,
+        "p95": 0.084,
+        "max": 0.098,
+        "min": 0.043
+      },
+      "measured_to_terminal_free": {
+        "median": 0.658,
+        "p95": 0.673,
+        "max": 0.673,
+        "min": 0.603
+      },
+      "measured_to_medic_queue": {
+        "median": 0.605,
+        "p95": 0.638,
+        "max": 0.638,
+        "min": 0.577
+      },
+      "decision_to_phone": {
+        "median": 0.005,
+        "p95": 0.008,
+        "max": 0.008,
+        "min": 0.004
+      }
+    },
+    "real_time": {
+      "exams": 1,
+      "sim_speed": 1.0,
+      "instrument_s": 14.1,
+      "cycle_s": {
+        "median": 14.96,
+        "p95": 14.96,
+        "max": 14.96,
+        "min": 14.96
+      },
+      "software_s": {
+        "median": 0.86,
+        "p95": 0.86,
+        "max": 0.86,
+        "min": 0.86
+      },
+      "parts_s": {
+        "scan_to_exam": {
+          "median": 0.023,
+          "p95": 0.023,
+          "max": 0.023,
+          "min": 0.023
+        },
+        "exam_to_terminal_ready": {
+          "median": 0.321,
+          "p95": 0.321,
+          "max": 0.321,
+          "min": 0.321
+        },
+        "step_overhead": {
+          "median": 0.088,
+          "p95": 0.092,
+          "max": 0.092,
+          "min": 0.056
+        },
+        "measured_to_terminal_free": {
+          "median": 0.283,
+          "p95": 0.283,
+          "max": 0.283,
+          "min": 0.283
+        },
+        "measured_to_medic_queue": {
+          "median": 0.201,
+          "p95": 0.201,
+          "max": 0.201,
+          "min": 0.201
+        },
+        "decision_to_phone": {
+          "median": 0.005,
+          "p95": 0.005,
+          "max": 0.005,
+          "min": 0.005
+        }
+      }
+    }
+  },
+  "shift": {
+    "exams": 200,
+    "sim_speed": 0.02,
+    "instrument_s": 0.28,
+    "cycle_s": {
+      "median": 1.46,
+      "p95": 1.49,
+      "max": 1.55,
+      "min": 1.43
+    },
+    "software_s": {
+      "median": 1.18,
+      "p95": 1.21,
+      "max": 1.26,
+      "min": 1.15
+    },
+    "parts_s": {
+      "scan_to_exam": {
+        "median": 0.024,
+        "p95": 0.032,
+        "max": 0.04,
+        "min": 0.015
+      },
+      "exam_to_terminal_ready": {
+        "median": 0.318,
+        "p95": 0.324,
+        "max": 0.331,
+        "min": 0.313
+      },
+      "step_overhead": {
+        "median": 0.059,
+        "p95": 0.077,
+        "max": 0.138,
+        "min": 0.042
+      },
+      "measured_to_terminal_free": {
+        "median": 0.662,
+        "p95": 0.673,
+        "max": 0.743,
+        "min": 0.54
+      },
+      "measured_to_medic_queue": {
+        "median": 0.613,
+        "p95": 0.637,
+        "max": 0.664,
+        "min": 0.493
+      },
+      "decision_to_phone": {
+        "median": 0.005,
+        "p95": 0.019,
+        "max": 0.024,
+        "min": 0.0
+      }
+    },
+    "wall_s": 296.7,
+    "completed": 200,
+    "people": 200,
+    "cycle_first_20_s": {
+      "median": 1.47,
+      "p95": 1.53,
+      "max": 1.53,
+      "min": 1.45
+    },
+    "cycle_last_20_s": {
+      "median": 1.47,
+      "p95": 1.51,
+      "max": 1.51,
+      "min": 1.43
+    },
+    "agent_restarts": 0,
+    "agent_same_process": true,
+    "samples": [
+      {
+        "exam": 0,
+        "agent": {
+          "rss_mb": 40.3,
+          "fds": 10,
+          "threads": 2
+        },
+        "server": {
+          "rss_mb": 104.6,
+          "fds": 24,
+          "threads": 5
+        }
+      },
+      {
+        "exam": 20,
+        "agent": {
+          "rss_mb": 40.5,
+          "fds": 10,
+          "threads": 2
+        },
+        "server": {
+          "rss_mb": 104.7,
+          "fds": 25,
+          "threads": 5
+        }
+      },
+      {
+        "exam": 40,
+        "agent": {
+          "rss_mb": 40.5,
+          "fds": 10,
+          "threads": 2
+        },
+        "server": {
+          "rss_mb": 104.8,
+          "fds": 25,
+          "threads": 5
+        }
+      },
+      {
+        "exam": 60,
+        "agent": {
+          "rss_mb": 40.6,
+          "fds": 10,
+          "threads": 2
+        },
+        "server": {
+          "rss_mb": 104.8,
+          "fds": 25,
+          "threads": 5
+        }
+      },
+      {
+        "exam": 80,
+        "agent": {
+          "rss_mb": 40.6,
+          "fds": 10,
+          "threads": 2
+        },
+        "server": {
+          "rss_mb": 104.9,
+          "fds": 25,
+          "threads": 5
+        }
+      },
+      {
+        "exam": 100,
+        "agent": {
+          "rss_mb": 40.6,
+          "fds": 10,
+          "threads": 2
+        },
+        "server": {
+          "rss_mb": 104.9,
+          "fds": 24,
+          "threads": 5
+        }
+      },
+      {
+        "exam": 120,
+        "agent": {
+          "rss_mb": 40.6,
+          "fds": 10,
+          "threads": 2
+        },
+        "server": {
+          "rss_mb": 104.9,
+          "fds": 25,
+          "threads": 5
+        }
+      },
+      {
+        "exam": 140,
+        "agent": {
+          "rss_mb": 40.6,
+          "fds": 10,
+          "threads": 2
+        },
+        "server": {
+          "rss_mb": 105.0,
+          "fds": 25,
+          "threads": 5
+        }
+      },
+      {
+        "exam": 160,
+        "agent": {
+          "rss_mb": 40.6,
+          "fds": 10,
+          "threads": 2
+        },
+        "server": {
+          "rss_mb": 105.0,
+          "fds": 25,
+          "threads": 5
+        }
+      },
+      {
+        "exam": 180,
+        "agent": {
+          "rss_mb": 40.6,
+          "fds": 10,
+          "threads": 2
+        },
+        "server": {
+          "rss_mb": 105.0,
+          "fds": 25,
+          "threads": 5
+        }
+      },
+      {
+        "exam": 200,
+        "agent": {
+          "rss_mb": 40.6,
+          "fds": 10,
+          "threads": 2
+        },
+        "server": {
+          "rss_mb": 105.1,
+          "fds": 25,
+          "threads": 5
+        }
+      }
+    ],
+    "spool_files_left": 0,
+    "child_processes_left": [],
+    "log_errors": {
+      "agent": 0,
+      "server": 0
+    },
+    "log_error_examples": {},
+    "verify": {
+      "ok": true,
+      "checked": {
+        "exams": 220,
+        "completed": 220,
+        "measurements": 660,
+        "files": 656,
+        "files_hashed": 656
+      },
+      "problems": [],
+      "stray_files": [],
+      "exit_code": 0
+    }
+  },
+  "recovery": {
+    "kill_idle": {
+      "runs": [
+        {
+          "down_to_start_s": 1.02,
+          "start_to_ready_s": 0.17,
+          "to_qr_s": 1.28
+        },
+        {
+          "down_to_start_s": 1.01,
+          "start_to_ready_s": 0.18,
+          "to_qr_s": 1.33
+        },
+        {
+          "down_to_start_s": 1.02,
+          "start_to_ready_s": 0.17,
+          "to_qr_s": 1.28
+        },
+        {
+          "down_to_start_s": 1.02,
+          "start_to_ready_s": 0.18,
+          "to_qr_s": 1.28
+        },
+        {
+          "down_to_start_s": 1.01,
+          "start_to_ready_s": 0.17,
+          "to_qr_s": 1.32
+        }
+      ],
+      "to_qr_s": {
+        "median": 1.28,
+        "p95": 1.33,
+        "max": 1.33,
+        "min": 1.28
+      }
+    },
+    "kiosk_page": {
+      "runs": [
+        {
+          "to_qr_s": 1.52,
+          "page_showed": [
+            "starting"
+          ]
+        },
+        {
+          "to_qr_s": 1.52,
+          "page_showed": [
+            "starting"
+          ]
+        },
+        {
+          "to_qr_s": 1.53,
+          "page_showed": [
+            "starting"
+          ]
+        }
+      ],
+      "to_qr_s": {
+        "median": 1.52,
+        "p95": 1.53,
+        "max": 1.53,
+        "min": 1.52
+      }
+    },
+    "kill_mid_exam": {
+      "runs": [
+        {
+          "down_to_start_s": 1.02,
+          "start_to_ready_s": 0.17,
+          "to_qr_s": 3.31,
+          "recorders_left": 0,
+          "work_files_left": 0,
+          "old_exam": "cancelled / device_restarted",
+          "new_exam": {
+            "state": "completed",
+            "decision": "admitted",
+            "cancel_reason": null
+          },
+          "ok": true
+        },
+        {
+          "down_to_start_s": 1.01,
+          "start_to_ready_s": 0.18,
+          "to_qr_s": 3.33,
+          "recorders_left": 0,
+          "work_files_left": 0,
+          "old_exam": "cancelled / device_restarted",
+          "new_exam": {
+            "state": "completed",
+            "decision": "admitted",
+            "cancel_reason": null
+          },
+          "ok": true
+        },
+        {
+          "down_to_start_s": 1.01,
+          "start_to_ready_s": 0.18,
+          "to_qr_s": 3.34,
+          "recorders_left": 0,
+          "work_files_left": 0,
+          "old_exam": "cancelled / device_restarted",
+          "new_exam": {
+            "state": "completed",
+            "decision": "admitted",
+            "cancel_reason": null
+          },
+          "ok": true
+        }
+      ],
+      "to_qr_s": {
+        "median": 3.33,
+        "p95": 3.34,
+        "max": 3.34,
+        "min": 3.31
+      }
+    },
+    "remote_diagnostics": {
+      "state": "done",
+      "seconds": 0.08,
+      "sections": [
+        "agent",
+        "collected_at",
+        "instruments",
+        "log",
+        "network",
+        "remote_access",
+        "spool",
+        "system"
+      ]
+    },
+    "remote_restart": {
+      "runs": [
+        {
+          "down_to_start_s": 1.55,
+          "start_to_ready_s": 0.19,
+          "to_qr_s": 1.88,
+          "state": "done",
+          "detail": "Программа перезапускается",
+          "extra_restarts": 0
+        },
+        {
+          "down_to_start_s": 1.56,
+          "start_to_ready_s": 0.18,
+          "to_qr_s": 1.87,
+          "state": "done",
+          "detail": "Программа перезапускается",
+          "extra_restarts": 0
+        },
+        {
+          "down_to_start_s": 1.55,
+          "start_to_ready_s": 0.17,
+          "to_qr_s": 1.86,
+          "state": "done",
+          "detail": "Программа перезапускается",
+          "extra_restarts": 0
+        }
+      ],
+      "to_qr_s": {
+        "median": 1.87,
+        "p95": 1.88,
+        "max": 1.88,
+        "min": 1.86
+      }
+    },
+    "freeze": {
+      "down_to_start_s": 24.88,
+      "start_to_ready_s": 0.17,
+      "to_qr_s": 25.2,
+      "watchdog_fired": true,
+      "silent_s": 30.0
+    },
+    "server_crash": {
+      "server_down_s": 10.9,
+      "server_boot_s": 0.76,
+      "screen_text_while_down": "Нет связи с сервером. Результат сохранён и будет отправлен — подождите",
+      "result_delivered_after_s": 0.27,
+      "pressure": {
+        "pulse": 67,
+        "systolic": 123,
+        "diastolic": 77,
+        "irregular_pulse": false
+      },
+      "exam": {
+        "state": "completed",
+        "decision": "admitted",
+        "cancel_reason": null
+      },
+      "ok": true
+    }
+  },
+  "verify": {
+    "ok": true,
+    "checked": {
+      "exams": 228,
+      "completed": 225,
+      "measurements": 678,
+      "files": 690,
+      "files_hashed": 690
+    },
+    "problems": [],
+    "stray_files": [],
+    "exit_code": 0
+  },
+  "failures": [],
+  "ok": true
+}

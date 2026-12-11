@@ -145,6 +145,10 @@ class Device(Base):
     # {"ambient_c": 22.5, "humidity_pct": 45, "lux": 420, "case_closed": true,
     #  "clock_synced": true, "clock_skew_s": 0.2, "at": "..."}
     conditions: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
+    # Самочувствие самого терминала по последнему сообщению: сколько работает программа,
+    # свободное место, очередь неотправленных файлов, температура процессора.
+    # {"uptime_s": 8040, "disk_free_mb": 21480, "spool_files": 0, "cpu_temp_c": 51.0, ...}
+    health: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
     last_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # Действующий код из QR на экране терминала и предыдущий, который ещё доживает
     # свой срок. Код одноразовый и доказывает, что человек стоит у прибора.
@@ -267,6 +271,9 @@ class Measurement(Base):
     """Сырой результат измерения. Хранятся все попытки, а не только последняя."""
 
     __tablename__ = "measurements"
+    # Одна попытка измерения — одна запись. Если терминал из-за обрыва связи прислал
+    # результат дважды, второй раз база его не примет (см. exams.add_measurement).
+    __table_args__ = (UniqueConstraint("exam_id", "kind", "attempt"),)
 
     id: Mapped[int] = mapped_column(BigIntPk, primary_key=True)
     exam_id: Mapped[str] = mapped_column(ForeignKey("exams.id"), index=True)
@@ -308,6 +315,31 @@ class DeviceCommand(Base):
     type: Mapped[str] = mapped_column(String(30))
     payload: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class DeviceTask(Base):
+    """Задание на удалённое обслуживание терминала: кто попросил, что сделать и чем кончилось.
+
+    Действия — только из короткого списка (exams.MAINTENANCE_ACTIONS). Произвольных команд
+    сервер терминалу не передаёт: взломанный сервер не должен превращаться в удалённую консоль.
+    """
+
+    __tablename__ = "device_tasks"
+
+    id: Mapped[int] = mapped_column(BigIntPk, primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
+    action: Mapped[str] = mapped_column(String(30))
+    # queued — ждёт терминала; done — выполнено; failed — терминал отказал или не смог;
+    # expired — терминал так и не вышел на связь
+    state: Mapped[str] = mapped_column(String(20), default="queued")
+    requested_by: Mapped[int | None] = mapped_column(ForeignKey("staff_users.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Номер команды в очереди терминала: по нему команда снимается, когда пришёл ответ.
+    command_id: Mapped[int | None] = mapped_column(BigIntPk)
+    detail: Mapped[str] = mapped_column(Text, default="")
+    # Отчёт терминала о себе (для действия diagnostics): сведения о системе и хвост журнала.
+    report: Mapped[dict[str, Any] | None] = mapped_column(JsonType)
 
 
 class AuditEvent(Base):

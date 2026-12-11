@@ -282,10 +282,19 @@ async function main() {
     await admin.getByRole("tab", { name: tab }).click();
     if (name === "today") await admin.locator(".tile", { hasText: "Не допущено" }).locator(".value", { hasText: "1" }).waitFor();
     if (name === "journal") await admin.locator("tbody tr").nth(3).waitFor();
-    if (name === "devices") await admin.locator("tbody tr", { hasText: "T-0003" }).waitFor();
+    if (name === "devices") await admin.locator("tbody tr", { hasText: "T-0003" }).getByText(/работает/).waitFor();
     await admin.waitForTimeout(500);
     await shot(admin, `e-admin-${name}`);
   }
+
+  // Удалённое обслуживание: администратор просит у терминала отчёт о состоянии (то же — в capture_admin.cjs).
+  await admin.getByRole("tab", { name: "Терминалы" }).click();
+  await admin.locator('[data-maint="T-0001"]').click();
+  await admin.locator('#maintenance [data-action="diagnostics"]').click();
+  await admin.locator('#maintenance tr[data-task="diagnostics"][data-state="done"]').waitFor();
+  await admin.evaluate(() => document.getElementById("maintenance").scrollIntoView({ block: "start" }));
+  await admin.waitForTimeout(500);
+  await shot(admin, "e-admin-maintenance");
 
   await browser.close();
   fs.writeFileSync(path.join(OUT, "shots.json"), JSON.stringify({ shots }, null, 1));

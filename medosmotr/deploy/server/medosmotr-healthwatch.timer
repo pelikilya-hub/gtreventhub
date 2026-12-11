@@ -1,0 +1,11 @@
+[Unit]
+Description=Медосмотры — проверка сервера раз в минуту
+
+[Timer]
+# Через 2 минуты после загрузки (серверу нужно время подняться), затем каждую минуту.
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

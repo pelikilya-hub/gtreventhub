@@ -177,9 +177,11 @@ async function loop() {
       version = state.version;
       render(state);
     } catch (error) {
-      // Агент перезапускается — подождём и попробуем снова.
+      // Агент перезапускается — пробуем снова дважды в секунду: экран оживает сразу, как он поднялся.
+      // Счёт версий у новой программы начинается заново, поэтому первое состояние берём без ожидания.
       document.body.dataset.mode = "starting";
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+      version = 0;
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
   }
 }

@@ -26,8 +26,17 @@ class Config:
     # Модель терминала — попадает в сведения о терминале на сервере.
     model: str = "прототип"
     heartbeat_s: float = 15.0
-    # Осмотр без команд от сервера дольше этого срока терминал прерывает сам.
-    exam_idle_timeout_s: float = 900.0
+    # Осмотр без команд от сервера дольше этого срока терминал прерывает сам. Сервер закрывает
+    # брошенный осмотр раньше (по умолчанию через 5 минут); это страховка на случай, если
+    # команда отмены не дошла.
+    exam_idle_timeout_s: float = 420.0
+    # Предел одного измерения. Драйверы укладываются сами (тонометр ждёт человека до 150 с);
+    # это страховка от зависшего прибора.
+    measure_timeout_s: float = 240.0
+    # Если рабочий цикл программы не делал шага дольше этого срока, она перезапускается.
+    stall_after_s: float = 180.0
+    # Папка просьб к службе обслуживания с правами root (см. maintenance.py).
+    maint_dir: Path = Path("/var/lib/medosmotr-maint")
     instruments: dict[str, dict[str, Any]] = field(default_factory=dict)
     camera: dict[str, Any] = field(default_factory=dict)
     environment: dict[str, Any] = field(default_factory=dict)
@@ -57,7 +66,10 @@ def from_dict(raw: dict[str, Any]) -> Config:
         spool_dir=Path(agent.get("spool_dir", "/var/lib/medosmotr/spool")),
         model=str(agent.get("model", "прототип")),
         heartbeat_s=float(agent.get("heartbeat_s", 15.0)),
-        exam_idle_timeout_s=float(agent.get("exam_idle_timeout_s", 900.0)),
+        exam_idle_timeout_s=float(agent.get("exam_idle_timeout_s", 420.0)),
+        measure_timeout_s=float(agent.get("measure_timeout_s", 240.0)),
+        stall_after_s=float(agent.get("stall_after_s", 180.0)),
+        maint_dir=Path(agent.get("maint_dir", "/var/lib/medosmotr-maint")),
         instruments=dict(raw.get("instruments", {})),
         camera=dict(raw.get("camera", {})),
         environment=dict(raw.get("environment", {})),

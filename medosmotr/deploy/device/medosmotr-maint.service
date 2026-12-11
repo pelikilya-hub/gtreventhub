@@ -1,0 +1,12 @@
+# Выполняет от root просьбы программы терминала: перезапуск экрана, перезагрузка,
+# удалённый доступ. Запускается сам, когда появилась просьба (medosmotr-maint.path).
+# Кладётся в /etc/systemd/system/medosmotr-maint.service
+[Unit]
+Description=Терминал медосмотров — обслуживание
+# Просьб может прийти несколько подряд — ограничивать частоту запусков нельзя,
+# иначе служба «отключится» и перестанет отвечать.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/medosmotr-maint

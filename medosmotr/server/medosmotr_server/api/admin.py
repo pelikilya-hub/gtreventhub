@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from .. import conclusion, exams
 from ..auth import StaffIdentity, require_admin, runtime
 from ..errors import DomainError, not_found
-from ..models import Device, Employee, Exam, Organization, StaffUser, utcnow
+from ..models import Device, DeviceTask, Employee, Exam, Organization, StaffUser, utcnow
 from ..security import hash_password, hash_token, new_token, normalize_phone, normalize_snils, sign_media_url
 from ..storage import MediaTooLarge
 from ..views import iso
@@ -483,6 +483,7 @@ def _device_row(device: Device, org_name: str, rt: Any) -> dict[str, Any]:
         "sw_version": device.sw_version,
         "sw_checksum": device.sw_checksum,
         "conditions": device.conditions or {},
+        "health": device.health or {},
         "instruments": device.instruments or [],
         "last_seen_at": iso(device.last_seen_at),
         "online": online,
@@ -559,6 +560,56 @@ async def patch_device(
             setattr(device, key, value)
         await exams.audit(ctx, "staff", admin.id, "device_changed", device=device.serial, fields=sorted(changes))
         return _device_row(device, org_name, rt)
+
+
+def _task_row(task: DeviceTask, staff_name: str | None) -> dict[str, Any]:
+    return {
+        "id": task.id,
+        "action": task.action,
+        "title": exams.MAINTENANCE_ACTIONS.get(task.action, task.action),
+        "state": task.state,
+        "requested_by": staff_name or "",
+        "created_at": iso(task.created_at),
+        "finished_at": iso(task.finished_at),
+        "detail": task.detail,
+        "report": task.report,
+    }
+
+
+@router.get("/devices/{device_id}/maintenance")
+async def list_maintenance(device_id: int, request: Request, _: StaffIdentity = Depends(require_admin)) -> dict:
+    """Что можно попросить у терминала и чем кончились последние просьбы."""
+    rt = runtime(request)
+    async with rt.read() as session:
+        rows = (
+            await session.execute(
+                select(DeviceTask, StaffUser.full_name)
+                .outerjoin(StaffUser, StaffUser.id == DeviceTask.requested_by)
+                .where(DeviceTask.device_id == device_id)
+                .order_by(DeviceTask.id.desc())
+                .limit(20)
+            )
+        ).all()
+    return {
+        "actions": [{"code": code, "title": title} for code, title in exams.MAINTENANCE_ACTIONS.items()],
+        "items": [_task_row(task, name) for task, name in rows],
+    }
+
+
+class MaintenanceIn(BaseModel):
+    action: str = Field(max_length=30)
+    # Перезапуск и перезагрузка обрывают идущий осмотр — это нужно подтвердить явно.
+    force: bool = False
+
+
+@router.post("/devices/{device_id}/maintenance")
+async def request_maintenance(
+    device_id: int, body: MaintenanceIn, request: Request, admin: StaffIdentity = Depends(require_admin)
+) -> dict:
+    """Попросить терминал об одном из действий по обслуживанию. Кто и что просил — остаётся в журнале."""
+    async with runtime(request).uow() as ctx:
+        task = await exams.request_maintenance(ctx, admin.id, device_id, body.action, force=body.force)
+        return _task_row(task, admin.full_name)
 
 
 # --------------------------------------------------------------------------

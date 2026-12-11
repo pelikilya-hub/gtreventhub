@@ -4,16 +4,32 @@
 Description=Терминал медосмотров — агент
 After=network-online.target bluetooth.target time-sync.target
 Wants=network-online.target
+# Перезапускать программу — всегда, сколько бы раз подряд она ни завершилась:
+# терминал, который «сдался» и ждёт человека с клавиатурой, хуже любого другого исхода.
+StartLimitIntervalSec=0
 
 [Service]
 User=medosmotr
 Group=medosmotr
+# Программа сама сообщает systemd, что запустилась и что жива (раз в 10 секунд).
+# Если сообщений нет 30 секунд — она зависла: systemd завершает её и запускает заново.
+# Завершает сразу и наверняка (SIGKILL): зависшая программа на вежливый сигнал может не ответить.
+Type=notify
+NotifyAccess=main
+WatchdogSec=30
+WatchdogSignal=SIGKILL
 # video — камера, i2c — датчики, dialout — приборы на последовательном порту,
 # bluetooth — тонометр, gpio — концевик корпуса (группы есть не на всех сборках).
 SupplementaryGroups=video i2c dialout bluetooth
 ExecStart=/opt/medosmotr/venv/bin/medosmotr-device -c /etc/medosmotr/device.toml run
 Restart=always
-RestartSec=3
+RestartSec=1
+# Ошибка в файле настроек (код 2) перезапуском не лечится.
+RestartPreventExitStatus=2
+TimeoutStopSec=20
+# Вместе с программой завершается всё, что она запустила (запись с камеры): иначе
+# осиротевший ffmpeg держал бы камеру, и после перезапуска запись бы не началась.
+KillMode=control-group
 StateDirectory=medosmotr
 # Запись видео идёт во временные файлы очереди отправки — они должны пережить перезапуск.
 NoNewPrivileges=yes

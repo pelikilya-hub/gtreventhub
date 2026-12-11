@@ -1,0 +1,10 @@
+# Следит за папкой просьб программы терминала к службе обслуживания.
+# Кладётся в /etc/systemd/system/medosmotr-maint.path
+[Unit]
+Description=Терминал медосмотров — просьбы на обслуживание
+
+[Path]
+DirectoryNotEmpty=/var/lib/medosmotr-maint/requests
+
+[Install]
+WantedBy=multi-user.target

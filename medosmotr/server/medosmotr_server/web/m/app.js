@@ -364,13 +364,14 @@ function renderExam(view) {
     return;
   }
 
-  if (!view.device_ready) {
-    screen(...head, waiting("Терминал готовится", "Встаньте перед камерой терминала"));
+  // Вопрос о жалобах задаётся сразу: пока терминал включает камеру, человек уже отвечает.
+  if (!view.complaints_done) {
+    screen(...head, complaintsForm(), cancelButton());
     return;
   }
 
-  if (!view.complaints_done) {
-    screen(...head, complaintsForm(), cancelButton());
+  if (!view.device_ready) {
+    screen(...head, waiting("Терминал готовится", "Встаньте перед камерой терминала"));
     return;
   }
 

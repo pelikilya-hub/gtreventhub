@@ -56,10 +56,11 @@ def clip(who: str, work: Path) -> Path:
     return out
 
 
-def convert(raw: Path) -> int:
+def convert(raw: Path, wipe: bool = True) -> int:
     """Снимки экрана → WebP нужной ширины. Имя снимка говорит, чей это экран."""
-    shutil.rmtree(SHOTS, ignore_errors=True)
-    SHOTS.mkdir(parents=True)
+    if wipe:
+        shutil.rmtree(SHOTS, ignore_errors=True)
+    SHOTS.mkdir(parents=True, exist_ok=True)
     count = 0
     for png in sorted(raw.glob("*.png")):
         width = next(w for key, w in WIDTHS.items() if f"-{key}-" in png.name)
@@ -76,10 +77,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--speed", type=float, default=0.6, help="множитель длительности измерений")
     parser.add_argument("--keep", type=Path, default=None, help="куда сложить исходные снимки PNG")
+    parser.add_argument(
+        "--admin", action="store_true", help="переснять только экраны «Терминалы» и «Обслуживание» (полминуты)"
+    )
     args = parser.parse_args()
 
     work = Path(tempfile.mkdtemp(prefix="medosmotr-shoot-"))
     raw = (args.keep or work / "raw").resolve()
+    if args.admin:
+        run = subprocess.run(
+            [sys.executable, str(ROOT / "tests" / "e2e" / "run.py"), "--flow", str(HERE / "capture_admin.cjs"),
+             "--out", str(raw)],
+            check=False,
+        )  # fmt: skip
+        if run.returncode != 0:
+            return run.returncode
+        print(f"готово: {convert(raw, wipe=False)} экрана в {SHOTS}")
+        return 0
     clips = [str(clip(who, work)) for who in WHO]
     run = subprocess.run(
         [sys.executable, str(ROOT / "tests" / "e2e" / "run.py"), "--flow", str(HERE / "capture.cjs"),

@@ -1,5 +1,5 @@
 {
- "when": "2026-12-11 03:05 UTC",
+ "when": "2026-12-11 05:18 UTC",
  "python": "3.13.18",
  "system": "Linux x86_64",
  "lint": {
@@ -8,7 +8,7 @@
  },
  "unit": {
   "ok": true,
-  "passed": 88,
+  "passed": 111,
   "failed": 0,
   "skipped": 3,
   "skip_reasons": [
@@ -17,7 +17,7 @@
     "count": 3
    }
   ],
-  "seconds": 60.5,
+  "seconds": 108.8,
   "files": [
    {
     "file": "tests/test_bp_repeat.py",
@@ -55,6 +55,11 @@
     "skipped": 0
    },
    {
+    "file": "tests/test_reliability.py",
+    "passed": 23,
+    "skipped": 0
+   },
+   {
     "file": "tests/test_selfcontrol.py",
     "passed": 16,
     "skipped": 0
@@ -68,7 +73,7 @@
  },
  "e2e": {
   "ok": true,
-  "seconds": 65.4,
+  "seconds": 64.8,
   "shots": 35,
   "stages": [
    "администратор готовит справочники",

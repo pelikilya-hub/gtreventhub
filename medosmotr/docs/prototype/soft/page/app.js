@@ -532,6 +532,31 @@
   $("notchecked").append(...D.notChecked.map((text) => h("li", { text })));
   $("howto").textContent = D.proof.howto;
 
+  // ------------------------------------------------------------------ скорость и надёжность
+
+  const R = D.reliability;
+  const rows = (id) => $(id).querySelector("tbody");
+  $("rel-lead").textContent = R.lead;
+  $("rel-when").textContent = R.when;
+  $("rel-note").textContent = R.note;
+  $("rel-tiles").append(...R.tiles.map(([big, small, kind]) => h("div", { class: kind ? `tile ${kind}` : "tile" }, h("b", { text: big }), h("span", { text: small }))));
+  rows("rel-time").append(...R.time.map(([what, value]) => h("tr", {}, h("td", { text: what }), h("td", { class: "num", text: value }))));
+  $("rel-time-note").textContent = R.timeNote;
+  $("rel-shift-title").textContent = R.shiftTitle;
+  $("rel-shift").append(...R.shift.map((text) => h("li", { text })));
+  $("rel-queue-title").textContent = R.queueTitle;
+  $("rel-queue-lead").textContent = R.queueLead;
+  rows("rel-queue").append(...R.queue.map(([when, count]) => h("tr", {}, h("td", { text: when }), h("td", { class: "big", text: count }))));
+  $("rel-queue-notes").append(...R.queueNotes.map((text) => h("li", { text })));
+  rows("rel-safety").append(...R.safety.map(([name, text]) => h("tr", {}, h("td", { class: "if", text: name }), h("td", { text }))));
+  rows("rel-faults").append(...R.faults.map(([what, then, measured]) => h("tr", {}, h("td", { class: "if", text: what }), h("td", { text: then }), h("td", { class: "measured", text: measured }))));
+  $("rel-shot").append(shotButton([R.shot], 0, true));
+  rows("rel-actions").append(...R.actions.map(([name, text]) => h("tr", {}, h("td", { class: "if", text: name }), h("td", { text }))));
+  $("rel-actions-note").textContent = R.actionsNote;
+  $("rel-remote-how").append(...R.remoteHow.map((text) => h("li", { text })));
+  $("rel-limits").append(...R.limits.map((text) => h("li", { text })));
+  $("rel-howto").textContent = R.howto;
+
   // ------------------------------------------------------------------ навигация
 
   const links = [...document.querySelectorAll("#nav a")];

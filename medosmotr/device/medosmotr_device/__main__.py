@@ -18,6 +18,7 @@ from .api import ServerApi
 from .config import DEFAULT_PATH, Config, from_dict, load
 from .hal.base import MeasureError
 from .kiosk import KioskServer, Screen
+from .maintenance import EXIT_RESTART, RestartRequested
 from .spool import Spool
 
 
@@ -29,7 +30,7 @@ def _config(args: argparse.Namespace) -> Config:
             {
                 "server": {"url": args.server, "serial": args.serial, "key": args.key},
                 "kiosk": {"listen": args.listen},
-                "agent": {"spool_dir": str(spool)},
+                "agent": {"spool_dir": str(spool), "maint_dir": str(spool / "maint")},
                 "camera": {"driver": "ffmpeg", "source": "test", "size": "640x480"},
                 "environment": {"driver": "sim"},
                 "sim": {"scenario": args.scenario, "speed": args.speed},
@@ -38,7 +39,8 @@ def _config(args: argparse.Namespace) -> Config:
     return load(Path(args.config))
 
 
-async def _run(cfg: Config) -> None:
+async def _run(cfg: Config) -> int:
+    """Работать до остановки. Код возврата EXIT_RESTART — «запустите меня заново» (для systemd)."""
     instruments, camera = hal.build(cfg)
     api = ServerApi(cfg.server_url, cfg.serial, cfg.key)
     screen = Screen(cfg.serial)
@@ -49,13 +51,18 @@ async def _run(cfg: Config) -> None:
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, task.cancel)
+    code = 0
     try:
         await task
     except asyncio.CancelledError:
         pass
+    except RestartRequested as exc:
+        logging.getLogger("medosmotr").warning("перезапуск программы: %s", exc)
+        code = EXIT_RESTART
     finally:
         kiosk.stop()
         await api.close()
+    return code
 
 
 async def _check(cfg: Config) -> int:
@@ -142,8 +149,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if args.command in ("run", "demo"):
-        asyncio.run(_run(cfg))
-        return 0
+        return asyncio.run(_run(cfg))
     if args.command == "check":
         return asyncio.run(_check(cfg))
     return asyncio.run(_measure(cfg, args.kind))

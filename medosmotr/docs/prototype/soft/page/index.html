@@ -242,6 +242,21 @@ td.if { font-weight: 600; width: 38%; }
 pre { margin: 0; overflow-x: auto; font: 500 13px/1.6 var(--mono); background: var(--sunk); border-radius: 8px; padding: 10px 12px; }
 .when { font: 500 13px var(--mono); color: var(--muted); }
 
+/* надёжность */
+.rel-when { margin: -8px 0 16px; font-size: 13.5px; color: var(--muted); max-width: 70em; }
+.sub { font-size: 21px; margin: 26px 0 12px; }
+.tablewrap.flat { border: 0; border-radius: 0; background: none; }
+.tablewrap.flat td, .tablewrap.flat th { padding-left: 0; }
+.tablewrap.flat td:last-child, .tablewrap.flat th:last-child { padding-right: 0; }
+.card-lead { font-size: 14.5px; color: var(--muted); margin: 0 0 6px; }
+.card ul.spaced { margin-top: 12px; }
+.card { min-width: 0; }
+.card li { overflow-wrap: anywhere; }
+td.big { text-align: right; font: 700 18px var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.measured { font-weight: 600; width: 30%; }
+#rel-faults td.if { width: 28%; }
+#rel-shot .shot { width: 100%; }
+
 footer { padding: 24px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 
 /* просмотр экрана крупно */
@@ -288,6 +303,7 @@ footer { padding: 24px 0 40px; border-top: 1px solid var(--line); color: var(--m
       <a href="#screens">Экраны</a>
       <a href="#modules">Модули</a>
       <a href="#data">Данные</a>
+      <a href="#reliability">Надёжность</a>
       <a href="#proof">Проверка</a>
     </nav>
   </div>
@@ -346,6 +362,45 @@ footer { padding: 24px 0 40px; border-top: 1px solid var(--line); color: var(--m
   <section id="data">
     <div class="head"><h2>Куда попадают данные</h2><p>Телефон и терминал никогда не общаются напрямую — оба обращаются только к серверу по HTTPS. Сервер и хранилище размещаются в России.</p></div>
     <div class="tablewrap"><table id="data-table"><thead><tr><th>Что</th><th>Где лежит</th><th>Кто видит</th><th>Сколько хранится</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section id="reliability">
+    <div class="head"><h2>Скорость и надёжность</h2><p id="rel-lead"></p></div>
+    <p class="rel-when"><span class="when" id="rel-when"></span><br><span id="rel-note"></span></p>
+    <div class="tiles" id="rel-tiles"></div>
+    <div class="proof-grid">
+      <div class="stack">
+        <div class="card"><h3>Что забирает программа в одном осмотре</h3>
+          <div class="tablewrap flat"><table id="rel-time"><tbody></tbody></table></div>
+          <p class="note" id="rel-time-note"></p>
+        </div>
+        <div class="card"><h3 id="rel-shift-title"></h3><ul id="rel-shift"></ul></div>
+      </div>
+      <div class="stack">
+        <div class="card"><h3 id="rel-queue-title"></h3>
+          <p class="card-lead" id="rel-queue-lead"></p>
+          <div class="tablewrap flat"><table id="rel-queue"><thead><tr><th>Все должны пройти осмотр</th><th style="text-align:right">Терминалов</th></tr></thead><tbody></tbody></table></div>
+          <ul class="spaced" id="rel-queue-notes"></ul>
+        </div>
+      </div>
+    </div>
+    <h3 class="sub">Как данные попадают в базу и не теряются</h3>
+    <div class="tablewrap"><table id="rel-safety"><tbody></tbody></table></div>
+    <h3 class="sub">Сбои, устроенные на стенде намеренно</h3>
+    <div class="tablewrap"><table id="rel-faults"><thead><tr><th>Что случилось</th><th>Что делает система</th><th>Замер</th></tr></thead><tbody></tbody></table></div>
+    <h3 class="sub">Удалённое обслуживание терминала</h3>
+    <div class="proof-grid">
+      <div id="rel-shot"></div>
+      <div class="card"><h3>Шесть действий из кабинета администратора</h3>
+        <div class="tablewrap flat"><table id="rel-actions"><tbody></tbody></table></div>
+        <p class="note" id="rel-actions-note"></p>
+        <ul class="spaced" id="rel-remote-how"></ul>
+      </div>
+    </div>
+    <div class="proof-grid" style="margin-top:18px">
+      <div class="card"><h3>Чего стенд не показывает</h3><ul id="rel-limits"></ul></div>
+      <div class="card"><h3>Как повторить</h3><pre id="rel-howto"></pre></div>
+    </div>
   </section>
 
   <section id="proof">

@@ -1,4 +1,4 @@
-"""Листы альбома о программе: схема, путь осмотра, экраны, модули, данные, проверки.
+"""Листы альбома о программе: схема, путь осмотра, экраны, модули, данные, надёжность, проверки.
 
 Подключается из docs/prototype/build.py. Слова и числа — те же, что на странице
 «Как работает программа» (content.py, assemble.py): два места показа, один источник.
@@ -63,21 +63,43 @@ CSS = """
 .sw-mod td.n { text-align: right; font-family: "DejaVu Sans Mono", monospace; font-size: 7pt; white-space: nowrap; color: #444; }
 .sw-mod .grp td { font-weight: 700; font-size: 8.6pt; padding-top: 2.2mm; border-bottom: 0.35mm solid #111; }
 .sw-mod .grp span { font-weight: 400; font-size: 7.5pt; color: #444; }
-.sw-big td { padding: 1.25mm 1.6mm; font-size: 8.7pt; }
-.sw-big td.f, .sw-big td.n { font-size: 7.7pt; }
-.sw-data td { padding: 1.5mm 1.6mm; font-size: 8.5pt; line-height: 1.32; }
+.sw-big td { padding: 0.95mm 1.6mm; font-size: 8.3pt; }
+.sw-big td.f, .sw-big td.n { font-size: 7.4pt; }
+.sw-data td { padding: 1.05mm 1.6mm; font-size: 8.2pt; line-height: 1.3; }
 .sw-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin-bottom: 3mm; }
 .sw-tiles div { border: 0.25mm solid #111; border-left: 1.2mm solid #1c7c54; border-radius: 1mm; padding: 1.6mm 2.4mm; }
 .sw-tiles div.skip { border-left-color: #b98a15; }
 .sw-tiles b { display: block; font-size: 17pt; line-height: 1.1; }
 .sw-tiles span { font-size: 7.7pt; color: #333; }
-.sw-proof { display: grid; grid-template-columns: 1fr 112mm; gap: 6mm; align-items: start; }
+.sw-proof { display: grid; grid-template-columns: 1fr 102mm; gap: 6mm; align-items: start; }
 .sw-proof h3 { margin-top: 2.6mm; }
 .sw-proof h3:first-child { margin-top: 0; }
 .sw-proof ol, .sw-proof ul { font-size: 7.9pt; line-height: 1.32; }
 .sw-proof li { margin-bottom: 0.7mm; }
 .sw-proof pre { white-space: pre; font-size: 7.1pt; }
 .sw-ok { color: #1c7c54; font-weight: 700; }
+.sw-when { font-family: "DejaVu Sans Mono", monospace; font-size: 7pt; color: #444; margin: -1mm 0 2.6mm; }
+.sw-rel { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6mm; align-items: start; }
+.sw-rel > div { border-top: 0.5mm solid #111; padding-top: 1.4mm; }
+.sw-rel ul { font-size: 8.2pt; line-height: 1.34; padding-left: 4.2mm; margin: 0; }
+.sw-rel li { margin-bottom: 1mm; }
+.sw-rel p { font-size: 7.8pt; line-height: 1.32; color: #444; margin: 1.6mm 0; }
+.sw-rel td { padding: 1.3mm 1.6mm 1.3mm 0; font-size: 8.4pt; }
+.sw-rel td.n { text-align: right; padding-right: 0; font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; white-space: nowrap; }
+.sw-rel td.big { text-align: right; padding-right: 0; font-size: 11pt; font-weight: 700; }
+.sw-safe { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4mm; font-size: 7.8pt; line-height: 1.32; }
+.sw-safe div { border-top: 0.3mm solid #0d7682; padding-top: 1.2mm; }
+.sw-safe b { display: block; font-size: 8.2pt; margin-bottom: 0.6mm; }
+.sw-faults td { padding: 1.3mm 1.6mm; font-size: 8.3pt; line-height: 1.3; }
+.sw-faults td:last-child { font-weight: 600; }
+.sw-limits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.6mm 8mm; font-size: 7.9pt; line-height: 1.32; padding-left: 4.2mm; margin: 0; }
+.sw-remote pre { white-space: pre-wrap; font-size: 7.2pt; }
+.sw-remote { display: grid; grid-template-columns: 158mm 1fr; gap: 6mm; align-items: start; }
+.sw-remote td { padding: 1.2mm 1.6mm 1.2mm 0; font-size: 8.2pt; line-height: 1.3; }
+.sw-remote ul { font-size: 8.2pt; line-height: 1.34; padding-left: 4.2mm; margin: 0; }
+.sw-remote li { margin-bottom: 1mm; }
+.sw-remote p { font-size: 7.8pt; line-height: 1.32; color: #444; margin: 1.6mm 0 0; }
+.sw-remote p.note { color: #111; }
 """
 
 
@@ -456,9 +478,9 @@ def sheet_data() -> tuple[str, str]:
   <thead><tr><th style="width:68mm">Что</th><th style="width:66mm">Где лежит</th><th style="width:66mm">Кто видит</th><th>Сколько хранится</th></tr></thead>
   <tbody>{data_rows}</tbody>
 </table>
-<h3 style="margin-top:4mm">Сбои и попытки обойти осмотр</h3>
+<h3 style="margin-top:3mm">Сбои и попытки обойти осмотр</h3>
 <table class="bom sw-data">
-  <thead><tr><th style="width:98mm">Что случилось</th><th>Что делает программа</th></tr></thead>
+  <thead><tr><th style="width:112mm">Что случилось</th><th>Что делает программа</th></tr></thead>
   <tbody>{fault_rows}</tbody>
 </table>""",
     )
@@ -485,7 +507,7 @@ def sheet_proof(data: dict) -> tuple[str, str]:
 <div class="sw-proof">
   <div>
     <table class="bom sw-mod">
-      <thead><tr><th style="width:52mm">Набор тестов</th><th>Что проверяет</th><th style="width:25mm;text-align:right">Прошло</th></tr></thead>
+      <thead><tr><th style="width:47mm">Набор тестов</th><th>Что проверяет</th><th style="width:23mm;text-align:right">Прошло</th></tr></thead>
       <tbody>{tests}</tbody>
     </table>
     <h3>Как повторить</h3>
@@ -496,6 +518,104 @@ def sheet_proof(data: dict) -> tuple[str, str]:
     <ol>{stages}</ol>
     <h3>Что эти проверки не покрывают</h3>
     <ul>{gaps}</ul>
+  </div>
+</div>""",
+    )
+
+
+def tiles_html(rows: list[list[str]]) -> str:
+    return "".join(
+        f"<div{' class=skip' if kind else ''}><b>{esc(big)}</b><span>{esc(small)}</span></div>"
+        for big, small, kind in rows
+    )
+
+
+def sheet_speed(data: dict) -> tuple[str, str]:
+    rel = data["reliability"]
+    time_rows = "".join(f'<tr><td>{esc(what)}</td><td class="n">{esc(value)}</td></tr>' for what, value in rel["time"])
+    shift = "".join(f"<li>{esc(row)}</li>" for row in rel["shift"])
+    queue_rows = "".join(
+        f'<tr><td>{esc(when)}</td><td class="big">{esc(count)}</td></tr>' for when, count in rel["queue"]
+    )
+    queue_notes = "".join(f"<li>{esc(row)}</li>" for row in rel["queueNotes"])
+    return (
+        "Программа: скорость и смена в 200 осмотров",
+        f"""
+<h2>Скорость работы и смена в 200 осмотров</h2>
+<p class="sw-lead">{esc(rel["lead"])} {esc(rel["note"])}</p>
+<p class="sw-when">{esc(rel["when"])}</p>
+<div class="sw-tiles">{tiles_html(rel["tiles"])}</div>
+<div class="sw-rel">
+  <div>
+    <h3>Что забирает программа в одном осмотре</h3>
+    <table class="bom"><tbody>{time_rows}</tbody></table>
+    <p>{esc(rel["timeNote"])}</p>
+  </div>
+  <div>
+    <h3>{esc(rel["shiftTitle"])}</h3>
+    <ul>{shift}</ul>
+  </div>
+  <div>
+    <h3>{esc(rel["queueTitle"])}</h3>
+    <p style="margin-top:0">{esc(rel["queueLead"])}</p>
+    <table class="bom">
+      <thead><tr><th style="padding-left:0">Все должны пройти осмотр</th><th style="text-align:right;padding-right:0">Терминалов</th></tr></thead>
+      <tbody>{queue_rows}</tbody>
+    </table>
+    <ul style="margin-top:2mm">{queue_notes}</ul>
+  </div>
+</div>""",
+    )
+
+
+def sheet_faults(data: dict) -> tuple[str, str]:
+    rel = data["reliability"]
+    fault_rows = "".join(
+        f"<tr><td><b>{esc(what)}</b></td><td>{esc(then)}</td><td>{esc(measured)}</td></tr>"
+        for what, then, measured in rel["faults"]
+    )
+    safety = "".join(f"<div><b>{esc(name)}</b>{esc(about)}</div>" for name, about in rel["safety"])
+    limits = "".join(f"<li>{esc(row)}</li>" for row in rel["limits"])
+    return (
+        "Программа: сбои и сохранность данных",
+        f"""
+<h2>Сбои, устроенные на стенде намеренно, и сохранность данных</h2>
+<p class="sw-when">{esc(rel["when"])}</p>
+<table class="bom sw-faults">
+  <thead><tr><th style="width:74mm">Что случилось</th><th>Что делает система</th><th style="width:86mm">Замер</th></tr></thead>
+  <tbody>{fault_rows}</tbody>
+</table>
+<h3 style="margin-top:4mm">Как данные попадают в базу и не теряются</h3>
+<div class="sw-safe">{safety}</div>
+<h3 style="margin-top:4mm">Чего стенд не показывает</h3>
+<ul class="sw-limits">{limits}</ul>""",
+    )
+
+
+def sheet_remote(data: dict) -> tuple[str, str]:
+    rel = data["reliability"]
+    actions = "".join(f"<tr><td><b>{esc(name)}</b></td><td>{esc(about)}</td></tr>" for name, about in rel["actions"])
+    how = "".join(f"<li>{esc(row)}</li>" for row in rel["remoteHow"])
+    shot = rel["shot"]
+    return (
+        "Программа: удалённое обслуживание терминала",
+        f"""
+<h2>Удалённое обслуживание терминала</h2>
+<div class="sw-remote">
+  <div>
+    {shots([(shot["shot"], shot["cap"] + ". Снято с работающей программы на стенде")], "desk", 1)}
+    <h3 style="margin-top:4mm">Как повторить замеры скорости и сбоев</h3>
+    <pre>{esc(rel["howto"])}</pre>
+  </div>
+  <div>
+    <h3>Шесть действий из кабинета администратора</h3>
+    <table class="bom"><tbody>{actions}</tbody></table>
+    <p>{esc(rel["actionsNote"])}</p>
+    <h3 style="margin-top:3mm">Как устроен доступ</h3>
+    <ul>{how}</ul>
+    <p class="note" style="margin-top:3mm">На настоящем терминале и с настоящим узлом поддержки не проверялось:
+    на стенде проверены отчёт о состоянии и перезапуск программы, остальные действия — тестами с подставной
+    системной командой.</p>
   </div>
 </div>""",
     )
@@ -519,5 +639,8 @@ def sheets(out: Path) -> list[tuple[str, str]]:
             "Модули программы: терминал и экраны в браузере",
         ),
         sheet_data(),
+        sheet_speed(data),
+        sheet_faults(data),
+        sheet_remote(data),
         sheet_proof(data),
     ]

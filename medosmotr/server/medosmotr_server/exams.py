@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 
 from . import conclusion, rules
 from .db import Ctx
@@ -32,6 +32,7 @@ from .models import (
     AuthSession,
     Device,
     DeviceCommand,
+    DeviceTask,
     Employee,
     Exam,
     ExamStep,
@@ -243,6 +244,10 @@ def blocked_reason(device: Device, settings: Any, today: date) -> dict[str, str]
     problem = conditions_problem(device.conditions, settings)
     if problem is not None:
         return problem
+    free = (device.health or {}).get("disk_free_mb")
+    if isinstance(free, (int, float)) and free < settings.device_min_disk_free_mb:
+        # Без места на диске запись видео оборвётся посреди осмотра — лучше не начинать.
+        return {"code": "disk_full", "message": f"На терминале кончается место для видео: свободно {int(free)} МБ"}
     if not (settings.dev_mode or settings.allow_simulators):
         if any(item.get("driver") == "sim" for item in device.instruments or []):
             return {"code": "simulator", "message": "На терминале включён эмулятор прибора"}
@@ -296,6 +301,7 @@ async def heartbeat(
     sw_checksum: str = "",
     conditions: dict[str, Any] | None = None,
     device_time: datetime | None = None,
+    health: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     settings = ctx.settings
     now = utcnow()
@@ -313,6 +319,8 @@ async def heartbeat(
         state["clock_skew_s"] = round((device_time - now).total_seconds(), 1)
     state["at"] = now.isoformat()
     device.conditions = state
+    if health is not None:
+        device.health = {**{key: value for key, value in health.items() if value is not None}, "at": now.isoformat()}
 
     active = (
         (
@@ -569,26 +577,46 @@ async def device_started(ctx: Ctx, device_id: int, exam_id: str) -> None:
         _bump(ctx, exam)
 
 
-async def _running_step(ctx: Ctx, device_id: int, exam_id: str, kind: str) -> tuple[Exam, ExamStep]:
+async def _running_step(
+    ctx: Ctx, device_id: int, exam_id: str, kind: str, attempt: int | None = None
+) -> tuple[Exam, ExamStep] | None:
+    """Осмотр и его шаг, который сейчас выполняется.
+
+    attempt — номер попытки, к которой относится сообщение терминала (он получил его с командой
+    run_step). None вместо пары означает: это повтор уже принятого сообщения — терминал не
+    дождался ответа из-за обрыва связи и отправил его снова; делать с ним ничего не нужно.
+    """
     exam = await load_exam(ctx, exam_id)
     _require_owner(exam, device_id=device_id)
-    _require_state(exam, "in_progress")
     step = next((s for s in await _load_steps(ctx, exam.id) if s.kind == kind), None)
+    if attempt is not None and step is not None and attempt == step.attempts and step.status != "running":
+        return None
+    _require_state(exam, "in_progress")
     if step is None or step.status != "running":
         raise DomainError("step_not_running", "Это измерение сейчас не выполняется")
+    if attempt is not None and attempt != step.attempts:
+        # Запоздавшее сообщение о прошлой попытке не должно закрыть текущую.
+        raise DomainError("stale_attempt", "Сообщение относится к прошлой попытке измерения")
     return exam, step
 
 
 async def step_progress(
     ctx: Ctx, device_id: int, exam_id: str, kind: str, stage: str, message: str, percent: int | None
 ) -> None:
-    exam, step = await _running_step(ctx, device_id, exam_id, kind)
+    found = await _running_step(ctx, device_id, exam_id, kind)
+    assert found is not None  # без номера попытки повтор не распознаётся
+    exam, step = found
     step.progress = {"stage": stage, "message": message, "percent": percent}
     _bump(ctx, exam)
 
 
-async def step_failed(ctx: Ctx, device_id: int, exam_id: str, kind: str, code: str, message: str) -> None:
-    exam, step = await _running_step(ctx, device_id, exam_id, kind)
+async def step_failed(
+    ctx: Ctx, device_id: int, exam_id: str, kind: str, code: str, message: str, attempt: int | None = None
+) -> None:
+    found = await _running_step(ctx, device_id, exam_id, kind, attempt)
+    if found is None:
+        return
+    exam, step = found
     step.status = "failed"
     step.failures += 1
     step.error = message[:300] or "Измерение не удалось"
@@ -609,9 +637,19 @@ async def add_measurement(
     data: dict[str, Any],
     instrument: dict[str, Any],
     taken_at: datetime | None,
+    attempt: int | None = None,
 ) -> None:
+    """Записать результат измерения. Повторная отправка того же результата ничего не меняет.
+
+    Терминал повторяет отправку, пока не получит ответ: связь могла оборваться уже после того,
+    как сервер всё записал. Номер попытки позволяет отличить такой повтор от нового измерения;
+    вторую запись той же попытки не пропустит и сама база (уникальный ключ).
+    """
     clean = validate_measurement(kind, data)
-    exam, step = await _running_step(ctx, device_id, exam_id, kind)
+    found = await _running_step(ctx, device_id, exam_id, kind, attempt)
+    if found is None:
+        return
+    exam, step = found
     now = utcnow()
     ctx.session.add(
         Measurement(
@@ -1196,6 +1234,94 @@ async def set_individual_norms(
 
 
 # --------------------------------------------------------------------------
+# Удалённое обслуживание терминала
+# --------------------------------------------------------------------------
+
+# Всё, что сервер может попросить у терминала помимо осмотра. Список закрытый: произвольных
+# команд нет, параметров у действий нет — что именно делает каждое, решает сам терминал.
+MAINTENANCE_ACTIONS: dict[str, str] = {
+    "diagnostics": "Отчёт о состоянии",
+    "restart_agent": "Перезапуск программы",
+    "restart_screen": "Перезапуск экрана",
+    "reboot": "Перезагрузка терминала",
+    "remote_on": "Открыть удалённый доступ",
+    "remote_off": "Закрыть удалённый доступ",
+}
+# Эти действия обрывают осмотр, если он идёт.
+_DISRUPTIVE_ACTIONS = ("restart_agent", "reboot")
+
+
+async def request_maintenance(
+    ctx: Ctx, staff_id: int, device_id: int, action: str, *, force: bool = False
+) -> DeviceTask:
+    """Администратор просит терминал что-то сделать с собой. Команда уходит тем же путём, что и осмотр."""
+    if action not in MAINTENANCE_ACTIONS:
+        raise DomainError("bad_action", "Неизвестное действие", 422)
+    device = (
+        await ctx.session.execute(select(Device).where(Device.id == device_id).with_for_update(key_share=True))
+    ).scalar_one_or_none()
+    if device is None:
+        raise not_found("Терминал не найден")
+    if action in _DISRUPTIVE_ACTIONS and not force:
+        busy = await ctx.session.scalar(
+            select(func.count()).select_from(Exam).where(Exam.device_id == device.id, Exam.state == "in_progress")
+        )
+        if busy:
+            raise DomainError(
+                "device_busy", "На терминале идёт осмотр. Дождитесь его окончания или подтвердите прерывание"
+            )
+    queued = await ctx.session.scalar(
+        select(func.count())
+        .select_from(DeviceTask)
+        .where(DeviceTask.device_id == device.id, DeviceTask.action == action, DeviceTask.state == "queued")
+    )
+    if queued:
+        raise DomainError("already_queued", "Такое задание уже ждёт терминала")
+    task = DeviceTask(device_id=device.id, action=action, requested_by=staff_id)
+    ctx.session.add(task)
+    await ctx.session.flush()
+    command = DeviceCommand(device_id=device.id, type="maintenance", payload={"task_id": task.id, "action": action})
+    ctx.session.add(command)
+    await ctx.session.flush()
+    task.command_id = command.id
+    ctx.notify(f"device:{device.id}")
+    await audit(
+        ctx, "staff", staff_id, "maintenance_requested", device=device.serial, kind=action, task=task.id, force=force
+    )
+    return task
+
+
+async def maintenance_result(
+    ctx: Ctx, device_id: int, task_id: int, ok: bool, detail: str, report: dict[str, Any] | None
+) -> None:
+    """Терминал отчитался о задании. Повторный отчёт о том же задании ничего не меняет."""
+    task = (
+        await ctx.session.execute(
+            select(DeviceTask)
+            .where(DeviceTask.id == task_id, DeviceTask.device_id == device_id)
+            .with_for_update(key_share=True)
+        )
+    ).scalar_one_or_none()
+    if task is None:
+        raise not_found("Задание не найдено")
+    if task.command_id is not None:
+        # Команда выполнена — снимаем её с очереди. Иначе после перезапуска терминал получил бы
+        # её снова и перезапускался бы по кругу.
+        await ctx.session.execute(
+            update(Device)
+            .where(Device.id == device_id, Device.cmd_ack < task.command_id)
+            .values(cmd_ack=task.command_id)
+        )
+    if task.state not in ("queued", "expired"):
+        return
+    task.state = "done" if ok else "failed"
+    task.finished_at = utcnow()
+    task.detail = detail.strip()[:2000]
+    task.report = report
+    await audit(ctx, "device", device_id, "maintenance_done", task=task.id, kind=task.action, ok=ok)
+
+
+# --------------------------------------------------------------------------
 # Фоновый надзор
 # --------------------------------------------------------------------------
 
@@ -1204,7 +1330,7 @@ async def watchdog_tick(ctx: Ctx) -> dict[str, int]:
     """Закрыть брошенные осмотры, вернуть в очередь зависшие, прибрать просроченные коды."""
     settings = ctx.settings
     now = utcnow()
-    stats = {"expired": 0, "unblocked": 0, "released": 0, "repeats_missed": 0}
+    stats = {"expired": 0, "unblocked": 0, "released": 0, "repeats_missed": 0, "tasks_expired": 0}
 
     # Окно повторного измерения закрылось, а человек не подошёл: дальше идём с первым результатом.
     overdue = (
@@ -1287,6 +1413,30 @@ async def watchdog_tick(ctx: Ctx) -> dict[str, int]:
         _release(ctx, exam)
         await audit(ctx, "system", None, "review_timeout", exam.id, medic=medic_id)
         stats["released"] += 1
+
+    # Задание на обслуживание, которого терминал так и не забрал, снимаем: перезагрузка,
+    # «догнавшая» терминал через сутки после просьбы, никому не нужна.
+    lost = (
+        (
+            await ctx.session.execute(
+                select(DeviceTask)
+                .where(
+                    DeviceTask.state == "queued",
+                    DeviceTask.created_at < now - timedelta(seconds=settings.maintenance_ttl_s),
+                )
+                .with_for_update(skip_locked=True, key_share=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for task in lost:
+        task.state = "expired"
+        task.finished_at = now
+        task.detail = "Терминал не вышел на связь"
+        if task.command_id is not None:
+            await ctx.session.execute(delete(DeviceCommand).where(DeviceCommand.id == task.command_id))
+        stats["tasks_expired"] += 1
 
     day_ago = now - timedelta(days=1)
     await ctx.session.execute(delete(OtpCode).where(OtpCode.expires_at < day_ago))

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -44,11 +45,26 @@ class ConditionsIn(BaseModel):
     clock_synced: bool | None = None
 
 
+class HealthIn(BaseModel):
+    """Самочувствие терминала: по этим числам администратор видит беду раньше, чем она случится."""
+
+    uptime_s: int | None = Field(default=None, ge=0)  # сколько работает программа терминала
+    boot_s: int | None = Field(default=None, ge=0)  # сколько работает сам компьютер
+    disk_free_mb: int | None = Field(default=None, ge=0)
+    spool_files: int | None = Field(default=None, ge=0)  # файлы, ещё не отправленные на сервер
+    spool_mb: int | None = Field(default=None, ge=0)
+    cpu_temp_c: float | None = Field(default=None, ge=-60, le=200)
+    mem_free_mb: int | None = Field(default=None, ge=0)
+    load1: float | None = Field(default=None, ge=0)
+    remote_access: bool | None = None  # открыт ли сейчас удалённый доступ
+
+
 class HeartbeatIn(BaseModel):
     sw_version: str = Field(default="", max_length=50)
     sw_checksum: str = Field(default="", max_length=64)
     model: str = Field(default="", max_length=100)
     conditions: ConditionsIn | None = None
+    health: HealthIn | None = None
     # Часы терминала в момент отправки — сервер сверяет их со своими.
     device_time: datetime | None = None
     instruments: list[InstrumentIn] = Field(default_factory=list, max_length=16)
@@ -73,6 +89,7 @@ async def heartbeat(body: HeartbeatIn, request: Request, device: DeviceIdentity 
             sw_checksum=body.sw_checksum,
             conditions=body.conditions.model_dump() if body.conditions else None,
             device_time=body.device_time,
+            health=body.health.model_dump() if body.health else None,
         )
 
 
@@ -145,6 +162,8 @@ async def step_progress(
 class StepFailedIn(BaseModel):
     code: str = Field(default="error", max_length=40)
     message: str = Field(default="", max_length=300)
+    # Номер попытки из команды run_step: по нему сервер узнаёт повторную отправку.
+    attempt: int | None = Field(default=None, ge=1)
 
 
 @router.post("/exams/{exam_id}/steps/{kind}/failed", status_code=204)
@@ -152,13 +171,14 @@ async def step_failed(
     exam_id: str, kind: str, body: StepFailedIn, request: Request, device: DeviceIdentity = Depends(require_device)
 ) -> None:
     async with runtime(request).uow() as ctx:
-        await exams.step_failed(ctx, device.id, exam_id, kind, body.code, body.message)
+        await exams.step_failed(ctx, device.id, exam_id, kind, body.code, body.message, body.attempt)
 
 
 class MeasurementIn(BaseModel):
     data: dict[str, Any]
     instrument: InstrumentIn | None = None
     taken_at: datetime | None = None
+    attempt: int | None = Field(default=None, ge=1)
 
 
 @router.post("/exams/{exam_id}/steps/{kind}/measurement", status_code=204)
@@ -177,6 +197,7 @@ async def step_measurement(
             body.data,
             body.instrument.model_dump(mode="json") if body.instrument else {},
             taken_at,
+            body.attempt,
         )
 
 
@@ -190,6 +211,24 @@ async def exam_finished(
 ) -> None:
     async with runtime(request).uow() as ctx:
         await exams.device_finished(ctx, device.id, exam_id, body.video_ok)
+
+
+class MaintenanceResultIn(BaseModel):
+    ok: bool
+    detail: str = Field(default="", max_length=2000)
+    # Отчёт о состоянии: сведения о системе и хвост журнала программы. Размер ограничен ниже.
+    report: dict[str, Any] | None = None
+
+
+@router.post("/maintenance/{task_id}/result", status_code=204)
+async def maintenance_result(
+    task_id: int, body: MaintenanceResultIn, request: Request, device: DeviceIdentity = Depends(require_device)
+) -> None:
+    """Терминал сообщает, чем кончилось задание на обслуживание."""
+    if body.report is not None and len(json.dumps(body.report, ensure_ascii=False)) > 200_000:
+        raise DomainError("too_large", "Отчёт слишком большой", 413)
+    async with runtime(request).uow() as ctx:
+        await exams.maintenance_result(ctx, device.id, task_id, body.ok, body.detail, body.report)
 
 
 class MediaInitIn(BaseModel):

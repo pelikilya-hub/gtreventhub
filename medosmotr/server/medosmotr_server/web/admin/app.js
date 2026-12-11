@@ -26,6 +26,7 @@ const state = {
   orgs: [],
   journal: { day_from: today(), day_to: today(), org_id: "", decision: "", limit: 100 },
   employeesOrg: "",
+  maint: null, // терминал, для которого открыта панель обслуживания
   timer: null, // автообновление сводки
   shown: 0, // номер показа: ответ, пришедший после ухода с вкладки, не должен её перерисовать
 };
@@ -456,9 +457,123 @@ function conditionsText(c) {
   ].filter(Boolean).join(", ");
 }
 
+// Самочувствие самого терминала: сколько работает программа, место на диске, очередь отправки.
+function uptimeText(seconds) {
+  if (seconds < 3600) return fmt.duration(seconds);
+  const hours = Math.floor(seconds / 3600);
+  return hours < 48 ? `${hours} ч ${Math.floor((seconds % 3600) / 60)} мин` : `${Math.floor(hours / 24)} сут`;
+}
+
+function healthText(health) {
+  const size = (mb) => (mb >= 1024 ? `${num(mb / 1024, 1)} ГБ` : `${mb} МБ`);
+  return [
+    health.uptime_s != null && `работает ${uptimeText(health.uptime_s)}`,
+    health.disk_free_mb != null && `свободно ${size(health.disk_free_mb)}`,
+    health.spool_files ? `не отправлено файлов: ${health.spool_files}` : "",
+    health.cpu_temp_c != null && `процессор ${num(health.cpu_temp_c, 0)} °C`,
+  ].filter(Boolean).join(", ");
+}
+
+const TASK_STATES = { queued: "ждёт терминала", done: "выполнено", failed: "не выполнено", expired: "терминал не ответил" };
+const TASK_BADGES = { queued: "warn", done: "ok", failed: "bad", expired: "bad" };
+const ACTION_HINTS = {
+  diagnostics: "Терминал пришлёт сведения о себе: диск, память, приборы, очередь отправки и последние строки журнала.",
+  restart_agent: "Программа терминала завершится и запустится заново — несколько секунд. Идущий осмотр прервётся.",
+  restart_screen: "Перезапуск браузера на экране терминала.",
+  reboot: "Полная перезагрузка компьютера терминала — около минуты. Идущий осмотр прервётся.",
+  remote_on: "Терминал сам подключится к узлу поддержки, специалист сможет зайти на него. Закроется через два часа.",
+  remote_off: "Закрыть удалённый доступ сейчас.",
+};
+// Что сейчас на экране терминала — словами.
+const SCREEN_MODES = {
+  starting: "программа запускается",
+  idle: "QR-код, терминал ждёт человека",
+  exam: "идёт осмотр",
+  blocked: "осмотры остановлены, на экране причина",
+  offline: "нет связи с сервером",
+};
+// Эти действия обрывают осмотр, если он идёт; сервер откажет, пока это не подтверждено.
+const DISRUPTIVE = { restart_agent: "перезапустить программу", reboot: "перезагрузить терминал" };
+
+function reportCard(report) {
+  const system = report.system || {};
+  const agent = report.agent || {};
+  const spool = report.spool || {};
+  const network = report.network || {};
+  const size = (mb) => (mb == null ? "—" : mb >= 1024 ? `${num(mb / 1024, 1)} ГБ` : `${mb} МБ`);
+  const facts = [
+    ["Программа", `версия ${agent.version || "—"}, работает ${agent.uptime_s == null ? "—" : uptimeText(agent.uptime_s)}`],
+    ["Компьютер", `${system.machine || "—"}, ядро ${system.kernel || "—"}, включён ${system.boot_s == null ? "—" : uptimeText(system.boot_s)}`],
+    ["Диск", `свободно ${size(system.disk_free_mb)} из ${size(system.disk_total_mb)}`],
+    ["Память", `свободно ${size(system.mem_free_mb)} из ${size(system.mem_total_mb)}`],
+    ["Нагрузка", `${(system.load || []).map((value) => num(value, 2)).join(" / ") || "—"}${system.cpu_temp_c == null ? "" : `, процессор ${num(system.cpu_temp_c, 0)} °C`}`],
+    ["Очередь отправки", spool.files ? `${spool.files} файлов, ${size(spool.mb)}, самый старый ждёт ${uptimeText(spool.oldest_s || 0)}` : "пусто"],
+    ["Связь", `адрес терминала ${network.local_address || "—"}, неудачных выходов на связь подряд: ${network.heartbeat_failures ?? "—"}`],
+    ["Экран", SCREEN_MODES[agent.screen] || agent.screen || "—"],
+    ["Удалённый доступ", report.remote_access === true ? "открыт" : report.remote_access === false ? "закрыт" : "не настроен"],
+  ];
+  return h("div", { class: "report" },
+    h("dl", null, facts.map(([title, text]) => [h("dt", null, title), h("dd", null, text)])),
+    h("details", null,
+      h("summary", null, `Журнал программы: последние строки (${(report.log || []).length})`),
+      h("pre", null, (report.log || []).join("\n") || "пусто"),
+    ),
+  );
+}
+
+async function maintenanceCard(device) {
+  const data = await api(`/api/admin/devices/${device.id}/maintenance`);
+  const ask = async (action) => {
+    try {
+      await api(`/api/admin/devices/${device.id}/maintenance`, { method: "POST", body: { action } });
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== "device_busy") throw error;
+      if (!confirm(`На терминале идёт осмотр — он будет прерван, человеку придётся начать заново. Всё равно ${DISRUPTIVE[action]}?`)) return;
+      await api(`/api/admin/devices/${device.id}/maintenance`, { method: "POST", body: { action, force: true } });
+    }
+    await viewDevices();
+  };
+  const actions = data.actions.map((action) =>
+    h("div", { class: "maint-action" },
+      button(action.title, "small", () => ask(action.code), { dataset: { action: action.code } }),
+      h("span", { class: "muted small" }, ACTION_HINTS[action.code] || ""),
+    ));
+  const history = data.items.map((task) =>
+    h("tr", { dataset: { task: task.action, state: task.state } },
+      h("td", { class: "nowrap" }, fmt.dateTime(task.created_at), h("span", { class: "sub" }, task.requested_by)),
+      h("td", null, task.title),
+      h("td", null,
+        h("span", { class: `badge ${TASK_BADGES[task.state] || ""}` }, TASK_STATES[task.state] || task.state),
+        task.detail && h("span", { class: "sub" }, task.detail),
+        task.report && reportCard(task.report),
+      ),
+    ));
+  return {
+    waiting: data.items.some((task) => task.state === "queued"),
+    node: h("div", { class: "card stack", id: "maintenance" },
+      h("div", { class: "head" },
+        h("h2", null, `Обслуживание терминала ${device.serial}`),
+        button("Закрыть", "small ghost", async () => {
+          state.maint = null;
+          await viewDevices();
+        }),
+      ),
+      !device.online && h("div", { class: "notice warn" }, "Терминал не на связи. Просьба дождётся его 15 минут; если он не появится, она будет снята."),
+      h("p", { class: "muted small" }, "Терминал выполняет только действия из этого списка. Кто и когда о чём просил, сохраняется в журнале действий."),
+      h("div", { class: "maint-actions" }, actions),
+      history.length ? h("div", { class: "table-card" }, h("table", null, h("thead", null, h("tr", null, ["Когда и кто", "Что", "Чем кончилось"].map((title) => h("th", null, title)))), h("tbody", null, history))) : h("p", { class: "muted" }, "К этому терминалу ещё не обращались."),
+    ),
+  };
+}
+
 async function viewDevices(created) {
   const shown = state.shown;
+  clearInterval(state.timer);
+  state.timer = null;
   const data = await api("/api/admin/devices");
+  if (shown !== state.shown) return;
+  const serviced = data.items.find((device) => device.id === state.maint);
+  const maintenance = serviced ? await maintenanceCard(serviced) : null;
   if (shown !== state.shown) return;
 
   const inputs = {
@@ -488,6 +603,8 @@ async function viewDevices(created) {
         !device.online && h("span", { class: "sub" }, seen),
         device.blocked && h("span", { class: "sub" }, h("span", { class: "badge warn" }, device.blocked.message)),
         device.online && conditionsText(device.conditions) && h("span", { class: "sub" }, conditionsText(device.conditions)),
+        device.online && healthText(device.health) && h("span", { class: "sub" }, healthText(device.health)),
+        device.health.remote_access === true && h("span", { class: "sub" }, h("span", { class: "badge warn" }, "Открыт удалённый доступ")),
       ),
       h("td", null,
         device.instruments.length
@@ -499,7 +616,13 @@ async function viewDevices(created) {
               ))
           : "—",
       ),
-      h("td", null,
+      h("td", { class: "nowrap" },
+        button("Обслуживание", "small ghost", async () => {
+          state.maint = device.id;
+          await viewDevices();
+          document.getElementById("maintenance")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, { dataset: { maint: device.serial } }),
+        " ",
         button(device.is_active ? "Отключить" : "Включить", "small ghost", async () => {
           await api(`/api/admin/devices/${device.id}`, { method: "PATCH", body: { is_active: !device.is_active } });
           await viewDevices();
@@ -508,7 +631,8 @@ async function viewDevices(created) {
     );
   });
 
-  main.replaceChildren(
+  // Необязательные блоки (ключ нового терминала, обслуживание) в список попадают, только если они есть.
+  main.replaceChildren(...[
     h("div", { class: "head" }, h("h1", null, "Терминалы")),
     created && created.key && h("div", { class: "card stack", id: "new-key" },
       h("h2", null, `Терминал ${created.serial} добавлен`),
@@ -517,7 +641,10 @@ async function viewDevices(created) {
     ),
     state.orgs.length ? add : h("div", { class: "notice warn" }, "Сначала добавьте организацию на вкладке «Организации»."),
     tableCard(["Терминал", "Где стоит", "Состояние", "Приборы", ""], rows, "Терминалов пока нет."),
-  );
+    maintenance && maintenance.node,
+  ].filter(Boolean));
+  // Пока терминал не ответил на просьбу, страница сама проверяет, не пришёл ли ответ.
+  if (maintenance && maintenance.waiting) state.timer = setInterval(() => run(() => viewDevices()), 2000);
 }
 
 // ---------------------------------------------------------------- пользователи и организации

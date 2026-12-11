@@ -9,6 +9,8 @@ After=systemd-user-sessions.service medosmotr-device.service
 Wants=medosmotr-device.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service
+# Браузер перезапускается всегда, сколько бы раз подряд он ни упал.
+StartLimitIntervalSec=0
 
 [Service]
 User=medosmotr-kiosk
@@ -24,7 +26,7 @@ Environment=XDG_SESSION_TYPE=wayland
 # -s разрешает переключение консолей (Ctrl+Alt+F2) — для обслуживания.
 ExecStart=/usr/bin/cage -s -- /usr/bin/cog http://127.0.0.1:8090/
 Restart=always
-RestartSec=3
+RestartSec=2
 
 [Install]
 WantedBy=graphical.target

@@ -152,6 +152,11 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("purge-media", help="удалить файлы с истёкшим сроком хранения")
 
+    check = sub.add_parser("verify", help="сверить данные: осмотры, измерения, заключения и файлы")
+    check.add_argument("--deep", action="store_true", help="пересчитать хеш каждого файла (долго)")
+    check.add_argument("--days", type=int, default=None, help="только осмотры за последние N суток")
+    check.add_argument("--json", action="store_true", help="вывести отчёт в JSON")
+
     args = parser.parse_args(argv)
     settings = Settings()
 
@@ -190,6 +195,15 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Терминал {args.serial}, ключ (показывается один раз): {key}")
             elif args.command == "purge-media":
                 print(f"Удалено файлов: {await _purge_media(rt)}")
+            elif args.command == "verify":
+                from . import integrity
+
+                report = await integrity.verify(rt, deep=args.deep, since=integrity.since_days(args.days))
+                if args.json:
+                    print(json.dumps(report.as_dict(), ensure_ascii=False, indent=2))
+                else:
+                    print(integrity.render(report))
+                return 0 if report.ok else 1
             return 0
         finally:
             await rt.engine.dispose()

@@ -85,6 +85,9 @@ class ServerApi:
     async def exam_post(self, exam_id: str, suffix: str, body: dict[str, Any] | None = None) -> None:
         await self._request("POST", f"/api/device/exams/{exam_id}/{suffix}", json=body or {})
 
+    async def maintenance_result(self, task_id: int, body: dict[str, Any]) -> None:
+        await self._request("POST", f"/api/device/maintenance/{task_id}/result", json=body)
+
     async def upload(self, exam_id: str, kind: str, content_type: str, path: Path) -> None:
         """Три шага: спросить адрес, отправить файл, подтвердить хешем."""
         init = await self._request(

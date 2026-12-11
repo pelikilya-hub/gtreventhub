@@ -57,12 +57,28 @@ if [[ ! -f /etc/medosmotr/device.toml ]]; then
     echo "   создан /etc/medosmotr/device.toml — впишите адрес сервера, номер и ключ терминала"
 fi
 install -d -m 0750 -o medosmotr -g medosmotr /var/lib/medosmotr
+# Папка просьб к службе обслуживания: сама папка — root, писать в requests может только
+# программа терминала, ответы в results пишет только root.
+install -d -m 0755 -o root -g root /var/lib/medosmotr-maint /var/lib/medosmotr-maint/results
+install -d -m 0770 -o medosmotr -g root /var/lib/medosmotr-maint/requests
+if [[ ! -f /etc/medosmotr/remote.env ]]; then
+    install -m 0640 -o root -g root "$HERE/remote.env.example" /etc/medosmotr/remote.env.example
+fi
 
 echo "== Службы"
 install -m 0644 "$HERE/medosmotr-device.service" /etc/systemd/system/medosmotr-device.service
 install -m 0644 "$HERE/medosmotr-kiosk.service" /etc/systemd/system/medosmotr-kiosk.service
+install -m 0755 "$HERE/medosmotr-maint" /usr/local/sbin/medosmotr-maint
+install -m 0644 "$HERE/medosmotr-maint.path" /etc/systemd/system/medosmotr-maint.path
+install -m 0644 "$HERE/medosmotr-maint.service" /etc/systemd/system/medosmotr-maint.service
+# Удалённый доступ: служба ставится, но не включается — её запускает администратор из кабинета.
+install -m 0644 "$HERE/medosmotr-remote.service" /etc/systemd/system/medosmotr-remote.service
+# Аппаратный сторожевой таймер: зависшая система перезагрузит себя сама.
+install -d -m 0755 /etc/systemd/system.conf.d
+install -m 0644 "$HERE/watchdog.conf" /etc/systemd/system.conf.d/medosmotr-watchdog.conf
 systemctl daemon-reload
-systemctl enable systemd-timesyncd.service medosmotr-device.service
+systemctl enable systemd-timesyncd.service medosmotr-device.service medosmotr-maint.path
+systemctl start medosmotr-maint.path
 if command -v cage >/dev/null && command -v cog >/dev/null; then
     systemctl enable medosmotr-kiosk.service
     systemctl set-default graphical.target
@@ -75,3 +91,4 @@ echo "  1. отредактируйте /etc/medosmotr/device.toml"
 echo "  2. проверьте приборы:  sudo -u medosmotr medosmotr-device check"
 echo "  3. запустите:          systemctl start medosmotr-device medosmotr-kiosk"
 echo "  4. журнал:             journalctl -u medosmotr-device -f"
+echo "  5. удалённый доступ:   заполните /etc/medosmotr/remote.env (образец рядом) — см. docs/operations.md"

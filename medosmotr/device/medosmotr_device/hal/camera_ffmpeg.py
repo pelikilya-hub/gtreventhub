@@ -19,9 +19,11 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +33,28 @@ log = logging.getLogger("medosmotr.camera")
 
 # Запись длиннее получаса — явная ошибка: останавливаем, чтобы не забить диск.
 MAX_RECORD_SECONDS = 1800
+
+
+@functools.lru_cache(maxsize=1)
+def leash() -> tuple[str, ...]:
+    """Обёртка для запуска ffmpeg: он завершится вместе с программой терминала.
+
+    Если программу убили (сбой, сторож зависаний), её ffmpeg остался бы работать сам по себе и
+    держал бы камеру: после перезапуска запись следующего осмотра не началась бы. setpriv из
+    util-linux (есть в любой Ubuntu) просит ядро завершить ffmpeg, как только не станет родителя.
+    Там, где setpriv нет или он этого не умеет, ffmpeg запускается как раньше — тогда за
+    осиротевшими процессами следит только systemd (KillMode=control-group в файле службы).
+    """
+    tool = shutil.which("setpriv")
+    if tool is None:
+        return ()
+    try:
+        probe = subprocess.run(  # noqa: S603 — свой набор аргументов, без оболочки
+            [tool, "--pdeathsig", "KILL", "true"], capture_output=True, timeout=5, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    return (tool, "--pdeathsig", "KILL") if probe.returncode == 0 else ()
 
 
 class FfmpegCamera(Camera):
@@ -100,6 +124,7 @@ class FfmpegCamera(Camera):
         self._workdir = workdir
         cmd = self.command(workdir / "record.frag.mp4", workdir / "snap.jpg")
         self._proc = await asyncio.create_subprocess_exec(
+            *leash(),
             *cmd,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.DEVNULL,
@@ -154,7 +179,7 @@ class FfmpegCamera(Camera):
         final = workdir / "video.mp4"
         # Пересборка без перекодирования: индекс переезжает в начало файла, и видео в браузере перематывается сразу.
         remux = await asyncio.create_subprocess_exec(
-            self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(raw),
+            *leash(), self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(raw),
             "-c", "copy", "-movflags", "+faststart", str(final),
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
         )  # fmt: skip

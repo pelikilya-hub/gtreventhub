@@ -506,6 +506,9 @@ class Vm:
         append = re.sub(r"console=ttyAML0\S*", "console=ttyAMA0", uenv["APPEND"])
         # У приставки нет часов с батарейкой — не должно быть их и у машины симулятора.
         append += " modprobe.blacklist=rtc_pl031"
+        # Под эмуляцией устройства появляются в системе медленнее, чем на плате: обычных 90 секунд
+        # ожидания раздела /boot может не хватить, и запуск остановился бы в аварийном режиме.
+        append += " systemd.default_device_timeout_sec=600"
         qmp_path = self.work / f"qmp-{self.name}.sock"
         qmp_path.unlink(missing_ok=True)
         cmd = [

@@ -537,6 +537,18 @@ internal_verdict() {
     fi
 }
 
+# Раздел /boot терминалу для работы не нужен: в нём ядро и настройки загрузчика. Образ
+# подключает его как обязательный: не подключился (сбой файловой системы после отключения
+# питания) — система останавливается в аварийном режиме и ждёт человека с клавиатурой.
+# Терминал так стоять не должен: раздел помечается необязательным.
+boot_optional() { # файл fstab
+    local fstab="$1"
+    [[ -f "$fstab" ]] || return 0
+    sed -i -E '/^[[:space:]]*[^#[:space:]]+[[:space:]]+\/boot[[:space:]]+vfat[[:space:]]/ {
+        /nofail/! s/^([[:space:]]*[^[:space:]]+[[:space:]]+\/boot[[:space:]]+vfat[[:space:]]+)([^[:space:]]+)/\1\2,nofail/
+    }' "$fstab"
+}
+
 stage_transfer() {
     local id dtb box part mount_dir src_sum dst_sum marker
     id="$(build_id)"
@@ -585,6 +597,7 @@ stage_transfer() {
         umount "$mount_dir"
         fail "проверка записи не сошлась: во встроенной памяти программа отличается от карты"
     fi
+    boot_optional "$mount_dir/etc/fstab"
     echo "$id $(date -u '+%Y-%m-%dT%H:%M:%SZ')" >"$mount_dir/etc/medosmotr/installed-from-card"
     rm -f "$mount_dir/etc/systemd/system/multi-user.target.wants/medosmotr-card.service"
     cp "$LOG" "$mount_dir/var/log/medosmotr-card-setup.log" 2>/dev/null

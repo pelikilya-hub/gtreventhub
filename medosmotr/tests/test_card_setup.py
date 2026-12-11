@@ -165,6 +165,23 @@ def test_interrupted_transfer_is_repeated_and_finished_one_is_not(box: Box) -> N
     assert box.run('internal_verdict "60cee51c6a22dad0 2026-12-11T08:48:00Z"').stdout.strip() == "redo"
 
 
+def test_boot_partition_becomes_optional_after_transfer(box: Box, tmp_path: Path) -> None:
+    """Служебный раздел /boot не должен останавливать запуск терминала, если не подключился."""
+    fstab = tmp_path / "fstab"
+    fstab.write_text(
+        "UUID=c9f7945b  /      ext4  defaults,noatime,errors=remount-ro  0 1\n"
+        "LABEL=BOOT_EMMC  /boot  vfat  defaults  0 2\n"
+        "# LABEL=OLD  /boot  vfat  defaults  0 2\n"
+    )
+    box.run(f"boot_optional {fstab}; boot_optional {fstab}")  # второй запуск ничего не меняет
+    assert fstab.read_text().splitlines() == [
+        "UUID=c9f7945b  /      ext4  defaults,noatime,errors=remount-ro  0 1",
+        "LABEL=BOOT_EMMC  /boot  vfat  defaults,nofail  0 2",
+        "# LABEL=OLD  /boot  vfat  defaults  0 2",
+    ]
+    assert box.run(f"boot_optional {tmp_path / 'нет-такого'}").returncode == 0
+
+
 def test_values_with_quotes_are_refused_for_settings(box: Box) -> None:
     done = box.run("toml_safe \"https://a.example\"; echo $?; toml_safe 'a\"b'; echo $?; toml_safe 'a\\b'; echo $?")
     assert done.stdout.split() == ["0", "1", "1"]

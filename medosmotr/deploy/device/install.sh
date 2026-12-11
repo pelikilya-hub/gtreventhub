@@ -28,16 +28,16 @@ apt-get install -y --no-install-recommends \
     python3 python3-venv ffmpeg v4l-utils \
     bluez i2c-tools gpiod \
     systemd-timesyncd
-# Экран: композитор cage и браузер во весь экран. Браузер — cog; в Ubuntu 24.04 такого
-# пакета нет, тогда ставится WebKitGTK, а окно открывает наш kiosk-view.py. Не найдётся
-# ни то ни другое — терминал будет работать без экрана: страницу http://127.0.0.1:8090
-# можно открыть любым браузером.
+# Экран: композитор cage и браузер во весь экран. Браузер — наше окно на WebKitGTK
+# (kiosk-view.py): с ним экран проверен на модели приставки. Нет пакетов WebKitGTK — ставится
+# cog; с ним экран не проверялся. Не найдётся ни то ни другое — терминал будет работать
+# без экрана: страницу http://127.0.0.1:8090 можно открыть любым браузером.
 KIOSK=no
 if apt-get install -y --no-install-recommends cage; then
-    if apt-get install -y --no-install-recommends cog; then
-        KIOSK=cog
-    elif apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1; then
+    if apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1; then
         KIOSK=webkitgtk
+    elif apt-get install -y --no-install-recommends cog; then
+        KIOSK=cog
     fi
 fi
 [[ $KIOSK != no ]] || echo "!! cage и браузер для экрана не установлены — экран настройте вручную"
@@ -71,7 +71,13 @@ else
 fi
 ln -sf "$PREFIX/venv/bin/medosmotr-device" /usr/local/bin/medosmotr-device
 install -m 0755 "$HERE/kiosk-browser" "$PREFIX/kiosk-browser"
-install -m 0644 "$HERE/kiosk-view.py" "$PREFIX/kiosk-view.py"
+# Окно на WebKitGTK кладётся только там, где для него нашлись пакеты: kiosk-browser берёт его,
+# если оно лежит рядом, иначе запускает cog.
+if [[ $KIOSK == webkitgtk ]]; then
+    install -m 0644 "$HERE/kiosk-view.py" "$PREFIX/kiosk-view.py"
+else
+    rm -f "$PREFIX/kiosk-view.py"
+fi
 
 echo "== Настройки"
 install -d -m 0750 -o root -g medosmotr /etc/medosmotr

@@ -14,13 +14,22 @@ import boxsim  # noqa: E402
 WIDTH, HEIGHT = 320, 180
 
 
-def frame(tmp_path: Path, white_share: float) -> float:
-    """Чёрный кадр, в котором заданная доля точек белая; возвращает долю, которую насчитал стенд."""
-    white = int(WIDTH * HEIGHT * white_share)
-    pixels = b"\xff\xff\xff" * white + b"\x00\x00\x00" * (WIDTH * HEIGHT - white)
+BLACK, WHITE, PAGE, INK = b"\x00\x00\x00", b"\xff\xff\xff", b"\x0d\x1f\x24", b"\xf2\xf7\xf8"
+
+
+def look(tmp_path: Path, background: bytes, shares: dict[bytes, float]) -> boxsim.Look:
+    """Кадр заданного цвета, в котором заданные доли точек другого цвета; возвращает, что насчитал стенд."""
+    total = WIDTH * HEIGHT
+    painted = b"".join(colour * int(total * share) for colour, share in shares.items())
+    pixels = painted + background * (total - len(painted) // 3)
     ppm = tmp_path / "frame.ppm"
     ppm.write_bytes(b"P6\n%d %d\n255\n" % (WIDTH, HEIGHT) + pixels)
     return boxsim.ppm_to_png(ppm, tmp_path / "frame.png")
+
+
+def frame(tmp_path: Path, white_share: float) -> float:
+    """Чёрный кадр, в котором заданная доля точек белая; возвращает долю белого, которую насчитал стенд."""
+    return look(tmp_path, BLACK, {WHITE: white_share}).white
 
 
 def test_dark_screen_and_text_console_are_not_taken_for_qr_page(tmp_path):
@@ -29,9 +38,28 @@ def test_dark_screen_and_text_console_are_not_taken_for_qr_page(tmp_path):
     С прежним порогом 3 % консоль с сообщениями ядра считалась «светлой страницей».
     """
     assert frame(tmp_path, 0) == 0
-    assert frame(tmp_path, 0.04) < boxsim.QR_WHITE
-    assert frame(tmp_path, 0.14) > boxsim.QR_WHITE
+    assert not boxsim.qr_on_screen(frame(tmp_path, 0))
+    assert not boxsim.qr_on_screen(frame(tmp_path, 0.04))
+    assert boxsim.qr_on_screen(frame(tmp_path, 0.14))
     assert (tmp_path / "frame.png").read_bytes().startswith(b"\x89PNG")
+    # Целиком белый экран — пустое окно браузера. И снимка может не быть вовсе.
+    assert not boxsim.qr_on_screen(frame(tmp_path, 1))
+    assert not boxsim.qr_on_screen(None)
+
+
+def test_waiting_text_is_told_from_black_screen_partial_frame_and_qr_page(tmp_path):
+    """Надпись «Терминал запускается» — светлые буквы на фоне страницы терминала, без поля под QR-код.
+
+    Чёрный экран, уголок недорисованного окна, пустой фон страницы и страница с QR-кодом за надпись
+    не принимаются: на модели приставки первый кадр окна доходил до экрана как раз уголком.
+    """
+    assert boxsim.text_on_page_background(look(tmp_path, PAGE, {INK: 0.008}))
+    assert not boxsim.text_on_page_background(look(tmp_path, BLACK, {}))
+    assert not boxsim.text_on_page_background(look(tmp_path, BLACK, {PAGE: 0.03}))  # уголок окна
+    assert not boxsim.text_on_page_background(look(tmp_path, PAGE, {}))  # фон без букв
+    assert not boxsim.text_on_page_background(look(tmp_path, PAGE, {WHITE: 0.14, INK: 0.02}))  # QR-код
+    assert not boxsim.text_on_page_background(look(tmp_path, b"\xf6\xf5\xf4", {PAGE: 0.01}))  # серое окно
+    assert not boxsim.text_on_page_background(None)
 
 
 class FakeVm:

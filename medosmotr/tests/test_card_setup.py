@@ -7,9 +7,13 @@
 
 from __future__ import annotations
 
+import http.server
 import os
+import re
 import shutil
+import socket
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -528,17 +532,23 @@ def test_screen_waits_for_devices_and_restarts_when_card_reappears() -> None:
 
 
 def test_screen_service_browser_is_installed_and_falls_back(tmp_path: Path) -> None:
-    """Служба экрана запускает /opt/medosmotr/kiosk-browser; его и запасное окно ставит install.sh.
+    """Служба экрана запускает /opt/medosmotr/kiosk-browser; его и окно браузера ставит install.sh.
 
-    Сам выбор браузера: есть cog — запускается cog с адресом страницы.
+    Сам выбор браузера: лежит рядом kiosk-view.py — запускается оно. Иначе — cog с адресом страницы,
+    но только когда страница программы терминала ответила: экран стартует раньше программы.
     """
     device = ROOT / "deploy" / "device"
     unit = (device / "medosmotr-kiosk.service").read_text(encoding="utf-8")
     assert "ExecStart=/usr/bin/cage -s -- /opt/medosmotr/kiosk-browser http://127.0.0.1:8090/" in unit
+    # Экран не ждёт программу терминала, но тянет её за собой.
+    assert "After=systemd-user-sessions.service\n" in unit
+    assert "Wants=medosmotr-device.service\n" in unit
+    assert not re.search(r"^After=.*medosmotr-device", unit, re.MULTILINE)
     install = (device / "install.sh").read_text(encoding="utf-8")
     assert 'install -m 0755 "$HERE/kiosk-browser" "$PREFIX/kiosk-browser"' in install
     assert 'install -m 0644 "$HERE/kiosk-view.py" "$PREFIX/kiosk-view.py"' in install
-    assert "/opt/medosmotr/kiosk-view.py" in (device / "kiosk-browser").read_text(encoding="utf-8")
+    # Сначала пакеты для проверенного окна на WebKitGTK, cog — только если их нет.
+    assert install.index("gir1.2-webkit2-4.1") < install.index("--no-install-recommends cog")
     compile((device / "kiosk-view.py").read_text(encoding="utf-8"), "kiosk-view.py", "exec")
 
     fake_bin = tmp_path / "bin"
@@ -546,11 +556,50 @@ def test_screen_service_browser_is_installed_and_falls_back(tmp_path: Path) -> N
     cog = fake_bin / "cog"
     cog.write_text('#!/bin/sh\necho "cog $*"\n')
     cog.chmod(0o755)
-    done = subprocess.run(
-        ["sh", str(device / "kiosk-browser"), "http://127.0.0.1:8090/"],
-        capture_output=True,
-        text=True,
-        check=False,
-        env={**os.environ, "PATH": f"{fake_bin}:{os.environ['PATH']}"},
+    env = {**os.environ, "PATH": f"{fake_bin}:{os.environ['PATH']}"}
+    with socket.socket() as placeholder:
+        placeholder.bind(("127.0.0.1", 0))
+        port = placeholder.getsockname()[1]
+    url = f"http://127.0.0.1:{port}/"
+
+    # Окно лежит рядом — запускается оно, хотя cog в системе есть, и программу оно ждёт само.
+    with_view = tmp_path / "with-view"
+    with_view.mkdir()
+    shutil.copy(device / "kiosk-browser", with_view / "kiosk-browser")
+    (with_view / "kiosk-view.py").write_text('import sys\nprint("view", sys.argv[1])\n', encoding="utf-8")
+    ran = subprocess.run(
+        ["sh", str(with_view / "kiosk-browser"), url], capture_output=True, text=True, env=env, timeout=20, check=True
     )
-    assert done.stdout.strip() == "cog http://127.0.0.1:8090/"
+    assert ran.stdout.strip() == f"view {url}"
+
+    # Окна нет — cog.
+    without_view = tmp_path / "without-view"
+    without_view.mkdir()
+    shutil.copy(device / "kiosk-browser", without_view / "kiosk-browser")
+    browser = subprocess.Popen(
+        ["sh", str(without_view / "kiosk-browser"), url], stdout=subprocess.PIPE, text=True, env=env
+    )
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 — имя задаёт http.server
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *_args: object) -> None:
+            pass
+
+    try:
+        # Программа терминала ещё не отвечает — cog не запущен.
+        with pytest.raises(subprocess.TimeoutExpired):
+            browser.wait(timeout=1.5)
+        page = http.server.HTTPServer(("127.0.0.1", port), Page)
+        threading.Thread(target=page.serve_forever, daemon=True).start()
+        try:
+            assert browser.wait(timeout=20) == 0
+        finally:
+            page.shutdown()
+            page.server_close()
+        assert browser.stdout.read().strip() == f"cog {url}"
+    finally:
+        if browser.poll() is None:
+            browser.kill()

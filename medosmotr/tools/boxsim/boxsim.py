@@ -44,7 +44,7 @@ import time
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import httpx  # noqa: E402
@@ -592,16 +592,21 @@ class Vm:
     def uptime(self) -> float:
         return time.monotonic() - self.started
 
-    def screenshot(self, dest: Path) -> float | None:
-        """Снимок экрана приставки. Возвращает долю белых точек (страница с QR-кодом — светлая)."""
+    def look(self, dest: Path) -> Look | None:
+        """Снимок экрана приставки и что на нём: доли белого, фона страницы терминала и светлых букв."""
         assert self.qmp is not None
         ppm = dest.with_suffix(".ppm")
         reply = self.qmp.command("screendump", filename=str(ppm))
         if "error" in reply or not ppm.exists():
             return None
-        white = ppm_to_png(ppm, dest)
+        look = ppm_to_png(ppm, dest)
         ppm.unlink()
-        return white
+        return look
+
+    def screenshot(self, dest: Path) -> float | None:
+        """Снимок экрана приставки. Возвращает долю белых точек (страница с QR-кодом — светлая)."""
+        look = self.look(dest)
+        return None if look is None else look.white
 
     def kill_tunnel(self) -> None:
         if self.tunnel_proc is not None:
@@ -634,8 +639,14 @@ class Vm:
         ]  # fmt: skip
 
     def ssh(self, command: str, timeout: float = 120, check: bool = True) -> str:
+        # Вывод может быть обрезан посреди русской буквы (journalctl, cut) — это не повод ронять прогон.
         done = subprocess.run(  # noqa: S603
-            [*self.ssh_base(), "root@127.0.0.1", command], capture_output=True, text=True, timeout=timeout, check=False
+            [*self.ssh_base(), "root@127.0.0.1", command],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=timeout,
+            check=False,
         )
         if check and done.returncode:
             raise SimError(f"команда на приставке не удалась ({done.returncode}): {command}\n{done.stderr[-400:]}")
@@ -688,7 +699,15 @@ class Vm:
         )
 
 
-def ppm_to_png(ppm: Path, png: Path) -> float:
+class Look(NamedTuple):
+    """Что на снимке экрана — доли точек: чисто белых, цвета фона страницы терминала и светлых (буквы)."""
+
+    white: float
+    page: float
+    light: float
+
+
+def ppm_to_png(ppm: Path, png: Path) -> Look:
     data = ppm.read_bytes()
     header = re.match(rb"P6\s+(\d+)\s+(\d+)\s+(\d+)\s", data)
     if not header:
@@ -706,8 +725,16 @@ def ppm_to_png(ppm: Path, png: Path) -> float:
         + chunk(b"IDAT", zlib.compress(rows, 6))
         + chunk(b"IEND", b"")
     )
-    sample = pixels[: width * height * 3 : 3 * 7]  # красная составляющая каждой седьмой точки
-    return sum(1 for value in sample if value >= 250) / max(1, len(sample))
+    # Каждая седьмая точка. Фон страницы терминала — #0d1f24, буквы на нём — #f2f7f8, белое — поле под QR-кодом.
+    size = width * height * 3
+    reds, greens, blues = pixels[0:size:21], pixels[1:size:21], pixels[2:size:21]
+    count = max(1, len(reds))
+    return Look(
+        white=sum(1 for value in reds if value >= 250) / count,
+        page=sum(1 for r, g, b in zip(reds, greens, blues, strict=True) if r < 30 and 15 < g < 50 and 20 < b < 55)
+        / count,
+        light=sum(1 for value in reds if value >= 200) / count,
+    )
 
 
 # --------------------------------------------------------------------------
@@ -802,7 +829,7 @@ def phase_install(
         "program_install_s": seconds_between(stages, "Установка программы терминала", "Программа установлена"),
         # Пакеты Python лежали на карте — pypi.org приставке не понадобился.
         "python_packages_from_card": "пакеты Python взяты из" in text,
-        # Браузер экрана: cog, а где такого пакета нет — запасное окно на WebKitGTK.
+        # Браузер экрана: наше окно на WebKitGTK, а где для него нет пакетов — cog.
         "kiosk_browser": browser.group(1) if browser else None,
         # Сколько системных пакетов приставка скачала из хранилища Ubuntu, МБ.
         "system_packages_downloaded_mb": round(
@@ -866,9 +893,20 @@ async def cold_boot(args: argparse.Namespace, stand: rel.Stand, vm: Vm, shots: P
     return result
 
 
-# Доля белых точек на снимке экрана. Чёрный экран — 0, консоль с текстом — до 0,04,
-# страница с QR-кодом — около 0,16.
+# Доля белых точек на снимке экрана. Чёрный экран и надпись «Терминал запускается» — 0, консоль
+# с текстом — до 0,04, страница с QR-кодом — около 0,16 (белое на ней — только поле под QR-кодом).
+# Целиком белый экран — пустое окно браузера, а не QR-код.
 QR_WHITE = 0.08
+QR_WHITE_MAX = 0.5
+
+
+def qr_on_screen(white: float | None) -> bool:
+    return white is not None and QR_WHITE < white < QR_WHITE_MAX
+
+
+def text_on_page_background(look: Look | None) -> bool:
+    """Светлая надпись на фоне страницы терминала, без QR-кода: «Терминал запускается» или «Подключение…»."""
+    return look is not None and look.page > 0.8 and 0.002 < look.light < 0.08 and look.white < 0.01
 
 
 class ScreenWatch:
@@ -891,7 +929,7 @@ class ScreenWatch:
                 white = self.vm.screenshot(self.shot)
             except (OSError, SimError, subprocess.SubprocessError):
                 return
-            if white is not None and white > QR_WHITE:
+            if qr_on_screen(white):
                 self.seen_s = round(self.vm.uptime(), 1)
                 return
             self.stop.wait(3)
@@ -911,7 +949,7 @@ async def wait_screen(vm: Vm, shot: Path, timeout: float) -> float | None:
     deadline = time.monotonic() + timeout
     while True:
         white = vm.screenshot(shot)
-        if white is not None and white > QR_WHITE:
+        if qr_on_screen(white):
             return round(vm.uptime(), 1)
         if time.monotonic() > deadline:
             return None
@@ -957,6 +995,47 @@ async def phase_card_readd(vm: Vm, shots: Path) -> dict[str, Any]:
         "to_qr_s": round(time.monotonic() - began, 1),
         "screenshot": "screen-after-card-readd.png",
     }
+
+
+async def phase_waiting_text(vm: Vm, shots: Path) -> dict[str, Any]:
+    """Экран без программы терминала: на нём надпись «Терминал запускается», а когда программа заработала — QR-код.
+
+    Программе на время шага запрещён запуск (условие в добавке к её службе), экран перезапущен.
+    Страницу «Подключение…» в это время показать некому — её отдаёт программа, — поэтому светлая
+    надпись на фоне страницы здесь может быть только надписью самого окна.
+    """
+    hold = "/run/systemd/system/medosmotr-device.service.d"
+    agent = "systemctl is-active medosmotr-device.service"
+    shot = shots / "screen-waiting.png"
+    vm.ssh(
+        f"mkdir -p {hold} && printf '[Unit]\\nConditionPathExists=/nonexistent\\n' > {hold}/hold.conf"
+        " && systemctl daemon-reload && systemctl stop medosmotr-device.service",
+        timeout=300,
+    )
+    try:
+        vm.ssh("systemctl restart medosmotr-kiosk.service", timeout=300)
+        began = time.monotonic()
+        while not text_on_page_background(vm.look(shot)):
+            if time.monotonic() - began > 240:
+                raise SimError(
+                    "программа терминала остановлена, а надписи «Терминал запускается» на экране нет:\n"
+                    + kiosk_journal(vm)
+                )
+            await asyncio.sleep(3)
+        text_s = round(time.monotonic() - began, 1)
+        # Надпись должна держаться. И программа всё это время должна стоять — иначе шаг ничего не проверил.
+        await asyncio.sleep(15)
+        if not text_on_page_background(vm.look(shot)):
+            raise SimError("надпись «Терминал запускается» появилась и пропала:\n" + kiosk_journal(vm))
+        if vm.ssh(agent, check=False).strip() == "active":
+            raise SimError("программу терминала не удалось удержать остановленной — шаг ничего не проверил")
+    finally:
+        vm.ssh(f"rm -rf {hold}; systemctl daemon-reload", check=False)
+    began = time.monotonic()
+    vm.ssh("systemctl start --no-block medosmotr-device.service")
+    if await wait_screen(vm, shots / "screen-after-waiting.png", 300) is None:
+        raise SimError("программа терминала запущена, а QR-код на экране не появился:\n" + kiosk_journal(vm))
+    return {"text_s": text_s, "to_qr_s": round(time.monotonic() - began, 1), "screenshot": "screen-waiting.png"}
 
 
 def device_row(stand: rel.Stand) -> dict[str, Any]:
@@ -1183,6 +1262,12 @@ def write_summary(report: dict[str, Any]) -> str:
             "Видеокарта «появилась» заново при работающем экране: экран перезапустился, QR-код снова виден "
             f"через {report['card_readd']['to_qr_s']} с."
         )
+    if report.get("waiting_text"):
+        waiting = report["waiting_text"]
+        lines.append(
+            f"Экран без программы терминала: надпись «Терминал запускается» через {waiting['text_s']} с после "
+            f"перезапуска экрана; программа запущена — QR-код через {waiting['to_qr_s']} с."
+        )
     if report.get("reboot"):
         lines.append(
             f"Включение после {report['reboot'].get('off_hours', 0)} ч простоя: QR-код готов через "
@@ -1267,6 +1352,9 @@ async def run(args: argparse.Namespace, work: Path, report: dict[str, Any]) -> N
 
         log("Видеокарта «появилась» заново при работающем экране")
         report["card_readd"] = await phase_card_readd(vm, shots)
+
+        log("Экран без программы терминала")
+        report["waiting_text"] = await phase_waiting_text(vm, shots)
 
         log(f"Выключение на ночь: запись о времени на диске состарена на {OFF_HOURS} ч, включение заново")
         vm.kill_tunnel()

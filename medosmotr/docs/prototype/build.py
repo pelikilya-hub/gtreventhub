@@ -2306,7 +2306,7 @@ def sheet_boxsim() -> None:
     r = json.loads(BOXSIM.read_text(encoding="utf-8"))
     box, ins, boot, facts = r["meta"]["box"], r["install"], r["cold_boot"], r["facts"]
     exams, kill, reboot, bench = r["exams"], r["kill"], r["reboot"], r.get("benchmark") or {}
-    readd = r["card_readd"]
+    readd, waiting = r["card_readd"], r["waiting_text"]
     day = ".".join(reversed(r["meta"]["date"][:10].split("-")))
 
     def short(dtb: str) -> str:
@@ -2362,7 +2362,7 @@ def sheet_boxsim() -> None:
             "встроенная память, карта вынута; по снимкам экрана раз в 3 с",
         ),
         (
-            "Из них — до ссылки от сервера",
+            "Сервер выдал ссылку для QR-кода",
             f"{ru(boot['qr_s'])} с",
             f"служба терминала запущена на {ru(boot['guest'].get('medosmotr-device.service', 0))} с от старта ядра",
         ),
@@ -2385,6 +2385,11 @@ def sheet_boxsim() -> None:
             "Видеокарта «появилась» при работающем экране",
             f"{ru(readd['to_qr_s'])} с",
             "экран перезапустился сам, QR-код снова виден",
+        ),
+        (
+            "Экран без программы терминала",
+            f"{ru(waiting['text_s'])} с",
+            f"до надписи «Терминал запускается»; программа запущена — QR-код через {ru(waiting['to_qr_s'])} с",
         ),
         (
             "Память",
@@ -2416,9 +2421,7 @@ def sheet_boxsim() -> None:
     )
     before = ", ".join(r.get("emmc_labels_before", []))
     after = ", ".join(ins["emmc_labels_after"])
-    browser = {"cog": "cog", "webkitgtk": "запасное окно на WebKitGTK (пакета cog в Ubuntu 24.04 нет)"}.get(
-        ins.get("kiosk_browser") or "", "не поставлен"
-    )
+    browser = {"cog": "cog", "webkitgtk": "наше окно на WebKitGTK"}.get(ins.get("kiosk_browser") or "", "не поставлен")
     packages = (
         f"Из интернета приставка взяла только системные пакеты Ubuntu — {ru(ins['system_packages_downloaded_mb'], 0)} МБ; "
         if ins.get("system_packages_downloaded_mb")

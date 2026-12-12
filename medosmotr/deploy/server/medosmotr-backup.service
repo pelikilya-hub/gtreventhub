@@ -1,0 +1,14 @@
+# Резервная копия базы и файлов осмотров + сверка. Запускается таймером medosmotr-backup.timer.
+# Кладётся в /etc/systemd/system/. Путь к сценарию поправьте под то, куда выложен проект.
+[Unit]
+Description=Медосмотры — резервная копия и сверка данных
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+# Необязательный файл с настройками: BACKUP_DIR, KEEP_DAYS и другие (см. backup.sh).
+EnvironmentFile=-/etc/medosmotr/backup.env
+ExecStart=/opt/medosmotr/deploy/server/backup.sh
+Nice=10
+IOSchedulingClass=idle

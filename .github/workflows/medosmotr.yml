@@ -1,0 +1,93 @@
+# «Медосмотр»: проверки отдельного проекта из папки medosmotr.
+# К выкатке gtr-event-hub (deploy.yml) отношения не имеет и ничего не деплоит.
+name: Medosmotr
+
+on:
+  push:
+    branches: [main]
+    paths: ["medosmotr/**", ".github/workflows/medosmotr.yml"]
+  pull_request:
+    paths: ["medosmotr/**", ".github/workflows/medosmotr.yml"]
+
+concurrency:
+  group: medosmotr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    # Сервер, агент терминала и их совместная работа — на SQLite и на PostgreSQL, как в бою.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: medosmotr
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: medosmotr_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pip install -e ./server -e ./device -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - name: Тесты на SQLite
+        run: pytest
+      - name: Тесты на PostgreSQL
+        env:
+          MEDOSMOTR_TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/medosmotr_test
+        run: pytest
+
+  device-python-310:
+    # Агент терминала обязан работать на Python 3.10 (Ubuntu 22.04 на одноплатниках).
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: medosmotr
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: pip install -e ./device pytest pytest-asyncio
+      - run: pytest --noconftest tests/test_device_drivers.py
+      - run: medosmotr-device version
+
+  browser:
+    # Весь путь в настоящем браузере: QR на терминале, телефон водителя, медработник, администратор.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: medosmotr
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pip install -e ./server -e ./device
+      - name: Браузер
+        run: |
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Сквозной сценарий
+        run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" python tests/e2e/run.py --out "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: medosmotr-screens
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore

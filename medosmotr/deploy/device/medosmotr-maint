@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Служба обслуживания терминала. Кладётся в /usr/local/sbin/medosmotr-maint, запускается
+# от root службой medosmotr-maint.service, когда в папке просьб появился файл.
+#
+# Программа терминала работает от обычного пользователя и сама перезагрузить компьютер
+# или перезапустить экран не может. Она кладёт в папку requests пустой файл с названием
+# действия, а этот сценарий выполняет его. Действий четыре, и других здесь нет:
+#
+#   restart-screen   перезапустить экран (medosmotr-kiosk.service)
+#   reboot           перезагрузить компьютер
+#   remote-on        открыть удалённый доступ специалиста (medosmotr-remote.service)
+#   remote-off       закрыть его
+#
+# Сценарий смотрит только на ИМЯ файла: содержимое не читается, параметров у просьбы нет.
+# Всё незнакомое из папки просто удаляется. Что именно запускается по каждому действию,
+# записано здесь и в файлах служб на самом терминале — с сервера это изменить нельзя.
+#
+# НА РЕАЛЬНОМ ЖЕЛЕЗЕ НЕ ПРОВЕРЯЛОСЬ: проверена логика сценария с подставной командой systemctl.
+set -u
+
+DIR="${MEDOSMOTR_MAINT_DIR:-/var/lib/medosmotr-maint}"
+REQ="$DIR/requests"
+RES="$DIR/results"
+KIOSK_UNIT=medosmotr-kiosk.service
+REMOTE_UNIT=medosmotr-remote.service
+
+# Папку просьб может менять программа терминала, и только её. Саму папку и всё, что выше,
+# она менять не должна: иначе вместо папки можно подставить ссылку на чужое место.
+for path in "$DIR" "$REQ" "$RES"; do
+    if [ -L "$path" ] || [ ! -d "$path" ]; then
+        echo "medosmotr-maint: $path — не папка, работать отказываюсь" >&2
+        exit 1
+    fi
+done
+if [ "$(stat -c %u "$DIR")" != "$(id -u)" ] || [ "$(stat -c %u "$RES")" != "$(id -u)" ]; then
+    echo "medosmotr-maint: папка $DIR должна принадлежать тому, кто запускает сценарий (root)" >&2
+    exit 1
+fi
+
+answer() { # имя действия, ok|error, пояснение
+    local tmp="$RES/.$1.tmp"
+    printf '%s\n%s\n' "$2" "$3" >"$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$RES/$1"
+}
+
+run() { # имя действия, пояснение при успехе, команда…
+    local name="$1" done_text="$2" out
+    shift 2
+    if out="$("$@" 2>&1)"; then
+        answer "$name" ok "$done_text"
+    else
+        answer "$name" error "${out:-команда завершилась с ошибкой}"
+    fi
+}
+
+reboot_asked=0
+# Перебираем всё, что лежит в папке, включая скрытые файлы: после прохода она должна быть
+# пуста, иначе systemd будет запускать сценарий снова и снова.
+while IFS= read -r -d '' path; do
+    name="$(basename "$path")"
+    kind=file
+    { [ -L "$path" ] || [ ! -f "$path" ]; } && kind=other
+    rm -rf -- "$path"
+    [ "$kind" = file ] || continue
+    case "$name" in
+        restart-screen)
+            run "$name" "Экран перезапущен" systemctl restart "$KIOSK_UNIT"
+            ;;
+        remote-on)
+            if systemctl cat "$REMOTE_UNIT" >/dev/null 2>&1; then
+                run "$name" "Удалённый доступ открыт. Он закроется сам через два часа" systemctl start "$REMOTE_UNIT"
+            else
+                answer "$name" error "Удалённый доступ на этом терминале не настроен: нет службы $REMOTE_UNIT"
+            fi
+            ;;
+        remote-off)
+            run "$name" "Удалённый доступ закрыт" systemctl stop "$REMOTE_UNIT"
+            ;;
+        reboot)
+            answer "$name" ok "Перезагрузка"
+            reboot_asked=1
+            ;;
+        *)
+            echo "medosmotr-maint: незнакомая просьба «$name» удалена" >&2
+            ;;
+    esac
+done < <(find "$REQ" -mindepth 1 -maxdepth 1 -print0)
+
+# Отметка для программы терминала: открыт ли сейчас удалённый доступ.
+if systemctl is-active --quiet "$REMOTE_UNIT" 2>/dev/null; then state=on; else state=off; fi
+printf '%s\n' "$state" >"$RES/.remote-state.tmp" && chmod 0644 "$RES/.remote-state.tmp" \
+    && mv -f "$RES/.remote-state.tmp" "$RES/remote-state"
+
+if [ "$reboot_asked" = 1 ]; then
+    sync
+    systemctl reboot
+fi
+exit 0

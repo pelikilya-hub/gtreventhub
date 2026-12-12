@@ -1,0 +1,53 @@
+# Экран терминала: браузер во весь экран без рабочего стола (композитор cage).
+# Кладётся в /etc/systemd/system/medosmotr-kiosk.service
+#
+# Браузер выбирает /opt/medosmotr/kiosk-browser: наше окно на WebKitGTK (kiosk-view.py),
+# а где для него нет пакетов — cog.
+#
+# НА РЕАЛЬНОМ ЖЕЛЕЗЕ НЕ ПРОВЕРЯЛОСЬ: на конкретной плате может понадобиться настройка
+# видеодрайвера. Если драйвера видеоускорителя нет, композитор рисует программно (Mesa
+# llvmpipe) — медленно. На модели приставки, где ускорителя нет, с простой отрисовкой окно
+# появилось через 8 с после запуска экрана вместо 16 (один замер); включается она строкой
+# Environment=WLR_RENDERER=pixman в разделе [Service].
+[Unit]
+Description=Терминал медосмотров — экран
+# Экран не ждёт программу терминала: браузер запускается дольше неё, а программе сначала нужны
+# сеть и точное время. Пока страница терминала не загрузилась, на экране надпись «Терминал
+# запускается»; окно раз в две секунды проверяет, не ответила ли программа.
+After=systemd-user-sessions.service
+Wants=medosmotr-device.service
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+# Браузер перезапускается всегда, сколько бы раз подряд он ни упал.
+StartLimitIntervalSec=0
+
+[Service]
+User=medosmotr-kiosk
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+# Без этих двух строк сообщения композитора и браузера уходят на ту же консоль, где их никто
+# не увидит. С ними причина чёрного экрана читается командой journalctl -b -t cage. По имени
+# службы (journalctl -u medosmotr-kiosk) видны только её запуски и остановки: сеанс экрана
+# система ведёт отдельно от службы.
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland
+# Экран запускается, когда система закончила опознавать устройства. Иначе запоздавшее сообщение
+# «появилась видеокарта» приходит уже работающему композитору, он второй раз просит ту же
+# видеокарту у службы сеансов, а та (systemd 255) в ответ отзывает уже выданную — экран чёрный
+# или застыл до перезапуска (найдено на модели приставки). Если очередь устройств не
+# опустела за минуту, экран запускается всё равно; на этот случай есть medosmotr-kiosk.rules.
+ExecStartPre=+-/usr/bin/udevadm settle --timeout=60
+# -s разрешает переключение консолей (Ctrl+Alt+F2) — для обслуживания.
+ExecStart=/usr/bin/cage -s -- /opt/medosmotr/kiosk-browser http://127.0.0.1:8090/
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target

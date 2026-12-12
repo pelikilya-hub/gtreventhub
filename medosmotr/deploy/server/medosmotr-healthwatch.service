@@ -1,0 +1,10 @@
+# Сторож сервера: перезапускает зависшее приложение. Запускается таймером раз в минуту.
+# Кладётся в /etc/systemd/system/. Путь к сценарию поправьте под то, куда выложен проект.
+[Unit]
+Description=Медосмотры — проверка, что сервер отвечает
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/medosmotr/deploy/server/healthwatch.sh

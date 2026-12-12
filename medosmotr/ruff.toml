@@ -1,0 +1,15 @@
+line-length = 120
+# Агент терминала должен работать на Python 3.10 (сборки Armbian на основе Ubuntu 22.04).
+target-version = "py310"
+# Сценарии на Python без расширения .py.
+extend-include = ["deploy/device/medosmotr-clock"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+  "E501",   # длину строк держит форматтер
+  "B008",   # Depends(...) в параметрах — штатный приём FastAPI
+]
+
+[lint.isort]
+known-first-party = ["medosmotr_server", "medosmotr_device", "conftest", "helpers"]

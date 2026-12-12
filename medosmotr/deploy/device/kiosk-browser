@@ -1,0 +1,17 @@
+#!/bin/sh
+# Браузер экрана терминала. Запускается службой medosmotr-kiosk внутри композитора cage.
+# Берёт наше окно на WebKitGTK — kiosk-view.py лежит рядом, если install.sh нашёл для него
+# пакеты. Иначе запускает cog.
+url="${1:-http://127.0.0.1:8090/}"
+view="$(dirname "$0")/kiosk-view.py"
+if [ -f "$view" ]; then
+    exec /usr/bin/python3 "$view" "$url"
+fi
+# Экран запускается раньше программы терминала. Повторит ли cog запрос страницы, которая
+# не открылась, не проверялось (на модели приставки экран показывает kiosk-view.py) — поэтому
+# ответа страницы ждём здесь. Экран в это время чёрный.
+until /usr/bin/python3 -c 'import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=2)' \
+    "$url" 2>/dev/null; do
+    sleep 1
+done
+exec cog "$url"

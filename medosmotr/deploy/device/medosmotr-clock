@@ -1,0 +1,184 @@
+#!/usr/bin/python3
+"""Часы терминала по серверу — когда служба точного времени не отвечает.
+
+Кладётся в /usr/local/sbin/medosmotr-clock. Запускается от root службой
+medosmotr-clock.service: при включении, до программы терминала, и потом раз в 10 минут
+(medosmotr-clock.timer).
+
+У платы приставки нет часов с батарейкой. После включения система берёт время из
+последней записи на диске, то есть отстаёт на столько, сколько была выключена, и ждёт
+службу точного времени (NTP). Если сеть предприятия NTP не пропускает, часы так и
+останутся неверными, а терминалу с неверными часами сервер осмотры не даёт.
+
+Поэтому, пока служба времени молчит, время берётся у своего сервера — из заголовка Date
+его ответа. Правила:
+
+  * служба времени сверила часы — сценарий ничего не трогает;
+  * время принимается только из ответа, для которого проверен сертификат сервера;
+  * если сертификат «ещё не действует» (терминал был выключен, а сертификат за это время
+    перевыпустили), часы переводятся вперёд по непроверенному ответу только на пробу:
+    запрос повторяется уже с проверкой, и время берётся из проверенного ответа. Проверка
+    не прошла — часы возвращаются. Назад по непроверенному ответу часы не переводятся.
+
+Адрес сервера берётся из настроек терминала, других параметров нет.
+
+НА НАСТОЯЩЕЙ ПРИСТАВКЕ НЕ ПРОВЕРЯЛОСЬ: проверено автотестами и на симуляторе платы.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import re
+import ssl
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+
+CONFIG = Path(os.environ.get("MEDOSMOTR_CONFIG", "/etc/medosmotr/device.toml"))
+MAX_SKEW_S = 5.0  # меньшее расхождение не трогаем: заголовок Date считает целыми секундами
+WAIT_S = 15.0  # сколько ждать ответа сервера при одном запуске (сеть после включения поднимается не сразу)
+REQUEST_TIMEOUT_S = 5.0
+CERT_NOT_YET_VALID = 9  # код OpenSSL X509_V_ERR_CERT_NOT_YET_VALID
+
+
+def server_url(config: Path) -> str:
+    """Адрес сервера из раздела [server] файла настроек. Пустая строка — адреса нет."""
+    try:
+        text = config.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    section = ""
+    for line in text.splitlines():
+        line = line.strip()
+        header = re.fullmatch(r"\[([^\]]+)\]", line)
+        if header:
+            section = header.group(1).strip()
+            continue
+        found = re.match(r"""url\s*=\s*(["'])(.*?)\1""", line)
+        if section == "server" and found:
+            return found.group(2).rstrip("/")
+    return ""
+
+
+def ntp_synchronized() -> bool:
+    """Сверены ли часы службой времени — тот же признак, что показывает timedatectl.
+
+    Ядро хранит оценку наибольшей ошибки часов; пока служба времени их не сверила, она
+    равна 16 секундам. Спрашиваем ядро напрямую (adjtimex): это быстрее, чем запускать
+    timedatectl, а сценарий выполняется при каждом включении до программы терминала.
+    """
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        state = ctypes.create_string_buffer(512)  # struct timex с запасом; нули — «только прочитать»
+        if libc.adjtimex(state) < 0:
+            return False
+    except (OSError, AttributeError):
+        return False
+    word = ctypes.sizeof(ctypes.c_long)  # поля: modes, offset, freq, maxerror — по машинному слову
+    max_error_us = int.from_bytes(state.raw[3 * word : 4 * word], sys.byteorder, signed=True)
+    return max_error_us < 16_000_000
+
+
+def fetch_time(url: str, verify: bool = True) -> float:
+    """Время сервера сейчас, в секундах эпохи, — из заголовка Date его ответа."""
+    context = None
+    if url.lower().startswith("https://"):
+        context = ssl.create_default_context()
+        if not verify:
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
+    request = urllib.request.Request(url + "/api/health", headers={"User-Agent": "medosmotr-clock"})  # noqa: S310
+    asked = time.monotonic()
+    try:
+        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_S, context=context) as response:  # noqa: S310
+            header = response.headers.get("Date")
+    except urllib.error.HTTPError as exc:
+        header = exc.headers.get("Date")  # ответ с ошибкой — тоже ответ сервера, время в нём есть
+    answered = time.monotonic()
+    if not header:
+        raise ValueError("в ответе сервера нет времени")
+    # Заголовок отбрасывает доли секунды: в среднем сервер уже на полсекунды впереди. Сервер
+    # поставил время где-то между запросом и ответом — считаем, что посередине, и добавляем
+    # то, что прошло с тех пор.
+    stamped = (asked + answered) / 2
+    return parsedate_to_datetime(header).timestamp() + 0.5 + (time.monotonic() - stamped)
+
+
+def set_clock(timestamp: float) -> None:
+    time.clock_settime(time.CLOCK_REALTIME, timestamp)
+
+
+def cert_not_yet_valid(exc: BaseException) -> bool:
+    reason = getattr(exc, "reason", exc)
+    return isinstance(reason, ssl.SSLCertVerificationError) and reason.verify_code == CERT_NOT_YET_VALID
+
+
+def shown(timestamp: float) -> str:
+    return datetime.fromtimestamp(timestamp, timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def apply(server: float, max_skew_s: float) -> tuple[int, str]:
+    local = time.time()
+    skew = local - server
+    if abs(skew) <= max_skew_s:
+        return 0, f"часы совпадают с сервером (расхождение {skew:+.1f} с)"
+    set_clock(server)
+    return 0, f"часы выставлены по серверу: было {shown(local)}, стало {shown(server)} (расхождение {skew:+.0f} с)"
+
+
+def through_unverified_hint(url: str) -> tuple[int, str]:
+    """Сертификат сервера «ещё не действует»: часы отстали сильнее, чем живёт сертификат."""
+    wall, mono = time.time(), time.monotonic()
+    try:
+        hint = fetch_time(url, verify=False)
+    except Exception as exc:  # noqa: BLE001 — любая ошибка сети здесь значит одно: времени нет
+        return 1, f"часы сверить не удалось: сертификат сервера ещё не действует, время узнать не вышло ({exc})"
+    if hint <= wall:
+        return 1, "часы сверить не удалось: сертификат сервера ещё не действует, а его время не позже нашего"
+    set_clock(hint)
+    try:
+        server = fetch_time(url)
+    except Exception as exc:  # noqa: BLE001
+        set_clock(wall + (time.monotonic() - mono))
+        return 1, f"часы сверить не удалось: с временем из непроверенного ответа сертификат не прошёл ({exc})"
+    set_clock(server)
+    return (
+        0,
+        f"часы выставлены по серверу: было {shown(wall)}, стало {shown(server)} (сертификат проверен вторым запросом)",
+    )
+
+
+def sync(url: str, wait_s: float = WAIT_S, max_skew_s: float = MAX_SKEW_S) -> tuple[int, str]:
+    if ntp_synchronized():
+        return 0, "часы сверены службой времени"
+    deadline = time.monotonic() + wait_s
+    while True:
+        try:
+            return apply(fetch_time(url), max_skew_s)
+        except Exception as exc:  # noqa: BLE001 — сеть ещё не поднялась, сервер недоступен, плохой ответ
+            if cert_not_yet_valid(exc):
+                return through_unverified_hint(url)
+            if time.monotonic() >= deadline:
+                return 1, f"часы сверить не удалось: служба времени молчит, сервер не ответил ({exc})"
+        time.sleep(min(2.0, max(0.0, deadline - time.monotonic())))
+        if ntp_synchronized():
+            return 0, "часы сверены службой времени"
+
+
+def main() -> int:
+    url = server_url(CONFIG)
+    if not url:
+        print(f"medosmotr-clock: в {CONFIG} нет адреса сервера — часы не трогаю")
+        return 0
+    code, message = sync(url)
+    print(f"medosmotr-clock: {message}")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,21 @@
+# Установка терминала с карты памяти: запускает setup.sh, который лежит на карте.
+# Эту службу в образ системы вписывает make-card.sh. В системе, перенесённой во
+# встроенную память, служба выключена: там setup.sh сразу выходит.
+[Unit]
+Description=Терминал медосмотров — установка с карты
+After=network.target systemd-user-sessions.service
+Wants=network-online.target
+ConditionPathExists=/boot/medosmotr/setup.sh
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /boot/medosmotr/setup.sh
+# Установка пакетов и перенос во встроенную память идут минутами — срок не ограничен.
+TimeoutStartSec=0
+RemainAfterExit=yes
+# На экран сценарий пишет сам (строки «МЕДОСМОТР: …»), сюда — только журнал системы.
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

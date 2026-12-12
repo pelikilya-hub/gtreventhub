@@ -1,0 +1,12 @@
+# В образ сервера попадает только папка server — остальное в сборку не передаётся.
+.venv
+var
+.ruff_cache
+.pytest_cache
+**/__pycache__
+**/*.egg-info
+device
+deploy/device
+docs
+tests
+tools

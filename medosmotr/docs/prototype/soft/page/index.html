@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Как работает программа медосмотра</title>
+<meta name="claude:search" content="Пошаговый разбор программы дистанционного предрейсового медосмотра: путь одного осмотра от QR-кода на терминале до подписанного заключения. На каждом шаге видно, кто кому что передаёт, какие модули работают и как выглядят настоящие экраны телефона водителя, терминала, рабочего места медработника и кабинета администратора. Есть список всех модулей, таблица хранения данных и итоги проверок.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root {
+  /* Технический паспорт программы: слева ход осмотра по шагам, справа — кто кому что передаёт и настоящие экраны. */
+  --paper: #f2f4f1;
+  --panel: #ffffff;
+  --sunk: #e6eae6;
+  --ink: #12181b;
+  --muted: #566168;
+  --line: #cdd4cf;
+  --accent: #0d7682;
+  --accent-ink: #ffffff;
+  --accent-soft: #d8edef;
+  --ok: #1c7c54;
+  --bad: #b93a2b;
+  --warn: #8f6208;
+  --device: #101b20;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", "DejaVu Sans Condensed", sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", "DejaVu Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", "JetBrains Mono", "DejaVu Sans Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #15191b;
+    --panel: #1d2224;
+    --sunk: #101315;
+    --ink: #e7ebe9;
+    --muted: #9aa6a8;
+    --line: #343c3f;
+    --accent: #5cc6d0;
+    --accent-ink: #06191c;
+    --accent-soft: #17383d;
+    --ok: #5fcf9a;
+    --bad: #f08a7b;
+    --warn: #e0b354;
+    --device: #05090a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #15191b;
+  --panel: #1d2224;
+  --sunk: #101315;
+  --ink: #e7ebe9;
+  --muted: #9aa6a8;
+  --line: #343c3f;
+  --accent: #5cc6d0;
+  --accent-ink: #06191c;
+  --accent-soft: #17383d;
+  --ok: #5fcf9a;
+  --bad: #f08a7b;
+  --warn: #e0b354;
+  --device: #05090a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.5 var(--body); -webkit-text-size-adjust: 100%; }
+img { max-width: 100%; height: auto; display: block; }
+button { font: inherit; color: inherit; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: 0.005em; }
+p { margin: 0; }
+code, .mono { font-family: var(--mono); font-size: 0.86em; }
+.nb { white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 0 20px; }
+
+/* шапка */
+.top { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--paper) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; align-items: center; gap: 20px; min-height: 52px; }
+.brand { font: 600 15px var(--display); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.brand i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); margin-right: 8px; }
+.top nav { display: flex; gap: 2px; overflow-x: auto; min-width: 0; scrollbar-width: none; }
+.top nav a { color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 6px; font-size: 14px; white-space: nowrap; }
+.top nav a:hover, .top nav a.on { color: var(--ink); background: var(--sunk); }
+
+/* вступление */
+.intro { padding: 40px 0 28px; display: grid; gap: 28px; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); align-items: center; }
+.eyebrow { font: 600 13px var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+.intro h1 { font-size: clamp(30px, 4.2vw, 52px); line-height: 1.04; font-weight: 700; margin: 8px 0 14px; }
+.intro .lead { font-size: 18px; color: var(--muted); max-width: 34em; }
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 24px; }
+.fact { border-top: 2px solid var(--ink); padding-top: 8px; }
+.fact b { display: block; font: 700 30px/1 var(--display); font-variant-numeric: tabular-nums; }
+.fact span { display: block; font-size: 13px; color: var(--muted); margin-top: 4px; }
+.intro figure { margin: 0; }
+.intro figure img { border-radius: 10px; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
+
+section { padding: 34px 0; border-top: 1px solid var(--line); }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin-bottom: 18px; }
+.head h2 { font-size: 30px; font-weight: 700; }
+.head p { color: var(--muted); max-width: 46em; }
+
+/* в жизни */
+.life { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; counter-reset: life; }
+.life figure { margin: 0; counter-increment: life; }
+.life img { border-radius: 8px; aspect-ratio: 3 / 2; object-fit: cover; width: 100%; }
+.life figcaption { display: flex; gap: 8px; color: var(--ink); font-size: 14px; }
+.life figcaption::before { content: counter(life); font: 700 14px var(--display); color: var(--accent); }
+.note { font-size: 13px; color: var(--muted); margin-top: 12px; max-width: 70em; }
+
+/* путь осмотра */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.tab { border: 1px solid var(--line); background: var(--panel); padding: 7px 14px; border-radius: 999px; cursor: pointer; font-size: 14px; }
+.tab:hover { border-color: var(--accent); }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.branch-lead { color: var(--muted); margin: -4px 0 14px; max-width: 60em; min-height: 1.5em; }
+
+.player { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; align-items: start; }
+.rail { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow-y: auto; }
+.rail button { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: baseline; width: 100%; padding: 7px 10px 7px 6px; border-radius: 8px; border-left: 3px solid transparent; font-size: 14px; line-height: 1.3; }
+.rail button:hover { background: var(--sunk); }
+.rail button:focus-visible { outline: 2px solid var(--accent); }
+.rail .n { font: 600 13px var(--mono); color: var(--muted); text-align: right; }
+.rail [aria-current="step"] { background: var(--panel); border-left-color: var(--accent); box-shadow: 0 1px 0 var(--line); font-weight: 600; }
+.rail [aria-current="step"] .n { color: var(--accent); }
+.rail .who { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+
+.stage { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.mapwrap { overflow-x: auto; background: var(--sunk); border-bottom: 1px solid var(--line); }
+.map { display: block; width: 100%; min-width: 660px; height: auto; color: var(--ink); }
+.maphint { display: none; font-size: 12px; color: var(--muted); padding: 6px 16px 0; }
+.map .edge { stroke: var(--line); stroke-width: 2; fill: none; }
+.map .edge.on { stroke: var(--accent); stroke-width: 2.5; opacity: 0.55; }
+.map .edge.now { stroke: var(--accent); stroke-width: 4; opacity: 1; }
+.map .node rect { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+.map .node.ext rect { stroke-dasharray: 5 4; fill: none; }
+.map .node.on rect { stroke: var(--accent); stroke-width: 2.5; }
+.map .node.dim { opacity: 0.45; }
+.map .node .t { font: 600 15px var(--display); fill: currentColor; }
+.map .node .s { font: 400 11.5px var(--body); fill: var(--muted); }
+.map .node .k { font: 500 10.5px var(--mono); fill: var(--muted); }
+.map .node .ic { stroke: var(--accent); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.map .dot { fill: var(--accent); }
+.map .badge circle { fill: var(--panel); stroke: var(--accent); stroke-width: 1.5; }
+.map .badge.now circle { fill: var(--accent); }
+.map .badge text { font: 600 11px var(--mono); fill: var(--accent); text-anchor: middle; }
+.map .badge.now text { fill: var(--accent-ink); }
+
+.states { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.states .lbl { color: var(--muted); margin-right: 6px; }
+.states .st { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.states .st.done { border-color: transparent; background: var(--sunk); color: var(--ink); }
+.states .st.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.states .arrow { color: var(--muted); }
+
+.detail { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); gap: 22px; padding: 18px 20px 20px; }
+.explain .stepno { font: 600 13px var(--mono); color: var(--accent); }
+.explain h3 { font-size: 24px; line-height: 1.15; font-weight: 700; margin: 2px 0 10px; }
+.explain p { max-width: 38em; }
+.route { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 2px; }
+.route button { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 22px 1fr; gap: 8px; width: 100%; padding: 5px 8px; border-radius: 6px; font-size: 14px; line-height: 1.35; }
+.route button:hover { background: var(--sunk); }
+.route button:focus-visible { outline: 2px solid var(--accent); }
+.route li.now button { background: var(--accent-soft); }
+.route .i { font: 600 11px/20px var(--mono); width: 20px; height: 20px; text-align: center; border-radius: 50%; border: 1.5px solid var(--accent); color: var(--accent); }
+.route li.now .i { background: var(--accent); color: var(--accent-ink); }
+.route b { font-weight: 600; }
+.route span.what { color: var(--muted); }
+.tech { margin-top: 14px; display: grid; gap: 8px; }
+.tech dt { font: 600 11px var(--display); letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+.tech dd { margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { font: 500 12px var(--mono); padding: 2px 7px; border-radius: 5px; background: var(--sunk); overflow-wrap: anywhere; }
+.controls { display: flex; gap: 8px; margin-top: 16px; align-items: center; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 14px; cursor: pointer; font-size: 14px; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.controls .count { font: 500 13px var(--mono); color: var(--muted); }
+
+.shots { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; align-content: flex-start; justify-content: center; }
+.shot { margin: 0; cursor: zoom-in; border: 0; background: none; padding: 0; text-align: left; max-width: 100%; }
+.shot .cap { font-size: 12.5px; line-height: 1.35; color: var(--muted); margin-top: 6px; display: block; }
+.shots .shot.phone { width: 164px; }
+.shots .shot.kiosk { width: 284px; }
+.shots .shot.desk { width: 100%; }
+.frame { background: var(--device); display: block; width: 100%; }
+.frame img { width: 100%; height: auto; }
+.frame.phone { border-radius: 26px; padding: 9px 7px; }
+.frame.phone img { border-radius: 18px; }
+.frame.kiosk { border-radius: 10px; padding: 7px; }
+.frame.kiosk img { border-radius: 4px; }
+.frame.desk { border-radius: 9px; padding: 0 2px 2px; }
+.frame.desk::before { content: ""; display: block; height: 18px; background: radial-gradient(circle at 12px 9px, #6b7a80 3px, transparent 3.5px), radial-gradient(circle at 24px 9px, #6b7a80 3px, transparent 3.5px), radial-gradient(circle at 36px 9px, #6b7a80 3px, transparent 3.5px); }
+.frame.desk img { border-radius: 0 0 6px 6px; }
+.scene { margin: 0 0 4px; flex-basis: 100%; }
+.scene img { border-radius: 8px; width: 100%; aspect-ratio: 16 / 7; object-fit: cover; }
+
+/* таблицы */
+.tablewrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th { text-align: left; font: 600 11.5px var(--display); letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); padding: 10px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td.num { text-align: right; font: 500 13px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+td.path { font: 500 13px var(--mono); white-space: nowrap; }
+td.if { font-weight: 600; width: 38%; }
+
+/* экраны */
+.gallery { display: grid; gap: 30px; }
+.gal h3 { font-size: 21px; }
+.gal .tech-line { color: var(--muted); font-size: 13.5px; margin-bottom: 12px; }
+.grid { display: grid; gap: 18px 16px; }
+.grid.phone { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.grid.kiosk { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.grid.desk { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+.grid .shot { width: 100%; }
+.grid.phone .shot { max-width: 190px; }
+
+/* модули */
+.mod { margin-bottom: 26px; }
+.mod-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 4px; }
+.mod-head h3 { font-size: 22px; }
+.mod-head .sum { font: 500 13px var(--mono); color: var(--muted); }
+.mod .tech-line { font: 500 13px var(--mono); color: var(--accent); }
+.mod .lead { color: var(--muted); margin: 4px 0 10px; max-width: 60em; }
+
+/* проверка */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: 10px; padding: 12px 14px; }
+.tile.skip { border-left-color: var(--warn); }
+.tile b { font: 700 32px/1 var(--display); font-variant-numeric: tabular-nums; display: block; }
+.tile span { font-size: 13.5px; color: var(--muted); display: block; margin-top: 4px; }
+.proof-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.card h3 { font-size: 18px; margin-bottom: 8px; }
+.card ol, .card ul { margin: 0; padding-left: 20px; display: grid; gap: 5px; font-size: 14.5px; }
+.card li::marker { color: var(--muted); }
+.ok-mark { color: var(--ok); font-weight: 600; }
+pre { margin: 0; overflow-x: auto; font: 500 13px/1.6 var(--mono); background: var(--sunk); border-radius: 8px; padding: 10px 12px; }
+.when { font: 500 13px var(--mono); color: var(--muted); }
+
+/* надёжность */
+.rel-when { margin: -8px 0 16px; font-size: 13.5px; color: var(--muted); max-width: 70em; }
+.sub { font-size: 21px; margin: 26px 0 12px; }
+.tablewrap.flat { border: 0; border-radius: 0; background: none; }
+.tablewrap.flat td, .tablewrap.flat th { padding-left: 0; }
+.tablewrap.flat td:last-child, .tablewrap.flat th:last-child { padding-right: 0; }
+.card-lead { font-size: 14.5px; color: var(--muted); margin: 0 0 6px; }
+.card ul.spaced { margin-top: 12px; }
+.card { min-width: 0; }
+.card li { overflow-wrap: anywhere; }
+td.big { text-align: right; font: 700 18px var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.measured { font-weight: 600; width: 30%; }
+#rel-faults td.if { width: 28%; }
+#rel-shot .shot { width: 100%; }
+
+footer { padding: 24px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+
+/* просмотр экрана крупно */
+.viewer { position: fixed; inset: 0; z-index: 50; background: rgba(8, 12, 14, 0.9); display: none; grid-template-rows: auto minmax(0, 1fr) auto; color: #e7ebe9; }
+.viewer.open { display: grid; }
+.viewer .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; font-size: 14px; }
+.viewer .bar button, .viewer .nav button { border: 1px solid #4a5458; background: #1d2224; color: #e7ebe9; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+.viewer .pic { display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0 16px; }
+.viewer .pic img { max-height: 100%; max-width: 100%; width: auto; border-radius: 8px; }
+.viewer .nav { display: flex; justify-content: center; gap: 10px; padding: 12px; }
+
+@media (max-width: 1040px) {
+  .intro { grid-template-columns: minmax(0, 1fr); }
+  .player { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: static; display: flex; overflow-x: auto; max-height: none; gap: 6px; padding-bottom: 4px; }
+  .rail li { flex: none; }
+  .rail button { grid-template-columns: auto; width: auto; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; white-space: nowrap; background: var(--panel); }
+  .rail .n { display: none; }
+  .rail .who { display: none; }
+  .rail [aria-current="step"] { background: var(--ink); color: var(--paper); border-color: var(--ink); box-shadow: none; }
+  .detail { grid-template-columns: minmax(0, 1fr); }
+  .proof-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .wrap { padding: 0 16px; }
+  .facts, .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .life { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .head h2 { font-size: 26px; }
+  .maphint { display: block; }
+  td.path { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><i></i>Медосмотр · программа</div>
+    <nav id="nav" aria-label="Разделы">
+      <a href="#life">В жизни</a>
+      <a href="#path">Путь осмотра</a>
+      <a href="#screens">Экраны</a>
+      <a href="#modules">Модули</a>
+      <a href="#data">Данные</a>
+      <a href="#reliability">Надёжность</a>
+      <a href="#proof">Проверка</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="intro">
+    <div>
+      <div class="eyebrow">Дистанционный медосмотр водителей</div>
+      <h1>Как работает программа: один осмотр от <span class="nb">QR-кода</span> до подписи</h1>
+      <p class="lead">Кто что делает, через какие модули проходит каждый запрос и куда попадают данные. Все экраны сняты с работающей программы: сервер, три терминала и четыре осмотра на стенде.</p>
+      <div class="facts" id="facts"></div>
+    </div>
+    <figure>
+      <img src="scenes/product.jpg" alt="Компактный терминал на столе: экран с QR-кодом, рядом тонометр и телефон" width="1280" height="854">
+      <figcaption>Терминал, тонометр и телефон водителя. Иллюстрация сгенерирована по трёхмерной модели корпуса.</figcaption>
+    </figure>
+  </div>
+
+  <section id="life">
+    <div class="head"><h2>Как это выглядит в жизни</h2><p>Водителю нужен только свой телефон. Медработник сидит в другом месте и получает показатели, видео и кадры сразу после осмотра.</p></div>
+    <div class="life" id="life-grid"></div>
+    <p class="note">Фотографии сгенерированы для показа: людей на них не существует, а экраны на снимках — копии настоящих экранов программы.</p>
+  </section>
+
+  <section id="path">
+    <div class="head"><h2>Путь одного осмотра</h2><p>Выберите шаг: схема покажет, кто кому что передаёт, ниже — что при этом происходит в программе и как это выглядит на экранах.</p></div>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Сценарий"></div>
+    <p class="branch-lead" id="branch-lead"></p>
+    <div class="player">
+      <ol class="rail" id="rail"></ol>
+      <div class="stage">
+        <div class="mapwrap"><svg class="map" id="map" viewBox="0 0 1000 410" role="img" aria-label="Схема: телефон водителя и терминал обращаются к серверу; сервер хранит данные в базе и хранилище файлов; медработник и администратор работают через сервер"></svg></div>
+        <p class="maphint">Схема шире экрана — листается вбок.</p>
+        <div class="states" id="states"></div>
+        <div class="detail">
+          <div class="explain" id="explain"></div>
+          <div class="shots" id="shots"></div>
+        </div>
+      </div>
+    </div>
+    <div class="head" style="margin-top:30px"><h2 style="font-size:24px">Если что-то пошло не так</h2><p>Программа рассчитана на плохую связь, забывчивость и попытки обойти осмотр.</p></div>
+    <div class="tablewrap"><table id="faults"><thead><tr><th>Что случилось</th><th>Что делает программа</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section id="screens">
+    <div class="head"><h2>Экраны программы</h2><p>Телефон, терминал и два рабочих места в браузере компьютера. Нажмите на экран, чтобы рассмотреть его крупно.</p></div>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <section id="modules">
+    <div class="head"><h2>Все модули</h2><p id="modules-sum"></p></div>
+    <div id="modules-list"></div>
+  </section>
+
+  <section id="data">
+    <div class="head"><h2>Куда попадают данные</h2><p>Телефон и терминал никогда не общаются напрямую — оба обращаются только к серверу по HTTPS. Сервер и хранилище размещаются в России.</p></div>
+    <div class="tablewrap"><table id="data-table"><thead><tr><th>Что</th><th>Где лежит</th><th>Кто видит</th><th>Сколько хранится</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section id="reliability">
+    <div class="head"><h2>Скорость и надёжность</h2><p id="rel-lead"></p></div>
+    <p class="rel-when"><span class="when" id="rel-when"></span><br><span id="rel-note"></span></p>
+    <div class="tiles" id="rel-tiles"></div>
+    <div class="proof-grid">
+      <div class="stack">
+        <div class="card"><h3>Что забирает программа в одном осмотре</h3>
+          <div class="tablewrap flat"><table id="rel-time"><tbody></tbody></table></div>
+          <p class="note" id="rel-time-note"></p>
+        </div>
+        <div class="card"><h3 id="rel-shift-title"></h3><ul id="rel-shift"></ul></div>
+      </div>
+      <div class="stack">
+        <div class="card"><h3 id="rel-queue-title"></h3>
+          <p class="card-lead" id="rel-queue-lead"></p>
+          <div class="tablewrap flat"><table id="rel-queue"><thead><tr><th>Все должны пройти осмотр</th><th style="text-align:right">Терминалов</th></tr></thead><tbody></tbody></table></div>
+          <ul class="spaced" id="rel-queue-notes"></ul>
+        </div>
+      </div>
+    </div>
+    <h3 class="sub">Как данные попадают в базу и не теряются</h3>
+    <div class="tablewrap"><table id="rel-safety"><tbody></tbody></table></div>
+    <h3 class="sub">Сбои, устроенные на стенде намеренно</h3>
+    <div class="tablewrap"><table id="rel-faults"><thead><tr><th>Что случилось</th><th>Что делает система</th><th>Замер</th></tr></thead><tbody></tbody></table></div>
+    <h3 class="sub">Удалённое обслуживание терминала</h3>
+    <div class="proof-grid">
+      <div id="rel-shot"></div>
+      <div class="card"><h3>Шесть действий из кабинета администратора</h3>
+        <div class="tablewrap flat"><table id="rel-actions"><tbody></tbody></table></div>
+        <p class="note" id="rel-actions-note"></p>
+        <ul class="spaced" id="rel-remote-how"></ul>
+      </div>
+    </div>
+    <div class="proof-grid" style="margin-top:18px">
+      <div class="card"><h3>Чего стенд не показывает</h3><ul id="rel-limits"></ul></div>
+      <div class="card"><h3>Как повторить</h3><pre id="rel-howto"></pre></div>
+    </div>
+  </section>
+
+  <section id="proof">
+    <div class="head"><h2>Проверка работоспособности</h2><p>Итог настоящего прогона, а не обещание. <span class="when" id="when"></span></p></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="proof-grid">
+      <div class="stack">
+        <div class="tablewrap"><table id="tests"><thead><tr><th>Набор тестов</th><th>Что проверяет</th><th style="text-align:right">Прошло</th></tr></thead><tbody></tbody></table></div>
+        <div class="card"><h3>Как повторить</h3><pre id="howto"></pre></div>
+      </div>
+      <div class="stack">
+        <div class="card"><h3>Сквозная проверка в браузере</h3><ol id="stages"></ol></div>
+        <div class="card"><h3>Что эти проверки не покрывают</h3><ul id="notchecked"></ul></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">Экраны сняты сценарием docs/prototype/soft/capture.cjs на стенде с эмуляторами приборов. Фамилии, номера и показатели — демонстрационные.</div></footer>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="Экран крупно">
+  <div class="bar"><span id="viewer-cap"></span><button type="button" id="viewer-close">Закрыть</button></div>
+  <div class="pic"><img id="viewer-img" alt=""></div>
+  <div class="nav"><button type="button" id="viewer-prev">← Назад</button><button type="button" id="viewer-next">Дальше →</button></div>
+</div>
+
+<script type="application/json" id="page-data">/*DATA*/</script>
+<script>
+/*SCRIPT*/
+</script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+{
+  "camera": {
+    "page": "https://www.elpcctv.com/elp-uvc-1080p-h264-sony-imx323-sensor-low-light-camera-module-usb-with-28mm-lens-for-autonomous-p-300.html",
+    "image": "https://www.elpcctv.com/bmz_cache/0/0096183edfc71a59421c163e997329df.image.600x600.jpg",
+    "credit": "ELP"
+  },
+  "tonometer": {
+    "page": "https://asia.aandd.jp/product/ua-651ble/",
+    "image": "https://asia.aandd.jp/wp-content/uploads/2024/03/UA-651BLE_2.jpg",
+    "credit": "A&D Company",
+    "crop": [0.0, 0.0, 1.0, 0.57]
+  },
+  "alcohol": {
+    "page": "https://www.winsen-sensor.com/sensors/alcohol-sensor/ze29a-c2h5oh.html",
+    "image": "https://www.winsen-sensor.com/d/pic/ze29a.jpg",
+    "credit": "Winsen",
+    "crop": [0.04, 0.2, 0.98, 0.68]
+  },
+  "uart": {
+    "page": "https://www.waveshare.com/cp2102-usb-uart-board-type-a.htm",
+    "image": "https://www.waveshare.com/media/catalog/product/cache/1/image/800x800/9df78eab33525d08d6e5fb8d27136e95/c/p/cp2102-usb-uart-board-type-a-1_1.jpg",
+    "credit": "Waveshare",
+    "crop": [0.1, 0.16, 0.9, 0.84]
+  },
+  "thermo": {
+    "page": "https://www.dfrobot.com/product-1745.html",
+    "image": "https://dfimg.dfrobot.com/enshop/SEN0263/SEN0263_Main_01.jpg",
+    "credit": "DFRobot",
+    "crop": [0.2, 0.12, 0.8, 0.92]
+  },
+  "sht31": {
+    "page": "https://www.adafruit.com/product/2857",
+    "image": "https://cdn-shop.adafruit.com/970x728/2857-03.jpg",
+    "credit": "Adafruit",
+    "crop": [0.16, 0.1, 0.84, 0.9]
+  },
+  "bh1750": {
+    "page": "https://www.adafruit.com/product/4681",
+    "image": "https://cdn-shop.adafruit.com/970x728/4681-05.jpg",
+    "credit": "Adafruit",
+    "crop": [0.08, 0.04, 0.92, 0.96]
+  },
+  "switch": {
+    "page": "https://www.adafruit.com/product/819",
+    "image": "https://cdn-shop.adafruit.com/970x728/819-05.jpg",
+    "credit": "Adafruit",
+    "crop": [0.16, 0.06, 0.84, 0.94]
+  },
+  "hub": {
+    "page": "https://www.tp-link.com/us/home-networking/usb-hub/uh700/",
+    "image": "https://static.tp-link.com/UH700_UN_2.0_01_large_1537408325767z.jpg",
+    "credit": "TP-Link",
+    "crop": [0.0, 0.2, 1.0, 0.72]
+  },
+  "modem": {
+    "page": "https://www.quectel.com/product/lte-ec25-series/",
+    "image": "https://www.quectel.com/content/uploads/2024/03/EC25-1.png",
+    "credit": "Quectel"
+  },
+  "bridge": {
+    "page": "https://www.adafruit.com/product/4471",
+    "image": "https://cdn-shop.adafruit.com/970x728/4471-01.jpg",
+    "credit": "Adafruit",
+    "crop": [0.27, 0.22, 0.74, 0.76]
+  },
+  "btdongle": {
+    "page": "https://www.tp-link.com/us/home-networking/usb-adapter/ub500/",
+    "image": "https://static.tp-link.com/upload/image-line/UB500_UN_3.0_overview_01_large_20250624030858j.jpg",
+    "credit": "TP-Link"
+  },
+  "tvbox": {
+    "page": "https://x96mini.com/products/x96-max-plus-s905x3-smart-tv-box",
+    "image": "https://x96mini.com/cdn/shop/products/3_4dea00c5-0978-4bee-9935-f08dad0a3cdb.jpg?v=1670568270&width=1445",
+    "credit": "X96"
+  },
+  "tvbox_front": {
+    "page": "https://x96mini.com/products/x96-max-plus-s905x3-smart-tv-box",
+    "image": "https://x96mini.com/cdn/shop/products/2_2351d293-23a9-4ca9-936f-e0fef8291e12-224508.jpg?v=1690941703&width=1445",
+    "credit": "X96"
+  },
+  "cp2112": {
+    "page": "https://docs.cirkitdesigner.com/component/4c8618d0-4a89-459e-9337-c78db7c33463/cp2112",
+    "image": "https://abacasstorageaccnt.blob.core.windows.net/cirkit/088fb089-bc7a-4010-a18d-2653f704c31d.png",
+    "credit": "Cirkit Designer"
+  },
+  "tonometer911": {
+    "page": "https://www.and-rus.ru/catalog/product/avtomaticheskiy-tonometr-s-peredachey-dannykh-po-bluetooth/",
+    "image": "https://www.and-rus.ru/upload/iblock/a65/816dedaqmalewi03jo06gnbtl1izb1zg.webp",
+    "credit": "A&D"
+  },
+  "gy906": {
+    "page": "https://protosupplies.com/product/gy-906-mlx90614-non-contact-precision-thermometer-module/",
+    "image": "https://protosupplies.com/wp-content/uploads/2019/08/GY-906-MLX90614-Non-Contact-Temperature-Sensor.jpg",
+    "credit": "ProtoSupplies"
+  },
+  "screen5": {
+    "page": "https://www.elecrow.com/5-inch-hdmi-800-x-480-capacitive-touch-lcd-display-for-raspberry-pi-pc-sony-ps4.html",
+    "image": "https://www.elecrow.com/media/catalog/product/cache/b6b9577937e6a96f50e53ddc42983628/5/i/5inch_raspberry_pi_display.jpg",
+    "credit": "Elecrow"
+  },
+  "alco_dingo": {
+    "page": "https://www.sims2.ru/catalog/product/971",
+    "image": "https://sims2.ru/media/2024/03/28/0d8821de7c2ca19f7193d0d1e391da221a3c17cd.jpg",
+    "credit": "СИМС-2"
+  },
+  "alco_jupiter": {
+    "page": "https://alcotector.ru/katalog/portativnye-alcometry/jupiter/alkotektor-v-ispolnenii-yupiter-k/",
+    "image": "https://alcotector.ru/upload/iblock/81c/4b081bvtk6423q2y4wt667t12ze7t9i5/YUpiter_K_s_displeem_s_protokolom_700kh700_2024.jpg",
+    "credit": "Алкотектор"
+  },
+  "tonometer_tm": {
+    "page": "https://www.and-rus.ru/catalog/tonometr-dlya-potochnogo-skrininga/",
+    "image": "https://www.and-rus.ru/upload/iblock/8ed/x53fxfeaxvjso9zpc9hmqyqp79x93jqm.png",
+    "credit": "A&D"
+  }
+}

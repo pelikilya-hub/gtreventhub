@@ -1,0 +1,24 @@
+# Часы по серверу, когда служба точного времени не отвечает (у платы нет часов с батарейкой).
+# Запускается при включении до программы терминала и потом по medosmotr-clock.timer.
+# Кладётся в /etc/systemd/system/medosmotr-clock.service
+[Unit]
+Description=Терминал медосмотров — часы по серверу
+After=network-online.target systemd-timesyncd.service
+Wants=network-online.target
+# Программа терминала должна стартовать уже с верными часами. При её перезапусках эта
+# служба заново не выполняется: у программы на неё только порядок запуска (After).
+Before=medosmotr-device.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/medosmotr-clock
+TimeoutStartSec=60
+# От root, но из прав оставлено одно — переводить часы.
+CapabilityBoundingSet=CAP_SYS_TIME
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
